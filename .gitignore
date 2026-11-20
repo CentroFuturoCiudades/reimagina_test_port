@@ -224,3 +224,13 @@ __marimo__/
 cache/
 # Rasters prepared locally (scripts/canopy_raster.py)
 src/reimagina_test_port/data/**/*.tif
+
+# macOS
+.DS_Store
+
+# Archivos locales que no se suben (datos, docs de trabajo, borradores)
+/local/
+
+# Datos del plugin: todo lo local se queda fuera, solo se versiona el manifiesto
+data/share/lyra/plugins/reimagina-test-port/*
+!data/share/lyra/plugins/reimagina-test-port/lyra.plugin.json

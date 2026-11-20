@@ -35,6 +35,7 @@ _TABLES = {
         "attribute_catalog",
         "element_state_attribute_value",
         "poi_catalog",
+        "scenario_file",
     )
 }
 
@@ -145,9 +146,17 @@ _POI_ATTRIBUTES_QUERY = sql.SQL(
     """
 ).format(**_TABLES)
 
+# The scenario's own road network (scenario_file, kind road_network), else its
+# baseline's, else the project's road_network_uri: a fork with new streets (a master
+# plan) carries its own H5 while the baseline keeps the project's.
 _ROAD_NETWORK_QUERY = sql.SQL(
-    "SELECT NULLIF(p.road_network_uri, '') FROM {scenarios} s "
-    "JOIN {projects} p ON p.id = s.project_id "
+    "SELECT COALESCE("
+    "(SELECT NULLIF(f.uri, '') FROM {scenario_file} f "
+    "WHERE f.scenario_id = s.id AND f.kind = 'road_network'), "
+    "(SELECT NULLIF(f.uri, '') FROM {scenario_file} f "
+    "WHERE f.scenario_id = s.parent_scenario_id AND f.kind = 'road_network'), "
+    "NULLIF(p.road_network_uri, '')) "
+    "FROM {scenarios} s JOIN {projects} p ON p.id = s.project_id "
     "WHERE s.id = %s::uuid AND s.deleted_at IS NULL"
 ).format(**_TABLES)
 
@@ -305,7 +314,9 @@ def read_coverage_m() -> dict[str, float]:
 
 
 def read_road_network_uri(scenario_id: str) -> str | None:
-    """The scenario's ``projects.road_network_uri``, or None when it is empty."""
+    """The scenario's road network H5: its ``scenario_file`` of kind
+    ``road_network``, else its baseline's, else ``projects.road_network_uri``;
+    None when all are empty."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
         _baseline_id(cur, scenario_id)
         cur.execute(_ROAD_NETWORK_QUERY, (scenario_id,))

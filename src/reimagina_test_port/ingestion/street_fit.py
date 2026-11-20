@@ -268,9 +268,25 @@ def band(axis: LineString, left: float, right: float) -> Polygon:
     """The corridor from ``right`` metres right of ``axis`` to ``left`` metres left."""
     # One-sided buffers (left: positive) hold for any axis, curved or zig-zag, where
     # offset outlines break apart.
-    sides = [
-        axis.buffer(w, single_sided=True, cap_style="flat") for w in (left, -right) if w
-    ]
+    try:
+        sides = [
+            axis.buffer(w, single_sided=True, cap_style="flat")
+            for w in (left, -right)
+            if w
+        ]
+    except shapely.errors.GEOSException:
+        # An axis that doubles back on itself (two stretches chained one way and
+        # back) breaks GEOS's one-sided buffer: drop the spike and try again, else
+        # a two-sided band as wide as the wider side.
+        simple = axis.simplify(0.05)
+        try:
+            sides = [
+                simple.buffer(w, single_sided=True, cap_style="flat")
+                for w in (left, -right)
+                if w
+            ]
+        except shapely.errors.GEOSException:
+            sides = [simple.buffer(max(left, right), cap_style="flat")]
     return shapely.union_all(sides) if sides else Polygon()
 
 

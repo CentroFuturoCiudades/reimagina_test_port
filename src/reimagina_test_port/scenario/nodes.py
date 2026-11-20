@@ -164,7 +164,8 @@ def road_network(
         raise error(str(exc)) from exc
     if uri is None:
         raise error(
-            f"The project of scenario {parameters.scenario_id} has no road_network_uri."
+            f"Scenario {parameters.scenario_id} has no road network: no "
+            "scenario_file of kind road_network and no project road_network_uri."
         )
     with timed("road network", context.logger):
         tables = network.read_network(network.download(uri, context.temp_dir))

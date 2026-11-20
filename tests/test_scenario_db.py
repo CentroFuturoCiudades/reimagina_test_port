@@ -72,6 +72,12 @@ CREATE TABLE scenarios (
     parent_scenario_id uuid REFERENCES scenarios (id),
     deleted_at timestamptz
 );
+CREATE TABLE scenario_file (
+    scenario_id uuid REFERENCES scenarios (id),
+    kind text NOT NULL,
+    uri text NOT NULL,
+    UNIQUE (scenario_id, kind)
+);
 CREATE TABLE elements (
     id uuid PRIMARY KEY,
     parent_element_id uuid REFERENCES elements (id),
@@ -483,6 +489,33 @@ def test_pois_fall_back_to_baseline(dsn):
     assert fork["poi_type"].to_dict() == {PARK: "public_space"}
     assert fork["capacity"].isna().all()
     assert fork["category"].tolist() == ["park"]
+
+
+def test_road_network_uri_from_scenario_file(dsn, network_uri):
+    """A scenario's own road_network file wins; a fork without one uses its
+    baseline's; without files, the project's road_network_uri."""
+    own, base = "az://lake/fork_plan.h5", "az://lake/baseline.h5"
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenario_file VALUES (%s, 'road_network', %s)",
+            (FORK, own),
+        )
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenario_file VALUES (%s, 'other', 'x')",
+            (BASELINE,),
+        )
+    assert scenario.read_road_network_uri(FORK) == own
+    assert scenario.read_road_network_uri(BASELINE) == network_uri
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "DELETE FROM reimagina_urbano.scenario_file WHERE scenario_id = %s", (FORK,)
+        )
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenario_file VALUES (%s, 'road_network', %s)",
+            (BASELINE, base),
+        )
+    assert scenario.read_road_network_uri(FORK) == base
+    assert scenario.read_road_network_uri(BASELINE) == base
 
 
 def test_road_network_uri(dsn, network_uri):
