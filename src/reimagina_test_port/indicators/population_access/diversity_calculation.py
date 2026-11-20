@@ -27,6 +27,7 @@ from reimagina_test_port.indicators.population_access.access_calculation import 
     _MIN_WEIGHT,
     StreetNetwork,
     entries,
+    lot_entries,
 )
 
 # POIs per Dijkstra call; each returns a dense row over every node.
@@ -134,13 +135,14 @@ def poi_diversity(
     crs: str,
     radius: float,
     k: int,
+    origins: pd.DataFrame | None = None,
 ) -> np.ndarray:
     """D per lot, in order; NaN without geometry. ``pois`` has one row per POI,
     ``types`` its subcategory, ``radius`` is in metres and ``k`` is how many
-    subcategories the set has. Rows at the same place are walked once."""
-    origins = entries(
-        gpd.GeoSeries(lots.geometry.to_numpy(), crs=lots.crs).to_crs(crs), network
-    )
+    subcategories the set has. Rows at the same place are walked once.
+    ``origins`` is ``lot_entries`` of ``lots``, built here when omitted."""
+    if origins is None:
+        origins = lot_entries(lots, network, crs)
     values = np.full(len(lots), np.nan)
     values[origins["owner"].unique()] = 0.0
     kind, kinds = pd.factorize(np.asarray(types))
