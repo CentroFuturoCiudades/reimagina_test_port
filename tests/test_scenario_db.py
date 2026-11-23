@@ -62,7 +62,8 @@ CREATE EXTENSION postgis;
 CREATE SCHEMA reimagina_urbano;
 SET search_path = reimagina_urbano, public;
 CREATE TYPE element_type AS ENUM (
-    'block', 'lot', 'building', 'tree', 'amenity', 'establishment', 'right_of_way'
+    'block', 'lot', 'building', 'tree', 'amenity', 'establishment', 'right_of_way',
+    'bus_stop', 'station'
 );
 CREATE TYPE attribute_value_type AS ENUM ('number', 'integer', 'text', 'enum', 'json');
 CREATE TABLE projects (id uuid PRIMARY KEY, road_network_uri text);
@@ -345,6 +346,7 @@ def seed_catalog(conn) -> None:
         *accessibility_nodes.SCORE_KEYS,
         *population_access_nodes.KEYS,
         *population_access_nodes.DIVERSITY_KEYS,
+        population_access_nodes.REACHABLE_JOBS_KEY,
         *land_use_calculation.KEYS,
         *streets_calculation.KEYS,
     ]
@@ -482,6 +484,13 @@ def test_pois_fall_back_to_baseline(dsn):
     ]
     # Each row carries its element's category.
     assert baseline["category"].tolist() == ["health_center", "pharmacy", "pharmacy"]
+    # And its type; the seed has no num_workers, so they are missing.
+    assert baseline["element_type"].tolist() == [
+        "amenity",
+        "establishment",
+        "establishment",
+    ]
+    assert baseline["num_workers"].isna().all()
     assert baseline.crs == "EPSG:4326"
     # Fork: SHOP gains a park, the clinic is hidden by all-NULL rows and the
     # pharmacy is deleted. "park" (no outputs) and inactive types are ignored.
@@ -638,6 +647,28 @@ def test_write_fork_stores_only_differences(dsn):
     again = write(FORK)
     assert (again["values_written"], again["values_cleared"]) == (0, 0)
     assert stored(dsn, FORK) == fork
+
+
+def test_write_registers_missing_indicator_keys(dsn):
+    # A key new to the plugin, missing from the catalog until the next baseline.
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "DELETE FROM reimagina_urbano.indicator_catalog "
+            "WHERE key IN ('distance_m_health', 'reachable_jobs')"
+        )
+    write(BASELINE)
+    with psycopg.connect(dsn) as conn:
+        rows = conn.execute(
+            "SELECT element_type::text, key, job_code, status::text "
+            "FROM reimagina_urbano.indicator_catalog "
+            "WHERE key IN ('distance_m_health', 'reachable_jobs') ORDER BY 1, 2"
+        ).fetchall()
+    assert rows == [
+        ("block", "distance_m_health", "population_access", "active"),
+        ("block", "reachable_jobs", "diversity", "active"),
+    ]
+    # Its values are written with the rest.
+    assert stored(dsn, BASELINE)[(BLOCK, "distance_m_health")][0] > 0
 
 
 def test_write_population_access(dsn):
@@ -955,6 +986,8 @@ def new_tables(count: int = 4):
             "capacity": [1.0],
             "name": [None],
             "area_m2": [None],
+            # A clinic, not a park: no tree coverage.
+            "tree_coverage": [None],
         },
         geometry=[inside],
         crs=4326,
@@ -1033,9 +1066,9 @@ def test_catalog_upsert_needs_the_element_types(dsn):
     with (
         psycopg.connect(dsn) as conn,
         conn.cursor() as cur,
-        pytest.raises(contract.ContractError, match=r"lacks \['station'\]"),
+        pytest.raises(contract.ContractError, match=r"lacks \['gate'\]"),
     ):
-        catalogs.upsert(cur, {"station": {"name": "text"}})
+        catalogs.upsert(cur, {"gate": {"name": "text"}})
 
 
 def test_write_new_baseline(new_baseline, dsn):
@@ -1055,8 +1088,8 @@ def test_write_new_baseline(new_baseline, dsn):
     first = write_new_baseline()
     # The blocks already exist: reused, not created. 23 lot and block values, 4 of
     # the amenity (no name) and 4 of the establishment (no workers). The catalogs
-    # get the 11 attributes they lacked (housing.floor_share, tree_coverage, the
-    # block's targets, 4 of the amenity and 3 of the establishment), block.density and the
+    # get the 12 attributes they lacked (housing.floor_share, tree_coverage, the
+    # block's targets, 5 of the amenity and 3 of the establishment), block.density and the
     # composites' keys (the scenario writer registers those too); the dry run
     # rolled its rows back.
     assert first == {
@@ -1064,7 +1097,7 @@ def test_write_new_baseline(new_baseline, dsn):
         "elements_created": 6,
         "attribute_values": 32,  # with the first lot's tree_coverage
         "elements_removed": 0,
-        "attributes_added": 11,
+        "attributes_added": 12,
         "indicators_added": 1 + len(composite_catalog.catalog_rows()),
         "by_type": {"block": 2, "lot": 4, "amenity": 1, "establishment": 1},
     }
@@ -1205,7 +1238,7 @@ def test_migrate_fork_edits(new_baseline, dsn):
 
 
 def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
-    from reimagina_test_port.ingestion import baseline, streets
+    from reimagina_test_port.ingestion import baseline, streets, transit
 
     tables = new_tables()
     monkeypatch.setattr(
@@ -1234,6 +1267,19 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
         crs=4326,
     )
     monkeypatch.setattr(streets, "build", lambda *_: street)
+    stop = gpd.GeoDataFrame(
+        {
+            "id": [str(uuid4())],
+            "parent_id": [None],
+            "source_record_ref": ["IMIP:1"],
+            "element_type": ["bus_stop"],
+            "source": ["IMIP"],
+            "name": ["AUTOTRANSPORTES URBANOS"],
+        },
+        geometry=gpd.points_from_xy([-115.5], [32.6]),
+        crs=4326,
+    )
+    monkeypatch.setattr(transit, "build", lambda *_: stop)
     runner = LocalRunner.from_definitions(
         {"reimagina-test-port": plugin.create_plugin()}
     )
@@ -1244,9 +1290,24 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
     parameters["scenario_id"] = NEW_BASELINE
     result = runner.run("reimagina_baseline_write", {"parameters": parameters})
     row = result["reimagina_baseline_write"].iloc[0].to_dict()
-    assert (row["elements"], row["elements_created"], row["dry_run"]) == (9, 7, False)
-    columns = ("blocks", "lots", "amenities", "establishments", "rights_of_way")
-    assert [row[c] for c in columns] == [2, 4, 1, 1, 1]
+    assert (row["elements"], row["elements_created"], row["dry_run"]) == (10, 8, False)
+    columns = (
+        "blocks", "lots", "amenities", "establishments", "rights_of_way", "bus_stops",
+        "stations",
+    )  # fmt: skip
+    assert [row[c] for c in columns] == [2, 4, 1, 1, 1, 1, 0]
+    # The stop has no parent; its source and name are stored as text.
+    with psycopg.connect(dsn) as conn:
+        parent, source = conn.execute(
+            "SELECT s.parent_element_id, v.value_text "
+            "FROM reimagina_urbano.element_state s "
+            "JOIN reimagina_urbano.element_state_attribute_value v "
+            "ON v.element_id = s.element_id AND v.scenario_id = s.scenario_id "
+            "JOIN reimagina_urbano.attribute_catalog c ON c.id = v.attribute_id "
+            "WHERE s.element_id = %s::uuid AND c.key = 'source'",
+            (stop["id"].iloc[0],),
+        ).fetchone()
+    assert (parent, source) == (None, "IMIP")
 
     # A street's bands are stored as JSON lists; its streetlights and
     # tree_coverage as numbers. A lot's tree_coverage too.
@@ -1275,7 +1336,12 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
             "FROM reimagina_urbano.attribute_catalog WHERE key = 'tree_coverage' "
             "ORDER BY 1"
         ).fetchall()
-    assert catalog == [("lot", "number", "%"), ("right_of_way", "number", "%")]
+    # A park's too (its lot's): the amenity has the key, as a percentage.
+    assert catalog == [
+        ("amenity", "number", "%"),
+        ("lot", "number", "%"),
+        ("right_of_way", "number", "%"),
+    ]
 
 
 # ------------------------------------------------------------------ street network

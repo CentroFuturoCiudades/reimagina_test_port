@@ -47,6 +47,7 @@ from reimagina_test_port.indicators.accessibility.nodes import (
 from reimagina_test_port.indicators.land_use.calculation import KEYS as LAND_USE_KEYS
 from reimagina_test_port.indicators.population_access.nodes import (
     DIVERSITY_KEYS,
+    REACHABLE_JOBS_KEY,
     PoiType,
 )
 from reimagina_test_port.indicators.streets.calculation import KEYS as STREETS_KEYS
@@ -55,7 +56,8 @@ from reimagina_test_port.scenario import source, writer
 
 logger = logging.getLogger(__name__)
 
-# The destinations, plus the category that gives their diversity subcategory.
+# The destinations, plus the category that gives their diversity subcategory and
+# the element type and workers of the reachable jobs.
 SCENARIO_POIS_DECLARATION = TableOutput(
     columns=[
         *POIS_DECLARATION.columns,
@@ -64,6 +66,18 @@ SCENARIO_POIS_DECLARATION = TableOutput(
             type="string",
             unit=None,
             description="The element's category; missing without one.",
+        ),
+        TableColumn(
+            name="element_type",
+            type="string",
+            unit=None,
+            description="amenity or establishment.",
+        ),
+        column(
+            "num_workers",
+            "number",
+            Unit.COUNT,
+            "The element's workers; missing without a value.",
         ),
     ],
     geometry="geometry",
@@ -317,9 +331,19 @@ def write_group(
 ) -> pd.DataFrame:
     """Write one group of keys (built-form or accessibility) in its own transaction.
 
-    ``tables`` maps each element type written (``lot``, ``block``) to its values;
-    ``prepare`` runs on that transaction before the catalog check.
+    ``tables`` maps each element type written (``lot``, ``block``) to its values.
+    On that transaction, before the catalog check, the keys' missing
+    ``indicator_catalog`` rows are added (``catalogs.register_indicators``: a key
+    new to the plugin needs no new baseline), then ``prepare`` runs.
     """
+    from reimagina_test_port.ingestion import catalogs
+
+    def register(cur: Any) -> Any:
+        added = catalogs.register_indicators(cur, keys, tables)
+        if added:
+            log.info("indicator_catalog rows added: %d", added)
+        return prepare(cur) if prepare is not None else added
+
     with timed("prepare values", log):
         values = pd.concat(
             [
@@ -337,7 +361,7 @@ def write_group(
             full=parameters.full,
             job_run_id=parameters.job_run_id,
             dry_run=parameters.dry_run,
-            prepare=prepare,
+            prepare=register,
             log=log,
         )
     except writer.ScenarioNotFoundError as exc:
@@ -577,7 +601,8 @@ def composites_write():
     name="reimagina_scenario_poi_diversity",
     description=(
         "Compute a scenario's diversity of each set of destinations and write it "
-        "to Reimagina's element_state_indicator_value as diversity_<set>, under "
+        "and its reachable jobs to Reimagina's element_state_indicator_value as "
+        "diversity_<set> and reachable_jobs, under "
         "the same rules as reimagina_scenario_indicators. Only blocks are written."
     ),
     inputs={"blocks": Dependency("reimagina_poi_diversity_blocks")},
@@ -592,7 +617,7 @@ def scenario_poi_diversity(
     return write_group(
         parameters,
         {"block": blocks},
-        dict.fromkeys(DIVERSITY_KEYS, "number"),
+        dict.fromkeys([*DIVERSITY_KEYS, REACHABLE_JOBS_KEY], "number"),
         node="reimagina_scenario_poi_diversity",
         log=context.logger,
     )

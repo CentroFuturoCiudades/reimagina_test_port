@@ -66,7 +66,11 @@
 #   diversity's, over Base Mexicali of «Mexicali v2» (ee468973, 17 November
 #   2026), the first baseline with it. The leaves whose destinations changed
 #   with the categories (fresh food, education, health, manufacturing) and
-#   every diversity, over ee468973 rewritten with them (19 November 2026).
+#   every diversity, over ee468973 rewritten with them (19 November 2026); reachable
+#   jobs and job diversity, over ee468973 too (20 November 2026); public transport,
+#   over ee468973 with its stops (ingestion/transit.py) added in memory, before they
+#   were loaded (20 November 2026); large public green space, likewise with its 5
+#   parks (21 November 2026).
 #   Police and fire stations keep the ULI's until there are stations.
 # - The snapshot plugin has no land use or streets (they read the scenario from
 #   the database): its tree leaves them out, and the composites left empty.
@@ -324,6 +328,31 @@ trees:
           - {ref: walkability, weight: 0.3333}
           - {ref: cycling_infrastructure, weight: 0.3333}
           - {ref: street_lighting, weight: 0.3333}
+          # Acceso al transporte público: mobility and transport only.
+          - name: public_transport
+            label: Acceso al transporte público
+            phenomenon: positive
+            children:
+              # ULI public_transport (pt_any): a stop within 300 m. The stops are
+              # the transit_stop type's (ingestion/transit.py): IMIP's local bus
+              # terminals and OpenStreetMap's stops, 36 in Mexicali, so few blocks
+              # have one that close.
+              - name: pt_any_300m
+                source: population_access
+                variable: distance_m_transit_stop
+                transform: {soft_threshold: 300}
+                polarity: positive
+                method: ampi
+                reference: 0.013
+                goalposts: {min: 0, max: 1}
+              # Percentage of population with access within 300 m.
+              - name: pt_any_300m_pct
+                source: population_access
+                variable: share_with_access_transit_stop
+                polarity: positive
+                method: ampi
+                reference: 0.011
+                goalposts: {min: 0, max: 1}
 
       # -- Economic development -------------------------------------------------
       - name: economic_development
@@ -353,6 +382,26 @@ trees:
                 polarity: positive
                 method: ampi
                 reference: 0.966
+                goalposts: {min: 0, max: 1}
+              # Reachable jobs: workers (DENUE's num_workers) of the
+              # establishments within 500 m; the 99th percentile is near 1,500
+              # and the highest block reaches 3,600, so they are compressed.
+              - name: reachable_jobs
+                source: diversity
+                variable: reachable_jobs
+                compress: true
+                polarity: positive
+                method: ampi
+                reference: 342.1
+                goalposts: {min: 0, max: 2000}
+              # Job diversity: entropy of the establishments' categories within
+              # 500 m (the crosswalk's 20, not the ULI's SCIAN sectors).
+              - name: job_diversity
+                source: diversity
+                variable: diversity_jobs
+                polarity: positive
+                method: ampi
+                reference: 0.321
                 goalposts: {min: 0, max: 1}
 
       # -- Ambient environment --------------------------------------------------
@@ -384,6 +433,33 @@ trees:
                 method: ampi
                 reference: 0.125
                 goalposts: {min: 0, max: 1}
+          # Accesibilidad a grandes espacios públicos abiertos: ambient
+          # environment, built environment.
+          - name: large_public_green_space
+            label: Accesibilidad a grandes espacios públicos abiertos
+            phenomenon: positive
+            weight: 0.5
+            children:
+              # ULI lpugs: access to a large public green space within 500 m.
+              # GHSCI's is public open space of at least 1 ha with mean NDVI of
+              # at least 0.2; here a park of at least 1 ha whose lot has at least
+              # 20% tree canopy (the lpugs type of poi_catalog).
+              - name: lpugs_500m
+                source: population_access
+                variable: distance_m_lpugs
+                transform: {steps: [[500, 1]], beyond: 0}
+                polarity: positive
+                method: ampi
+                reference: 0.009
+                goalposts: {min: 0, max: 1}
+              # Percentage of population with access within 500 m.
+              - name: lpugs_500m_pct
+                source: population_access
+                variable: share_with_access_lpugs
+                polarity: positive
+                method: ampi
+                reference: 0.009
+                goalposts: {min: 0, max: 1}
 
       # -- Built environment ----------------------------------------------------
       - name: built_environment
@@ -392,6 +468,7 @@ trees:
         min_valid: 1
         children:
           - {ref: parks, weight: 0.5}
+          - {ref: large_public_green_space, weight: 0.5}
           - {ref: walkability, weight: 0.3333}
           - {ref: cycling_infrastructure, weight: 0.3333}
           - {ref: street_lighting, weight: 0.3333}

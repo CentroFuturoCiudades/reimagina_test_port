@@ -101,8 +101,8 @@ _ATTRIBUTES_QUERY = sql.SQL(
 ).format(**_TABLES)
 
 # Accessibility destinations: the poi_catalog rules of the active types. read_pois
-# evaluates them (common.conditions) over the present amenity and establishment
-# elements, with the effective values of the keys the rules read.
+# evaluates them (common.conditions) over the present amenity, establishment and
+# transit stop elements, with the effective values of the keys the rules read.
 _POI_RULES_QUERY = sql.SQL(
     "SELECT poi_type, rule_criteria FROM {poi_catalog} "
     "WHERE status = 'active' ORDER BY poi_type"
@@ -244,13 +244,14 @@ def _matches(rules: dict[str, dict[str, Any]], element: dict[str, Any]) -> list[
 
 
 def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
-    """Present amenities and establishments, one row per poi_catalog type whose
-    rule they meet: id, poi_type, capacity, category, geometry."""
+    """Present amenities, establishments and transit stops (bus_stop, station),
+    one row per poi_catalog type whose rule they meet: id, poi_type, capacity,
+    category, element_type, num_workers, geometry."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
         params = {
             "scenario": scenario_id,
             "baseline": _baseline_id(cur, scenario_id),
-            "types": ["amenity", "establishment"],
+            "types": ["amenity", "establishment", "bus_stop", "station"],
         }
         rules = _destination_rules(cur)
         own: set[str] = set()
@@ -262,8 +263,9 @@ def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
                 logger.warning(
                     "%s reads its parent's %s", poi_type, sorted(parent_keys)
                 )
-        # category also gives the subcategory of the diversity sets.
-        params["keys"] = sorted(own | {"category"})
+        # category also gives the subcategory of the diversity sets, num_workers
+        # the reachable jobs; a transit stop has no category, only its source.
+        params["keys"] = sorted(own | {"category", "num_workers", "source"})
         cur.execute(_POI_ELEMENTS_QUERY, params)
         elements = cur.fetchall()
         cur.execute(_POI_ATTRIBUTES_QUERY, params)
@@ -275,12 +277,30 @@ def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
             value_type, num, text, js
         )
     rows = [
-        (element_id, poi_type, values.get("category"), geometry)
+        (
+            element_id,
+            poi_type,
+            values.get("category"),
+            element_type,
+            values.get("num_workers"),
+            geometry,
+        )
         for element_id, element_type, geometry in elements
         for values in [attributes.get(element_id, {})]
         for poi_type in _matches(rules, {**values, "type": element_type})
     ]
-    frame = pd.DataFrame(rows, columns=["id", "poi_type", "category", "geometry"])
+    frame = pd.DataFrame(
+        rows,
+        columns=[
+            "id",
+            "poi_type",
+            "category",
+            "element_type",
+            "num_workers",
+            "geometry",
+        ],
+    )
+    frame["num_workers"] = pd.to_numeric(frame["num_workers"]).astype("float64")
     frame.insert(2, "capacity", pd.Series(dtype="float64", index=frame.index))
     return gpd.GeoDataFrame(
         frame.drop(columns="geometry"), geometry=_geometry(frame["geometry"]), crs=CRS
