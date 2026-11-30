@@ -5,8 +5,10 @@
 blocks, and each composite of composite_config.yaml on its elements. The scenario
 writer registers the rows of the keys it writes too (``register_indicators``,
 ``composites.catalog``), so an indicator added to the plugin does not wait for the
-next baseline. A row already there is left
-as it is (``ON CONFLICT DO NOTHING``): the
+next baseline. The diagnostic indicators (``ingestion/diagnostic.py``, loaded once on
+a baseline from external data) go in with ``scope = 'diagnostic'``: no job computes
+them, so only a baseline write and their own loader register them. A row already
+there is left as it is (``ON CONFLICT DO NOTHING``): the
 API's migrations own existing rows, so an existing enum without a value the
 baseline uses still fails the contract check. Types, units and names follow the
 API's seed (alembic ``c8e1a4d92f37``) and ``urban_fabric.md``.
@@ -30,6 +32,7 @@ from reimagina_test_port.indicators.population_access.nodes import (
     DIVERSITY_KEYS,
     REACHABLE_JOBS_KEY,
 )
+from reimagina_test_port.ingestion import diagnostic
 from reimagina_test_port.ingestion.crosswalk import (
     AMENITY_CATEGORIES,
     ESTABLISHMENT_CATEGORIES,
@@ -149,18 +152,27 @@ _INSERT_ATTRIBUTE = sql.SQL(
     element_type=sql.Identifier(SCHEMA, "element_type"),
     value_type=sql.Identifier(SCHEMA, "attribute_value_type"),
 )
-_INSERT_INDICATOR = sql.SQL(
-    """
+_INSERT_INDICATOR_SCOPED = """
     INSERT INTO {table} (element_type, key, name, unit, value_type, scope, job_code)
-    VALUES (%s::{element_type}, %s, %s, %s, %s::{value_type}, 'scenario', %s)
+    VALUES (%s::{element_type}, %s, %s, %s, %s::{value_type}, {scope}, %s)
     ON CONFLICT (element_type, key) DO NOTHING
     RETURNING id
     """
-).format(
-    table=sql.Identifier(SCHEMA, "indicator_catalog"),
-    element_type=sql.Identifier(SCHEMA, "element_type"),
-    value_type=sql.Identifier(SCHEMA, "attribute_value_type"),
-)
+
+
+def _insert_indicator(scope: str) -> sql.Composed:
+    return sql.SQL(_INSERT_INDICATOR_SCOPED).format(
+        table=sql.Identifier(SCHEMA, "indicator_catalog"),
+        element_type=sql.Identifier(SCHEMA, "element_type"),
+        value_type=sql.Identifier(SCHEMA, "attribute_value_type"),
+        scope=sql.SQL("{}::{}").format(
+            sql.Literal(scope), sql.Identifier(SCHEMA, "indicator_scope")
+        ),
+    )
+
+
+_INSERT_INDICATOR = _insert_indicator("scenario")
+_INSERT_DIAGNOSTIC = _insert_indicator("diagnostic")
 
 
 def attribute_rows(
@@ -186,6 +198,29 @@ def indicator_rows() -> list[tuple[str, str, str, str | None, str, str]]:
         for element_type in INDICATOR_ELEMENT_TYPES
         for key, (name, unit, value_type, job_code) in INDICATORS.items()
     ] + composite_catalog.catalog_rows()
+
+
+def diagnostic_rows() -> list[tuple[str, str, str, str | None, str, str]]:
+    """``indicator_catalog`` rows of the diagnostic indicators (``scope =
+    'diagnostic'``), on blocks."""
+    return [
+        (
+            diagnostic.ELEMENT_TYPE,
+            indicator.key,
+            indicator.name,
+            indicator.unit,
+            "number",
+            diagnostic.JOB_CODE,
+        )
+        for indicator in diagnostic.ALL_INDICATORS
+    ]
+
+
+def register_diagnostic(cur: psycopg.Cursor) -> int:
+    """Add the missing diagnostic rows; returns how many were added."""
+    return sum(
+        row is not None for row in returned(cur, _INSERT_DIAGNOSTIC, diagnostic_rows())
+    )
 
 
 def register_indicators(
@@ -228,4 +263,5 @@ def upsert(
     for row in indicator_rows():
         cur.execute(_INSERT_INDICATOR, row)
         added["indicators_added"] += cur.fetchone() is not None
+    added["indicators_added"] += register_diagnostic(cur)
     return added

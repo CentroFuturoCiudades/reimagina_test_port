@@ -1200,6 +1200,20 @@ def test_catalog_upsert_needs_the_element_types(dsn):
         catalogs.upsert(cur, {"gate": {"name": "text"}})
 
 
+def test_diagnostic_indicators_register_as_diagnostic(dsn):
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        catalogs.register_diagnostic(cur)  # a baseline write may have added them
+        again = catalogs.register_diagnostic(cur)
+        rows = cur.execute(
+            "SELECT key, element_type::text, scope::text, job_code "
+            "FROM reimagina_urbano.indicator_catalog WHERE key LIKE 'diag\\_%'"
+        ).fetchall()
+        conn.rollback()
+    assert again == 0
+    assert {r[0] for r in rows} == {r[1] for r in catalogs.diagnostic_rows()}
+    assert {r[1:] for r in rows} == {("block", "diagnostic", "diagnostic")}
+
+
 def test_write_new_baseline(new_baseline, dsn):
     old = counts(dsn, BASELINE)
     with psycopg.connect(dsn) as conn:
@@ -1218,16 +1232,18 @@ def test_write_new_baseline(new_baseline, dsn):
     # The blocks already exist: reused, not created. 23 lot and block values, 4 of
     # the amenity (no name) and 4 of the establishment (no workers). The catalogs
     # get the 12 attributes they lacked (housing.floor_share, tree_coverage, the
-    # block's targets, 5 of the amenity and 3 of the establishment), block.density and the
-    # composites' keys (the scenario writer registers those too); the dry run
-    # rolled its rows back.
+    # block's targets, 5 of the amenity and 3 of the establishment), block.density, the
+    # composites' keys (the scenario writer registers those too) and the diagnostic
+    # indicators; the dry run rolled its rows back.
     assert first == {
         "elements": 8,
         "elements_created": 6,
         "attribute_values": 32,  # with the first lot's tree_coverage
         "elements_removed": 0,
         "attributes_added": 12,
-        "indicators_added": 1 + len(composite_catalog.catalog_rows()),
+        "indicators_added": 1
+        + len(composite_catalog.catalog_rows())
+        + len(catalogs.diagnostic_rows()),
         "by_type": {"block": 2, "lot": 4, "amenity": 1, "establishment": 1},
     }
     assert counts(dsn, NEW_BASELINE) == (8, 32)
