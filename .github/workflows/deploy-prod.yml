@@ -1,0 +1,65 @@
+name: deploy-prod
+
+# Tag v*.*.* en master -> despliega en prod la MISMA imagen que corre en staging (sin
+# rebuild), como deploy-prod de reimagina_urbano_api.
+# Aprobación manual: reviewers requeridos en el GitHub Environment `production`.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      RG: ${{ vars.RESOURCE_GROUP }}
+      LYRA_APP: ${{ vars.LYRA_APP_NAME }}         # ca-lyra-prod
+      STG_LYRA_APP: ${{ vars.STG_LYRA_APP_NAME }} # ca-lyra-stg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: El tag está en master
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master \
+            || { echo "::error::El tag ${GITHUB_REF_NAME} no apunta a un commit de master"; exit 1; }
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Imagen actual de staging
+        run: |
+          IMAGE=$(az containerapp show -n "$STG_LYRA_APP" -g "$RG" \
+            --query "properties.template.containers[?name=='worker'].image | [0]" -o tsv)
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "STG_SHA=${IMAGE##*:}" >> "$GITHUB_ENV"
+
+      # Lo que corre en staging debe ser el mismo código que el tag (lo que entra a la imagen).
+      - name: Staging corresponde al tag
+        run: |
+          git cat-file -e "$STG_SHA^{commit}" \
+            || { echo "::error::El SHA de staging ($STG_SHA) no existe en el repo"; exit 1; }
+          git diff --quiet "$STG_SHA" "$GITHUB_SHA" -- \
+            src data docker Dockerfile pyproject.toml uv.lock lyra.plugin.json \
+            || { echo "::error::El código del tag difiere de lo que corre en staging. Despliega a staging primero."; exit 1; }
+
+      # Worker primero: así la API no anuncia métricas que el worker aún no tiene.
+      - name: Deploy
+        run: |
+          for container in worker api; do
+            az containerapp update -n "$LYRA_APP" -g "$RG" \
+              --container-name "$container" --image "$IMAGE" -o none
+          done
+          echo "${GITHUB_REF_NAME}: $IMAGE en $LYRA_APP (worker y api)" >> "$GITHUB_STEP_SUMMARY"

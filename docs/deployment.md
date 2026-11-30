@@ -107,10 +107,31 @@ Azure access is OIDC through the GitHub Environment `dev`: secrets
 `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`; variables
 `RESOURCE_GROUP`, `ACR_NAME`, `LYRA_APP_NAME`.
 
+## CI/CD (staging and prod)
+
+Each environment has its own Lyra app, whose worker writes to that environment's
+database: `ca-lyra-dev`, `ca-lyra-stg` and `ca-lyra-prod`, all the same size.
+Releases go `dev` → `staging` → `master`, as in reimagina_urbano_api:
+
+- `.github/workflows/deploy-staging.yml`, on push to `staging` (and manually):
+  builds the image, pushes `reimagina-lyra:<sha>` and `reimagina-lyra:stg` and
+  updates `LYRA_APP_NAME`'s `worker` and then its `api`. No checks: what reaches
+  `staging` passed dev's.
+- `.github/workflows/deploy-prod.yml`, on a `v*.*.*` tag on `master`: deploys the
+  image running in `STG_LYRA_APP_NAME` (its `worker`), without rebuilding, once
+  the code that goes into the image (`src`, `data`, `docker`, `Dockerfile`,
+  `pyproject.toml`, `uv.lock`, `lyra.plugin.json`) is the same as the tag's.
+  Manual approval: required reviewers on the GitHub Environment `production`.
+
+GitHub Environments `staging` and `production`: the same secrets as `dev`
+(`AZURE_CLIENT_ID` is each environment's `lyra_gha_client_id` Terraform output)
+and variables `RESOURCE_GROUP` and `LYRA_APP_NAME`; `staging` also `ACR_NAME`,
+`production` also `STG_LYRA_APP_NAME=ca-lyra-stg`.
+
 Lyra runs as one Container App with three containers on `localhost`: `api`
 (internal ingress), `worker` (queue `interactive`) and `redis`, as in
 `deploy/compose.yml`. The app, its Managed Identity on the data lake and the
-deploy identity are Terraform in reimagina_urbano_api (`infra/modules/lyra`,
-`infra/envs/dev`). There `lyra.toml` arrives as the `LYRA_TOML` secret, which
+deploy identities are Terraform in reimagina_urbano_api (`infra/modules/lyra`,
+`infra/envs/dev`, `infra/envs/stg`, `infra/envs/prod`). There `lyra.toml` arrives as the `LYRA_TOML` secret, which
 the image's entrypoint (`docker/entrypoint.sh`) writes to
 `/lyra_data/config/lyra.toml`; Compose mounts the file instead.
