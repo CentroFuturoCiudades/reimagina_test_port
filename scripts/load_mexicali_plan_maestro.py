@@ -48,7 +48,8 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 from load_condesa_plan_maestro import check, drop_orphans
-from new_project import ORGANIZATION_ID, ZONES, run
+from new_project import MEXICALI_ORG as ORGANIZATION_ID
+from new_project import ZONES, run
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "data/share/lyra/plugins/reimagina-test-port"
