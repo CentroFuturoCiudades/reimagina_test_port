@@ -218,3 +218,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+*.ipynb
+# osmnx Overpass cache
+cache/
+# Rasters prepared locally (scripts/canopy_raster.py)
+src/reimagina_test_port/data/**/*.tif
+
+# IntelliJ
+*.idea

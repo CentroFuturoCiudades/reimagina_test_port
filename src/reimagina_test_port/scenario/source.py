@@ -1,0 +1,424 @@
+"""Effective scenario lots and blocks from Reimagina's Postgres (EAV schema).
+
+Ported from reimagina-lyra ``store.py``: a fork stores only what differs from its
+baseline, so each element, geometry and attribute comes from the scenario's own row
+when it has one (even an empty one) and from the baseline otherwise.
+"""
+
+import json
+import logging
+import os
+from typing import Any
+from urllib.parse import urlparse
+
+import geopandas as gpd
+import pandas as pd
+import psycopg
+from psycopg import sql
+
+from reimagina_test_port.common import conditions
+from reimagina_test_port.common.vocabulary import DESTINATION_TYPES
+
+logger = logging.getLogger(__name__)
+
+DSN_ENV_VAR = "REIMAGINA_POSTGRES_DSN"
+SCHEMA = "reimagina_urbano"
+CRS = "EPSG:4326"
+
+_TABLES = {
+    name: sql.Identifier(SCHEMA, name)
+    for name in (
+        "projects",
+        "scenarios",
+        "elements",
+        "element_state",
+        "attribute_catalog",
+        "element_state_attribute_value",
+        "poi_catalog",
+        "scenario_file",
+    )
+}
+
+# Present elements: the scenario's own rows, else the baseline's.
+_STATES = """
+    WITH states AS (
+        SELECT es.element_id, es.parent_element_id, es.geometry
+        FROM {element_state} es
+        WHERE es.scenario_id = %(scenario)s::uuid AND es.deleted_at IS NULL
+        UNION ALL
+        SELECT b.element_id, b.parent_element_id, b.geometry
+        FROM {element_state} b
+        WHERE b.scenario_id = %(baseline)s::uuid AND b.deleted_at IS NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM {element_state} o
+              WHERE o.scenario_id = %(scenario)s::uuid AND o.element_id = b.element_id
+          )
+    )
+"""
+
+_ELEMENTS_QUERY = sql.SQL(
+    _STATES
+    + """
+    SELECT
+        st.element_id::text AS id,
+        COALESCE(st.parent_element_id, e.parent_element_id)::text AS parent_id,
+        e.source_record_ref,
+        e.type::text AS type,
+        ST_AsBinary(st.geometry) AS geometry
+    FROM states st
+    JOIN {elements} e ON e.id = st.element_id
+    WHERE e.deleted_at IS NULL AND e.type IN ('block', 'lot')
+    ORDER BY e.type, st.element_id
+    """
+).format(**_TABLES)
+
+# The lot attributes read, by id: the values come back by id, not by key.
+_LOT_ATTRIBUTES_QUERY = sql.SQL(
+    """
+    SELECT id, key, value_type::text
+    FROM {attribute_catalog}
+    WHERE element_type = 'lot' AND key = ANY(%(keys)s)
+    """
+).format(**_TABLES)
+
+# Scenario row first, so an all-NULL scenario row hides the baseline value. One row
+# per element, its values in arrays: a tenth of the rows of one per value.
+_ATTRIBUTES_QUERY = sql.SQL(
+    """
+    SELECT element_id::text, array_agg(attribute_id), array_agg(value_num),
+           array_agg(value_text), array_agg(value_json)
+    FROM (
+        SELECT DISTINCT ON (v.element_id, v.attribute_id)
+            v.element_id, v.attribute_id, v.value_num, v.value_text, v.value_json
+        FROM {element_state_attribute_value} v
+        WHERE v.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
+          AND v.attribute_id = ANY(%(attributes)s)
+        ORDER BY v.element_id, v.attribute_id,
+                 (v.scenario_id = %(scenario)s::uuid) DESC
+    ) effective
+    GROUP BY element_id
+    """
+).format(**_TABLES)
+
+# Accessibility destinations: the poi_catalog rules of the active types. read_pois
+# evaluates them (common.conditions) over the present amenity, establishment and
+# transit stop elements, with the effective values of the keys the rules read.
+_POI_RULES_QUERY = sql.SQL(
+    "SELECT poi_type, rule_criteria FROM {poi_catalog} "
+    "WHERE status = 'active' ORDER BY poi_type"
+).format(**_TABLES)
+
+_POI_COVERAGE_QUERY = sql.SQL(
+    "SELECT poi_type, (params ->> 'coverage_m')::float FROM {poi_catalog} "
+    "WHERE status = 'active' AND params ->> 'coverage_m' IS NOT NULL"
+).format(**_TABLES)
+
+# read_pois' and read_elements' query, for point and line elements (%(types)s).
+# Starts from those attribute values and only then looks up their state, instead
+# of resolving every element of the scenario first. Capacity stays NULL, as
+# before: the model counts each destination once. One row per element, its values
+# in arrays: read apart, the elements' lookup of the values took the primary key
+# instead of (attribute_id, scenario_id), 0.9 s against 0.02 s in Mexicali.
+_POI_QUERY = sql.SQL(
+    """
+    WITH value AS (
+        SELECT element_id, array_agg(key) AS keys,
+               array_agg(value_type) AS value_types, array_agg(value_num) AS nums,
+               array_agg(value_text) AS texts, array_agg(value_json) AS jsons
+        FROM (
+            SELECT DISTINCT ON (v.element_id, v.attribute_id)
+                   v.element_id, ac.key, ac.value_type::text AS value_type,
+                   v.value_num, v.value_text, v.value_json
+            FROM {element_state_attribute_value} v
+            JOIN {attribute_catalog} ac ON ac.id = v.attribute_id
+            WHERE v.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
+              AND ac.element_type::text = ANY(%(types)s)
+              AND ac.key = ANY(%(keys)s)
+            ORDER BY v.element_id, v.attribute_id,
+                     (v.scenario_id = %(scenario)s::uuid) DESC
+        ) effective
+        GROUP BY element_id
+    ),
+    state AS (
+        SELECT DISTINCT ON (es.element_id) es.element_id, es.geometry, es.deleted_at
+        FROM {element_state} es
+        WHERE es.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
+          AND es.element_id IN (SELECT element_id FROM value)
+        ORDER BY es.element_id, (es.scenario_id = %(scenario)s::uuid) DESC
+    )
+    SELECT st.element_id::text AS id, e.type::text AS type,
+           ST_AsBinary(st.geometry) AS geometry,
+           v.keys, v.value_types, v.nums, v.texts, v.jsons
+    FROM state st
+    JOIN {elements} e ON e.id = st.element_id
+    JOIN value v ON v.element_id = st.element_id
+    WHERE st.deleted_at IS NULL AND e.deleted_at IS NULL
+    ORDER BY 1
+    """
+).format(**_TABLES)
+
+_ROAD_NETWORK_QUERY = sql.SQL(
+    "SELECT NULLIF(p.road_network_uri, '') FROM {scenarios} s "
+    "JOIN {projects} p ON p.id = s.project_id "
+    "WHERE s.id = %s::uuid AND s.deleted_at IS NULL"
+).format(**_TABLES)
+
+_BASELINE_QUERY = sql.SQL(
+    "SELECT parent_scenario_id::text FROM {scenarios} "
+    "WHERE id = %s::uuid AND deleted_at IS NULL"
+).format(**_TABLES)
+
+
+_PROJECT_QUERY = sql.SQL(
+    "SELECT project_id::text, parent_scenario_id::text FROM {scenarios} "
+    "WHERE id = %s::uuid AND deleted_at IS NULL"
+).format(**_TABLES)
+
+# A file of the scenario's project: its own row, else its project's baseline's.
+_PROJECT_FILE_QUERY = sql.SQL(
+    """
+    SELECT f.uri FROM {scenarios} s
+    JOIN {scenarios} b ON b.project_id = s.project_id AND b.deleted_at IS NULL
+         AND (b.id = s.id OR b.parent_scenario_id IS NULL)
+    JOIN {scenario_file} f ON f.scenario_id = b.id AND f.kind = %(kind)s
+    WHERE s.id = %(scenario)s::uuid AND s.deleted_at IS NULL
+    ORDER BY (b.id = s.id) DESC, f.updated_at DESC
+    LIMIT 1
+    """
+).format(**_TABLES)
+
+
+class ScenarioNotFoundError(LookupError):
+    """The scenario does not exist or was deleted."""
+
+
+def resolve_dsn() -> str:
+    """Read the DSN secret; TLS is required unless the DSN sets ``sslmode``."""
+    dsn = os.environ.get(DSN_ENV_VAR)
+    if not dsn:
+        msg = f"{DSN_ENV_VAR} is not set on this worker."
+        raise RuntimeError(msg)
+    if "sslmode=" not in dsn:
+        dsn += ("&" if urlparse(dsn).query else "?") + "sslmode=require"
+    return dsn
+
+
+def decode_value(value_type: str, num: Any, text: Any, js: Any) -> Any:
+    """Python value of one EAV row (exe_reimagina ``eav.decode_value``)."""
+    if value_type in ("number", "integer"):
+        if num is None:
+            return None
+        return round(num) if value_type == "integer" else float(num)
+    if value_type in ("text", "enum"):
+        return None if text is None else str(text)
+    if value_type == "json":
+        return json.loads(js) if isinstance(js, str) else js
+    msg = f"Unknown value_type: {value_type!r}"
+    raise ValueError(msg)
+
+
+def _baseline_id(cur: psycopg.Cursor, scenario_id: str) -> str | None:
+    cur.execute(_BASELINE_QUERY, (scenario_id,))
+    row = cur.fetchone()
+    if row is None:
+        msg = f"Scenario {scenario_id!r} does not exist."
+        raise ScenarioNotFoundError(msg)
+    return row[0]
+
+
+def _geometry(values: pd.Series) -> gpd.GeoSeries:
+    return gpd.GeoSeries.from_wkb(values.map(bytes, na_action="ignore"), crs=CRS)
+
+
+def _destination_rules(cur: psycopg.Cursor) -> dict[str, dict[str, Any]]:
+    """Rules of the active poi_catalog types the model has outputs for."""
+    cur.execute(_POI_RULES_QUERY)
+    rules = {}
+    for poi_type, rule in cur.fetchall():
+        if poi_type not in DESTINATION_TYPES:
+            logger.warning(
+                "poi_catalog type without accessibility outputs: %s", poi_type
+            )
+            continue
+        rules[poi_type] = json.loads(rule) if isinstance(rule, str) else rule
+    return rules
+
+
+def _matches(rules: dict[str, dict[str, Any]], element: dict[str, Any]) -> list[str]:
+    matched = []
+    for poi_type, rule in rules.items():
+        try:
+            if conditions.evaluate(rule, element):
+                matched.append(poi_type)
+        except conditions.ConditionError as exc:
+            logger.error("poi_catalog rule of %s is malformed: %s", poi_type, exc)
+    return matched
+
+
+def _elements(
+    cur: psycopg.Cursor, params: dict[str, Any]
+) -> tuple[list[tuple[str, str, Any]], dict[str, dict[str, Any]]]:
+    """``_POI_QUERY``: (id, type, geometry) per element and its values by key."""
+    cur.execute(_POI_QUERY, params)
+    elements, attributes = [], {}
+    for element_id, element_type, geometry, *values in cur.fetchall():
+        elements.append((element_id, element_type, geometry))
+        attributes[element_id] = {
+            key: decode_value(value_type, num, text, js)
+            for key, value_type, num, text, js in zip(*values, strict=True)
+        }
+    return elements, attributes
+
+
+def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
+    """Present amenities, establishments and transit stops (bus_stop, station),
+    one row per poi_catalog type whose rule they meet: id, poi_type, capacity,
+    category, element_type, num_workers, geometry."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        params = {
+            "scenario": scenario_id,
+            "baseline": _baseline_id(cur, scenario_id),
+            "types": ["amenity", "establishment", "bus_stop", "station"],
+        }
+        rules = _destination_rules(cur)
+        own: set[str] = set()
+        for poi_type, rule in rules.items():
+            rule_keys, parent_keys = conditions.keys(rule)
+            own |= rule_keys - {"type"}
+            if parent_keys:
+                # Only the element's own values are read; parent keys are missing.
+                logger.warning(
+                    "%s reads its parent's %s", poi_type, sorted(parent_keys)
+                )
+        # category also gives the subcategory of the diversity sets, num_workers
+        # the reachable jobs; a transit stop has no category, only its source.
+        params["keys"] = sorted(own | {"category", "num_workers", "source"})
+        elements, attributes = _elements(cur, params)
+    rows = [
+        (
+            element_id,
+            poi_type,
+            values.get("category"),
+            element_type,
+            values.get("num_workers"),
+            geometry,
+        )
+        for element_id, element_type, geometry in elements
+        for values in [attributes.get(element_id, {})]
+        for poi_type in _matches(rules, {**values, "type": element_type})
+    ]
+    frame = pd.DataFrame(
+        rows,
+        columns=[
+            "id",
+            "poi_type",
+            "category",
+            "element_type",
+            "num_workers",
+            "geometry",
+        ],
+    )
+    frame["num_workers"] = pd.to_numeric(frame["num_workers"]).astype("float64")
+    frame.insert(2, "capacity", pd.Series(dtype="float64", index=frame.index))
+    return gpd.GeoDataFrame(
+        frame.drop(columns="geometry"), geometry=_geometry(frame["geometry"]), crs=CRS
+    )
+
+
+def read_elements(
+    scenario_id: str, element_types: list[str], keys: list[str]
+) -> gpd.GeoDataFrame:
+    """Present elements of ``element_types`` with a value for any of ``keys``:
+    id, type, one column per key (missing when unset), geometry."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        params = {
+            "scenario": scenario_id,
+            "baseline": _baseline_id(cur, scenario_id),
+            "types": element_types,
+            "keys": keys,
+        }
+        rows, attributes = _elements(cur, params)
+    elements = pd.DataFrame(rows, columns=["id", "type", "geometry"])
+    table = elements[["id", "type"]].copy()
+    for key in keys:
+        table[key] = pd.Series(
+            [attributes.get(i, {}).get(key) for i in elements["id"]], dtype=object
+        )
+    return gpd.GeoDataFrame(table, geometry=_geometry(elements["geometry"]), crs=CRS)
+
+
+def read_coverage_m() -> dict[str, float]:
+    """Coverage distance, in metres, of the active poi_catalog types that have one."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        cur.execute(_POI_COVERAGE_QUERY)
+        return dict(cur.fetchall())
+
+
+def read_road_network_uri(scenario_id: str) -> str | None:
+    """The scenario's ``projects.road_network_uri``, or None when it is empty."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        _baseline_id(cur, scenario_id)
+        cur.execute(_ROAD_NETWORK_QUERY, (scenario_id,))
+        row = cur.fetchone()
+    return None if row is None else row[0]
+
+
+def read_project(scenario_id: str) -> tuple[str, str | None]:
+    """The scenario's project and its parent scenario (None: a baseline)."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        cur.execute(_PROJECT_QUERY, (scenario_id,))
+        row = cur.fetchone()
+    if row is None:
+        msg = f"Scenario {scenario_id!r} does not exist."
+        raise ScenarioNotFoundError(msg)
+    return row[0], row[1]
+
+
+def read_project_file(scenario_id: str, kind: str) -> str | None:
+    """The URI of the scenario's ``kind`` file in scenario_file: its own, else
+    its project baseline's; None when neither has one."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        _baseline_id(cur, scenario_id)
+        cur.execute(_PROJECT_FILE_QUERY, {"scenario": scenario_id, "kind": kind})
+        row = cur.fetchone()
+    return None if row is None else row[0]
+
+
+def read_scenario(scenario_id: str, keys: list[str]) -> dict[str, gpd.GeoDataFrame]:
+    """Return effective ``lot`` and ``block`` tables with attribute ``keys`` as columns."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        cur.execute(_LOT_ATTRIBUTES_QUERY, {"keys": keys})
+        catalog = {id_: (key, value_type) for id_, key, value_type in cur.fetchall()}
+        params = {
+            "scenario": scenario_id,
+            "baseline": _baseline_id(cur, scenario_id),
+            "attributes": list(catalog),
+        }
+        cur.execute(_ELEMENTS_QUERY, params)
+        elements = pd.DataFrame(
+            cur.fetchall(),
+            columns=["id", "parent_id", "source_record_ref", "type", "geometry"],
+        )
+        cur.execute(_ATTRIBUTES_QUERY, params)
+        attribute_rows = cur.fetchall()
+
+    attributes: dict[str, dict[str, Any]] = {}
+    for element_id, ids, nums, texts, jsons in attribute_rows:
+        values = attributes.setdefault(element_id, {})
+        for id_, num, text, js in zip(ids, nums, texts, jsons, strict=True):
+            key, value_type = catalog[id_]
+            values[key] = decode_value(value_type, num, text, js)
+    result = {}
+    for kind in ("lot", "block"):
+        frame = elements[elements["type"] == kind].reset_index(drop=True)
+        values = [attributes.get(i, {}) for i in frame["id"]]
+        table = frame[["id", "parent_id", "source_record_ref"]].copy()
+        if kind == "lot":
+            for key in keys:
+                table[key] = pd.Series(
+                    [value.get(key) for value in values], dtype=object
+                )
+        result[kind] = gpd.GeoDataFrame(
+            table, geometry=_geometry(frame["geometry"]), crs=CRS
+        )
+    return result

@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from typing import Any
 
-MIN_BUILT_M2 = 20  # a single-family lot with less built area counts as empty (same threshold as ingestion)
-NON_RESIDENTIAL = {"amenity", "commerce", "office"}
+from reimagina_test_port.common.rules import MIN_BUILT_M2
+
+NON_RESIDENTIAL = {"amenity", "commerce", "office", "industrial"}
 BLOCK_SUM = ["num_housing_units", "population", "area"]
 BLOCK_AVERAGE = ["num_levels", "unit_size_m2"]
 BLOCK_AREA_WEIGHTED = ["cos", "cus", "density"]
@@ -49,13 +50,13 @@ def lot_indicators(attributes: dict[str, Any]) -> dict[str, float | None]:
         else:
             units = 0
     elif land_use in ("multifamily", "mixed_use"):
-        out["unit_size_m2"] = size = _number(attributes.get("unit_size_m2"))
+        out["unit_size_m2"] = size = _number(attributes.get("housing.unit_size_m2"))
         if built is not None and size:
             units = round(built / size)
     elif land_use in NON_RESIDENTIAL:
         units = 0
     if units is not None:
-        people = _number(attributes.get("people_per_household"))
+        people = _number(attributes.get("housing.people_per_household"))
         occupancy = _number(
             attributes.get("occupancy_rate")
         )  # vacant homes out; absent = 1

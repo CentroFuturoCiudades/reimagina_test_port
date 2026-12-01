@@ -1,0 +1,62 @@
+name: deploy-staging
+
+# Push a staging (merge de dev): imagen al ACR y deploy a la app de Lyra de staging.
+# Sin checks: lo que llega a staging ya pasó los de dev (deploy-dev.yml).
+# Identidad de Azure por OIDC (GitHub Environment staging; ver docs/deployment.md).
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      RG: ${{ vars.RESOURCE_GROUP }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      LYRA_APP: ${{ vars.LYRA_APP_NAME }} # ca-lyra-stg
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login a ACR
+        run: |
+          az acr login --name "$ACR_NAME"
+          echo "REGISTRY=$(az acr show -n "$ACR_NAME" --query loginServer -o tsv)" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build y push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/reimagina-lyra:${{ github.sha }}
+            ${{ env.REGISTRY }}/reimagina-lyra:stg
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Worker primero: así la API no anuncia métricas que el worker aún no tiene.
+      - name: Deploy
+        run: |
+          IMAGE="$REGISTRY/reimagina-lyra:${{ github.sha }}"
+          for container in worker api; do
+            az containerapp update -n "$LYRA_APP" -g "$RG" \
+              --container-name "$container" --image "$IMAGE" -o none
+          done
+          echo "Desplegado $IMAGE en $LYRA_APP (worker y api)" >> "$GITHUB_STEP_SUMMARY"

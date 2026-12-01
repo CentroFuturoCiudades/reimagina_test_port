@@ -14,15 +14,42 @@ uv run coverage report -m
 uv run coverage xml
 ```
 
-All tests forbid socket connections and DNS resolution, including localhost.
+Tests forbid socket connections and DNS resolution, including localhost, except
+those marked `postgis` (below).
 Inputs are local GeoParquet files; the public SDK `LocalRunner` and serialization
 execute in process. The acquisition test reuses one runner across calls and
 checks that each call reads fresh data while sharing acquisition within its graph. Python client submission, polling, result decoding, descriptors, and
 downloads use fake HTTP responses. No database, Redis, cloud, or Lyra instance is
 used. The test guard must remain enabled. No distribution smoke checks are needed.
 
+`tests/expected_accessibility.json` freezes the synthetic accessibility results,
+which were checked equal (max abs diff 4e-12) to reimagina-lyra's
+`compute_accessibility_by_element` on the same inputs.
+
+`tests/test_ingestion.py` is reimagina-lyra's test suite for the copied
+`prep`, `footprints` and `elements`. `tests/test_baseline.py` checks the
+cadastral key rules and builds a tiny city from local copies of the lake
+sources, including a height tile.
+
+## PostGIS tests
+
+`tests/test_scenario_db.py` runs the scenario, POI and road network datasets and
+the full graph (built-form, accessibility and the writer: catalog filter, fork
+overrides, clearing, idempotence, dry run, job_run, the catalog contract, the
+baseline writer and the one-off fork migration) against PostGIS with a minimal copy
+of the API's EAV schema. It is skipped unless
+`REIMAGINA_TEST_DSN` is set; each test creates and drops its own database.
+
+```sh
+docker run -d --name reimagina-test-postgis -e POSTGRES_PASSWORD=postgres \
+  -p 54329:5432 postgis/postgis:16-3.4
+REIMAGINA_TEST_DSN=postgresql://postgres:postgres@localhost:54329/postgres \
+  uv run pytest tests/test_scenario_db.py
+docker rm -f reimagina-test-postgis
+```
+
 `tests/expected.json` freezes independently generated original calculation results
-for every lot and block, with the approved density conversion. Regenerate the
+for every lot and block, with density in viv/ha. Regenerate the
 synthetic GeoParquet and reference values only when deliberately updating fixtures:
 
 ```sh
