@@ -684,6 +684,16 @@ def _check_target(
         raise SnapshotError("Catalogs differ:\n- " + "\n- ".join(problems))
 
 
+def _analyze(conn: psycopg.Connection) -> None:
+    """Refresh the planner's statistics of the tables a load writes. Autovacuum
+    waits for ~10% of a table to change, and a fork is far less: until then the
+    planner does not know the new scenario_id, and the API's overlay and diff
+    queries on it take minutes instead of a second."""
+    for table in ("elements", "element_state", "element_state_attribute_value",
+                  "element_state_indicator_value", "intervention"):  # fmt: skip
+        conn.execute(sql.SQL("ANALYZE {}.{}").format(S, sql.Identifier(table)))
+
+
 def load_baseline(
     dsn: str,
     folder: Path,
@@ -811,9 +821,7 @@ def load_baseline(
             conn.rollback()
         else:
             conn.commit()
-            for table in ("elements", "element_state", "element_state_attribute_value",
-                          "element_state_indicator_value"):  # fmt: skip
-                conn.execute(sql.SQL("ANALYZE {}.{}").format(S, sql.Identifier(table)))
+            _analyze(conn)
     return result
 
 
@@ -907,4 +915,5 @@ def load_fork(
             conn.rollback()
         else:
             conn.commit()
+            _analyze(conn)
     return result
