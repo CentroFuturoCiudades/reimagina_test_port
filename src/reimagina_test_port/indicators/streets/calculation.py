@@ -29,6 +29,7 @@ it. All are 0-1, null without streets (with a value) around the block.
 from __future__ import annotations
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 import geopandas as gpd
@@ -50,6 +51,27 @@ CONNECTIVITY_M = 1_000
 # shortcut: divides by the 1 km circle, not GHSCI's buffered network area, and does
 # not consolidate intersections within 12 m; upgrade if it must match GHSCI's values.
 CONNECTIVITY_KM2 = math.pi * (CONNECTIVITY_M / 1_000) ** 2
+# shapely releases the GIL in its array functions: the worker's 3 vCPU share the work.
+THREADS = 3
+
+
+def _query(
+    tree: shapely.STRtree, areas: np.ndarray, predicate: str, pool: ThreadPoolExecutor
+) -> np.ndarray:
+    """``tree.query(areas, predicate)``, a third of ``areas`` per thread."""
+    parts = np.array_split(np.arange(len(areas)), THREADS)
+    found = pool.map(lambda part: tree.query(areas[part], predicate=predicate), parts)
+    return np.concatenate(
+        [[part[a], s] for part, (a, s) in zip(parts, found, strict=True)], axis=1
+    )
+
+
+def _intersection(a: np.ndarray, b: np.ndarray, pool: ThreadPoolExecutor) -> np.ndarray:
+    """``shapely.intersection(a, b)``, a third of the pairs per thread."""
+    parts = pool.map(
+        shapely.intersection, np.array_split(a, THREADS), np.array_split(b, THREADS)
+    )
+    return np.concatenate(list(parts))
 
 
 def lane_flags(bands_use: pd.Series) -> pd.DataFrame:
@@ -74,16 +96,18 @@ def coverage_by_block(
     shapes = np.where(shapely.is_valid(shapes), shapes, shapely.make_valid(shapes))
     areas = shapely.buffer(blocks.geometry.to_crs(crs).to_numpy(), NEIGHBOURHOOD_M)
     tree = shapely.STRtree(shapes)
-    block, street = tree.query(areas, predicate="intersects")
-    # A street wholly within the neighbourhood counts whole; only those crossing its
-    # edge are clipped. In Mexicali 82% are within, and clipping them all took 18 s.
-    inside = pd.MultiIndex.from_arrays([block, street]).isin(
-        pd.MultiIndex.from_arrays(tree.query(areas, predicate="contains"))
-    )
-    length = strip_length(shapes)[street]
-    length[~inside] = strip_length(
-        shapely.intersection(shapes[street[~inside]], areas[block[~inside]])
-    )
+    with ThreadPoolExecutor(THREADS) as pool:
+        block, street = _query(tree, areas, "intersects", pool)
+        # A street wholly within the neighbourhood counts whole; only those crossing
+        # its edge are clipped. In Mexicali 82% are within, and clipping them all took
+        # 18 s.
+        inside = pd.MultiIndex.from_arrays([block, street]).isin(
+            pd.MultiIndex.from_arrays(_query(tree, areas, "contains", pool))
+        )
+        length = strip_length(shapes)[street]
+        length[~inside] = strip_length(
+            _intersection(shapes[street[~inside]], areas[block[~inside]], pool)
+        )
     lit = pd.to_numeric(streets["streetlights"]).to_numpy("float64")[street] / 100
 
     def per_block(weights: np.ndarray) -> np.ndarray:
