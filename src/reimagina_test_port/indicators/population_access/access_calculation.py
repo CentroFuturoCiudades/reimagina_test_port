@@ -20,6 +20,7 @@ The POIs arrive already selected; what they are does not matter here.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import geopandas as gpd
@@ -36,6 +37,8 @@ ENTRY_TOLERANCE_M = 30.0
 MAX_MEDIAN_OFFSET_M = 1_000.0
 # scipy's graphs take a zero weight as no edge.
 _MIN_WEIGHT = 1e-6
+# shapely releases the GIL in its array functions: the worker's 3 vCPU share the lots.
+THREADS = 3
 
 
 @dataclass(frozen=True)
@@ -138,9 +141,15 @@ def entries(geometry: gpd.GeoSeries, network: StreetNetwork) -> pd.DataFrame:
 def lot_entries(
     lots: gpd.GeoDataFrame, network: StreetNetwork, crs: str
 ) -> pd.DataFrame:
-    return entries(
-        gpd.GeoSeries(lots.geometry.to_numpy(), crs=lots.crs).to_crs(crs), network
-    )
+    geometry = gpd.GeoSeries(lots.geometry.to_numpy(), crs=lots.crs).to_crs(crs)
+
+    def of(part: np.ndarray) -> pd.DataFrame:
+        frame = entries(geometry.iloc[part], network)
+        return frame.assign(owner=part[frame["owner"].to_numpy()])
+
+    with ThreadPoolExecutor(THREADS) as pool:
+        frames = pool.map(of, np.array_split(np.arange(len(geometry)), THREADS))
+        return pd.concat(list(frames), ignore_index=True)
 
 
 def owned_by(table: pd.DataFrame, lots: gpd.GeoDataFrame) -> pd.DataFrame:
