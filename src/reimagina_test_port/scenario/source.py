@@ -8,6 +8,7 @@ when it has one (even an empty one) and from the baseline otherwise.
 import json
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import urlparse
 
@@ -226,6 +227,12 @@ def _baseline_id(cur: psycopg.Cursor, scenario_id: str) -> str | None:
     return row[0]
 
 
+def _fetch_all(query: sql.Composed, params: dict[str, Any]) -> list[tuple]:
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        cur.execute(query, params)
+        return cur.fetchall()
+
+
 def _geometry(values: pd.Series) -> gpd.GeoSeries:
     return gpd.GeoSeries.from_wkb(values.map(bytes, na_action="ignore"), crs=CRS)
 
@@ -394,13 +401,16 @@ def read_scenario(scenario_id: str, keys: list[str]) -> dict[str, gpd.GeoDataFra
             "baseline": _baseline_id(cur, scenario_id),
             "attributes": list(catalog),
         }
-        cur.execute(_ELEMENTS_QUERY, params)
-        elements = pd.DataFrame(
-            cur.fetchall(),
-            columns=["id", "parent_id", "source_record_ref", "type", "geometry"],
+    # Independent queries: each on its own connection, at the same time.
+    with ThreadPoolExecutor(2) as pool:
+        element_rows, attribute_rows = pool.map(
+            lambda query: _fetch_all(query, params),
+            [_ELEMENTS_QUERY, _ATTRIBUTES_QUERY],
         )
-        cur.execute(_ATTRIBUTES_QUERY, params)
-        attribute_rows = cur.fetchall()
+    elements = pd.DataFrame(
+        element_rows,
+        columns=["id", "parent_id", "source_record_ref", "type", "geometry"],
+    )
 
     attributes: dict[str, dict[str, Any]] = {}
     for element_id, ids, nums, texts, jsons in attribute_rows:
