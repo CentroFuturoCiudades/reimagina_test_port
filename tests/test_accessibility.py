@@ -6,7 +6,7 @@ from pathlib import Path
 import pandana as pdna
 import pandas as pd
 import pytest
-from lyra.sdk import GraphExecutionError
+from lyra.runtime.execution import GraphExecutionError
 
 from reimagina_test_port import snapshot
 from reimagina_test_port.common import schema
@@ -40,10 +40,11 @@ def test_parity_with_reimagina_lyra():
     for kind in ("lots", "blocks"):
         table = results[f"reimagina_accessibility_{kind}"]
         assert table.id.tolist() == list(EXPECTED[kind])
+        # Lyra returns the declared columns in their order: geometry last.
         assert list(table.columns) == [
             *schema.IDENTITY,
-            "geometry",
             *accessibility_nodes.ACCESSIBILITY_KEYS,
+            "geometry",
         ]
         for row in table.drop(columns=schema.IDENTITY[1:] + ["geometry"]).to_dict(
             "records"

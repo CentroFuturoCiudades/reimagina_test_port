@@ -5,16 +5,15 @@ from typing import Any
 
 import geopandas as gpd
 import pandas as pd
-from lyra.sdk import (
-    Dependency,
-    MetricParameters,
-    RunContext,
+import pandera.pandas as pa
+from lyra.sdk import Dependency, MetricParameters, RunContext, metric
+
+from reimagina_test_port.common.nodes import (
+    PRODUCERS,
     TableColumn,
     TableOutput,
-    metric,
+    timed,
 )
-
-from reimagina_test_port.common.nodes import timed
 from reimagina_test_port.common.schema import (
     ATTRIBUTES,
     IDENTITY,
@@ -27,7 +26,7 @@ from reimagina_test_port.indicators.built_form.calculation import (
 )
 
 
-def built_form_declaration() -> TableOutput:
+def built_form_declaration() -> pa.DataFrameSchema:
     """Identity, built-form keys (as indicator_catalog) and geometry."""
     columns = identity_columns()
     for key, unit in UNITS.items():
@@ -57,7 +56,8 @@ def result_frame(source: gpd.GeoDataFrame, values: list[dict]) -> gpd.GeoDataFra
     """Attach indicators positionally, preserving IDs, order, and geometry."""
     result = source[IDENTITY + ["geometry"]].copy()
     for key in UNITS:
-        result[key] = [value[key] for value in values]
+        # float64: Lyra checks the declared type; None is NaN.
+        result[key] = pd.array([value[key] for value in values], dtype="float64")
     return result
 
 
@@ -87,7 +87,9 @@ def built_form(
 
 
 def built_form_metrics(
-    parameters_type: type[MetricParameters], lots_output: str, blocks_output: str
+    parameters_type: type[MetricParameters],
+    lots_output: str,
+    blocks_output: str,
 ) -> list:
     """Built-form metrics over one source's lot and block outputs."""
 
@@ -112,15 +114,17 @@ def built_form_metrics(
         metric(
             name="reimagina_lot_built_form",
             description="Calculate built-form indicators for every lot.",
-            inputs={"lots": Dependency(lots_output)},
+            inputs={"lots": Dependency(lots_output, producer=PRODUCERS[lots_output])},
             outputs={"reimagina_lot_indicators": built_form_declaration()},
         )(lot_handler),
         metric(
             name="reimagina_built_form",
             description="Return lot indicators and their block aggregates.",
             inputs={
-                "lots": Dependency("reimagina_lot_indicators"),
-                "blocks": Dependency(blocks_output),
+                "lots": Dependency(
+                    "reimagina_lot_indicators", producer="reimagina_lot_built_form"
+                ),
+                "blocks": Dependency(blocks_output, producer=PRODUCERS[blocks_output]),
             },
             outputs={
                 "reimagina_built_form_lots": built_form_declaration(),

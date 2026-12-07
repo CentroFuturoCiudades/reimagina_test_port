@@ -15,17 +15,16 @@ from typing import Literal
 import geopandas as gpd
 import numpy as np
 import pandas as pd
-from lyra.sdk import (
-    Dependency,
-    MetricParameters,
-    RunContext,
-    TableOutput,
-    Unit,
-    metric,
-)
+from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 from pydantic import Field
 
-from reimagina_test_port.common.nodes import column, timed
+from reimagina_test_port.common.nodes import (
+    PRODUCERS,
+    TableOutput,
+    Unit,
+    column,
+    timed,
+)
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.common.vocabulary import (
     DESTINATION_COVERAGE_M,
@@ -233,9 +232,9 @@ def population_access_metrics(
                 "POI distances and the diversity."
             ),
             inputs={
-                "lots": Dependency(lots_output),
-                "nodes": Dependency(nodes_output),
-                "edges": Dependency(edges_output),
+                "lots": Dependency(lots_output, producer=PRODUCERS[lots_output]),
+                "nodes": Dependency(nodes_output, producer=PRODUCERS[nodes_output]),
+                "edges": Dependency(edges_output, producer=PRODUCERS[edges_output]),
             },
             outputs={ENTRIES_OUTPUT: TableOutput(columns=ENTRIES_COLUMNS)},
         )(entries_handler),
@@ -249,11 +248,11 @@ def population_access_metrics(
                 "at their projection on the nearest segment, every street two-way."
             ),
             inputs={
-                "lots": Dependency(lots_output),
-                "pois": Dependency(pois_output),
-                "nodes": Dependency(nodes_output),
-                "edges": Dependency(edges_output),
-                "entries": Dependency(ENTRIES_OUTPUT),
+                "lots": Dependency(lots_output, producer=PRODUCERS[lots_output]),
+                "pois": Dependency(pois_output, producer=PRODUCERS[pois_output]),
+                "nodes": Dependency(nodes_output, producer=PRODUCERS[nodes_output]),
+                "edges": Dependency(edges_output, producer=PRODUCERS[edges_output]),
+                "entries": Dependency(ENTRIES_OUTPUT, producer="reimagina_lot_entries"),
             },
             outputs={
                 DISTANCE_OUTPUT: TableOutput(
@@ -272,9 +271,15 @@ def population_access_metrics(
                 "up their lots and average their distances weighted by population."
             ),
             inputs={
-                "lots": Dependency("reimagina_built_form_lots"),
-                "blocks": Dependency("reimagina_built_form_blocks"),
-                "distances": Dependency(DISTANCE_OUTPUT),
+                "lots": Dependency(
+                    "reimagina_built_form_lots", producer="reimagina_built_form"
+                ),
+                "blocks": Dependency(
+                    "reimagina_built_form_blocks", producer="reimagina_built_form"
+                ),
+                "distances": Dependency(
+                    DISTANCE_OUTPUT, producer="reimagina_nearest_poi_distance"
+                ),
             },
             outputs={
                 "reimagina_population_access_lots": population_access_output,
@@ -456,12 +461,16 @@ def poi_diversity_metric(
             "their lots weighted by population."
         ),
         inputs={
-            "lots": Dependency("reimagina_built_form_lots"),
-            "blocks": Dependency("reimagina_built_form_blocks"),
-            "pois": Dependency(pois_output),
-            "nodes": Dependency(nodes_output),
-            "edges": Dependency(edges_output),
-            "entries": Dependency(ENTRIES_OUTPUT),
+            "lots": Dependency(
+                "reimagina_built_form_lots", producer="reimagina_built_form"
+            ),
+            "blocks": Dependency(
+                "reimagina_built_form_blocks", producer="reimagina_built_form"
+            ),
+            "pois": Dependency(pois_output, producer=PRODUCERS[pois_output]),
+            "nodes": Dependency(nodes_output, producer=PRODUCERS[nodes_output]),
+            "edges": Dependency(edges_output, producer=PRODUCERS[edges_output]),
+            "entries": Dependency(ENTRIES_OUTPUT, producer="reimagina_lot_entries"),
         },
         outputs={
             "reimagina_poi_diversity_lots": output,

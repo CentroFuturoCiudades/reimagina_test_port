@@ -1,7 +1,9 @@
 """Element schema shared by ingestion and indicators: identity columns, the lot
 attributes indicators read, and the units of attributes and built-form keys."""
 
-from lyra.sdk import TableColumn, TableOutput, Unit
+import pandera.pandas as pa
+
+from reimagina_test_port.common.nodes import TableColumn, TableOutput, Unit
 
 IDENTITY = ["id", "parent_id", "source_record_ref"]
 ATTRIBUTES = [
@@ -29,7 +31,7 @@ UNITS = {
 NUMERIC_ATTRIBUTES = [key for key in ATTRIBUTES if key != "land_use"]
 
 
-def identity_columns() -> list[TableColumn]:
+def identity_columns() -> list[pa.Column]:
     """``id`` (required), ``parent_id`` and ``source_record_ref``."""
     return [
         TableColumn(
@@ -43,7 +45,7 @@ def identity_columns() -> list[TableColumn]:
     ]
 
 
-def source_declaration(*, blocks: bool = False) -> TableOutput:
+def source_declaration(*, blocks: bool = False) -> pa.DataFrameSchema:
     """A scenario or snapshot's elements: identity, lot attributes and geometry."""
     columns = identity_columns()
     for key in [] if blocks else ATTRIBUTES:

@@ -15,6 +15,7 @@ Production (``create_plugin``) runs over Reimagina scenarios; the snapshot graph
 from lyra.sdk import PluginDefinition
 
 from reimagina_test_port import snapshot
+from reimagina_test_port.common.nodes import geometry_crs
 from reimagina_test_port.common.vocabulary import DESTINATION_COVERAGE_M
 from reimagina_test_port.indicators.accessibility.nodes import accessibility_metric
 from reimagina_test_port.indicators.built_form import nodes as built_form_nodes
@@ -33,7 +34,7 @@ from reimagina_test_port.scenario import source as scenario_source
 def create_plugin() -> PluginDefinition:
     """Production graph over Reimagina scenarios; registers without connecting."""
     return PluginDefinition(
-        nodes=[
+        metrics=[
             scenario_nodes.scenario_dataset,
             scenario_nodes.scenario_pois,
             scenario_nodes.road_network,
@@ -91,8 +92,9 @@ def create_plugin() -> PluginDefinition:
 
 def create_snapshot_plugin() -> PluginDefinition:
     """The same metrics over bundled or prepared snapshots, for offline runs."""
-    return PluginDefinition(
-        nodes=[
+    # Snapshot tables keep the snapshots' CRS.
+    with geometry_crs(snapshot.CRS):
+        metrics = [
             snapshot.prepared_snapshot,
             snapshot.prepared_accessibility,
             *built_form_nodes.built_form_metrics(
@@ -122,7 +124,8 @@ def create_snapshot_plugin() -> PluginDefinition:
             ),
             # Land use and streets read the scenario from the database.
             *composite_metrics(
-                snapshot.SnapshotParameters, missing=("land_use", "streets")
+                snapshot.SnapshotParameters,
+                missing=("land_use", "streets"),
             ),
         ]
-    )
+    return PluginDefinition(metrics=metrics)

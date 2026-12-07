@@ -10,22 +10,21 @@ from typing import Literal
 
 import geopandas as gpd
 import pandas as pd
+import pandera.pandas as pa
 import shapely
-from lyra.sdk import (
-    DatasetContext,
-    Dependency,
-    MetricParameters,
-    RunContext,
+from lyra.contracts.errors import MetricInputError
+from lyra.sdk import Dependency, MetricParameters, RunContext, metric
+from pydantic import Field
+
+from reimagina_test_port.common.nodes import (
+    CRS,
     TableColumn,
     TableOutput,
     Unit,
-    dataset,
-    metric,
+    as_declared,
+    column,
+    timed,
 )
-from lyra.sdk.errors import MetricInputError
-from pydantic import Field
-
-from reimagina_test_port.common.nodes import column, timed
 from reimagina_test_port.common.schema import UNITS, identity_columns
 from reimagina_test_port.indicators.accessibility.nodes import (
     EDGES_DECLARATION,
@@ -47,7 +46,7 @@ class BaselineParameters(MetricParameters):
     city: CityName = Field(description="City preset (ingestion/cities/<city>.yaml).")
 
 
-def point_declaration(attributes: dict[str, str]) -> TableOutput:
+def point_declaration(attributes: dict[str, str]) -> pa.DataFrameSchema:
     """Identity, amenity or establishment attributes and EPSG:4326 points."""
     units = {
         "capacity": Unit.COUNT,
@@ -118,7 +117,7 @@ AMENITY_DECLARATION = point_declaration(AMENITY_ATTRIBUTES)
 ESTABLISHMENT_DECLARATION = point_declaration(ESTABLISHMENT_ATTRIBUTES)
 
 
-def baseline_declaration(*, blocks: bool) -> TableOutput:
+def baseline_declaration(*, blocks: bool) -> pa.DataFrameSchema:
     """Identity, element attributes and EPSG:4326 geometry."""
     identity = identity_columns()
     if blocks:
@@ -178,7 +177,8 @@ BASELINE_LOT_ATTRIBUTES = [
 ]
 
 
-@dataset(
+@metric(
+    private=True,
     name="reimagina_baseline",
     description=(
         "Build a city's baseline elements from the CFC data lake with "
@@ -199,7 +199,7 @@ BASELINE_LOT_ATTRIBUTES = [
     },
 )
 def baseline_dataset(
-    parameters: BaselineParameters, context: DatasetContext
+    parameters: BaselineParameters, context: RunContext
 ) -> dict[str, gpd.GeoDataFrame]:
     """Download the sources into the job's scratch folder and build the tables."""
     # rasterio only where the baseline is built.
@@ -211,10 +211,18 @@ def baseline_dataset(
     result = baseline.build(CITIES[parameters.city], context.temp_dir, progress)
     context.logger.info("Baseline: %s", result["report"])
     return {
-        "reimagina_baseline_lots": result["lots"],
-        "reimagina_baseline_blocks": result["blocks"],
-        "reimagina_baseline_amenities": result["amenities"],
-        "reimagina_baseline_establishments": result["establishments"],
+        "reimagina_baseline_lots": as_declared(
+            result["lots"], baseline_declaration(blocks=False)
+        ),
+        "reimagina_baseline_blocks": as_declared(
+            result["blocks"], baseline_declaration(blocks=True)
+        ),
+        "reimagina_baseline_amenities": as_declared(
+            result["amenities"], AMENITY_DECLARATION
+        ),
+        "reimagina_baseline_establishments": as_declared(
+            result["establishments"], ESTABLISHMENT_DECLARATION
+        ),
     }
 
 
@@ -232,8 +240,12 @@ def baseline_dataset(
         "scaled to it; pedestrian streets stay as above."
     ),
     inputs={
-        "nodes": Dependency("reimagina_street_network_nodes"),
-        "edges": Dependency("reimagina_street_network_edges"),
+        "nodes": Dependency(
+            "reimagina_street_network_nodes", producer="reimagina_street_network"
+        ),
+        "edges": Dependency(
+            "reimagina_street_network_edges", producer="reimagina_street_network"
+        ),
     },
     outputs={"reimagina_baseline_right_of_way": RIGHT_OF_WAY_DECLARATION},
 )
@@ -247,7 +259,15 @@ def baseline_streets(
     build the table."""
     from reimagina_test_port.ingestion import streets
 
-    table = streets.build(CITIES[parameters.city], nodes, edges, context.temp_dir)
+    city = CITIES[parameters.city]
+    # Lyra declares one CRS, so the edges carry their shapes in EPSG:4326 and, for
+    # the street fit, exactly as built in the city's CRS (shape_wkb).
+    edges = gpd.GeoDataFrame(
+        edges.drop(columns=["geometry", "shape_wkb"]),
+        geometry=gpd.GeoSeries.from_wkb(edges["shape_wkb"]),
+        crs=city.target_crs,
+    )
+    table = streets.build(city, nodes, edges, context.temp_dir)
     fit = table.attrs.get("fit")
     if fit and fit["fitted"]:
         context.logger.info(
@@ -265,7 +285,8 @@ def baseline_streets(
     return table
 
 
-@dataset(
+@metric(
+    private=True,
     name="reimagina_baseline_transit_stops",
     description=(
         "A city's public transport stops as bus_stop and station elements, as the "
@@ -278,7 +299,7 @@ def baseline_streets(
     outputs={"reimagina_baseline_transit_stops": TRANSIT_DECLARATION},
 )
 def baseline_transit_stops(
-    parameters: BaselineParameters, context: DatasetContext
+    parameters: BaselineParameters, context: RunContext
 ) -> gpd.GeoDataFrame:
     """Download the sources into the job's scratch folder and build the table."""
     from reimagina_test_port.ingestion import transit
@@ -292,12 +313,20 @@ def baseline_transit_stops(
 
 
 BASELINE_INPUTS = {
-    "lots": Dependency("reimagina_baseline_lots"),
-    "blocks": Dependency("reimagina_baseline_blocks"),
-    "amenities": Dependency("reimagina_baseline_amenities"),
-    "establishments": Dependency("reimagina_baseline_establishments"),
-    "right_of_way": Dependency("reimagina_baseline_right_of_way"),
-    "transit_stops": Dependency("reimagina_baseline_transit_stops"),
+    "lots": Dependency("reimagina_baseline_lots", producer="reimagina_baseline"),
+    "blocks": Dependency("reimagina_baseline_blocks", producer="reimagina_baseline"),
+    "amenities": Dependency(
+        "reimagina_baseline_amenities", producer="reimagina_baseline"
+    ),
+    "establishments": Dependency(
+        "reimagina_baseline_establishments", producer="reimagina_baseline"
+    ),
+    "right_of_way": Dependency(
+        "reimagina_baseline_right_of_way", producer="reimagina_baseline_streets"
+    ),
+    "transit_stops": Dependency(
+        "reimagina_baseline_transit_stops", producer="reimagina_baseline_transit_stops"
+    ),
 }
 
 
@@ -536,6 +565,7 @@ APPEND_DECLARATION = TableOutput(
         ),
         TableColumn(
             name="attribute",
+            nullable=True,
             type="string",
             unit=None,
             description="The attribute updated; empty for inserted elements.",
@@ -707,29 +737,41 @@ class NetworkParameters(BaselineParameters):
     )
 
 
-# The road network's edges with each street's shape, in the city's metric CRS.
+# The road network's edges with each street's shape (EPSG:4326),
 # plus OpenStreetMap's highway, name and lanes (text), which refine fits the streets
 # with (ingestion/street_fit.py); none where the network added the edge.
 STREET_EDGES_DECLARATION = TableOutput(
     columns=[
-        *EDGES_DECLARATION.columns,
+        *EDGES_DECLARATION.columns.values(),
         TableColumn(
             name="highway",
+            nullable=True,
             type="string",
             unit=None,
             description="OpenStreetMap's highway tag (its first, if several).",
         ),
         TableColumn(
             name="name",
+            nullable=True,
             type="string",
             unit=None,
             description="OpenStreetMap's street name.",
         ),
         TableColumn(
             name="lanes",
+            nullable=True,
             type="string",
             unit=None,
             description="OpenStreetMap's lanes tag, as text (both directions).",
+        ),
+        TableColumn(
+            name="shape_wkb",
+            type="string",
+            unit=None,
+            description=(
+                "The street's shape in the city's metric CRS (its preset's crs), as "
+                "hex WKB: geometry is EPSG:4326."
+            ),
         ),
     ],
     geometry="geometry",
@@ -740,7 +782,8 @@ def _network_input_error(field: str, message: str) -> MetricInputError:
     return MetricInputError("reimagina_street_network", f"parameters.{field}", message)
 
 
-@dataset(
+@metric(
+    private=True,
     name="reimagina_street_network",
     description=(
         "Build a city's street network from scratch: OpenStreetMap's ways over "
@@ -758,7 +801,7 @@ def _network_input_error(field: str, message: str) -> MetricInputError:
     },
 )
 def street_network(
-    parameters: NetworkParameters, context: DatasetContext
+    parameters: NetworkParameters, context: RunContext
 ) -> dict[str, pd.DataFrame]:
     """Nodes and edges in the tables reimagina_road_network returns."""
     from reimagina_test_port.common import lake
@@ -811,19 +854,27 @@ def street_network(
     lines = network.shapes(nodes, edges)
     return {
         "reimagina_street_network_nodes": nodes.reset_index(),
-        "reimagina_street_network_edges": gpd.GeoDataFrame(
-            edges[["from", "to"]]
-            .assign(distance=edges["length"], two_way=True)
-            .join(edges.reindex(columns=list(network.OSM_TAGS))),
-            geometry=lines,
-            crs=city.target_crs,
+        "reimagina_street_network_edges": as_declared(
+            gpd.GeoDataFrame(
+                edges[["from", "to"]]
+                .assign(distance=edges["length"], two_way=True)
+                .join(edges.reindex(columns=list(network.OSM_TAGS)))
+                .assign(shape_wkb=shapely.to_wkb(lines, hex=True)),
+                geometry=lines,
+                crs=city.target_crs,
+            ).to_crs(CRS),
+            STREET_EDGES_DECLARATION,
         ),
     }
 
 
 NETWORK_INPUTS = {
-    "nodes": Dependency("reimagina_street_network_nodes"),
-    "edges": Dependency("reimagina_street_network_edges"),
+    "nodes": Dependency(
+        "reimagina_street_network_nodes", producer="reimagina_street_network"
+    ),
+    "edges": Dependency(
+        "reimagina_street_network_edges", producer="reimagina_street_network"
+    ),
 }
 
 
@@ -877,6 +928,7 @@ NETWORK_WRITE_DECLARATION = TableOutput(
         ),
         TableColumn(
             name="previous_road_network_uri",
+            nullable=True,
             type="string",
             unit=None,
             description="The project's road_network_uri before this run.",

@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 import rasterio
 import yaml
-from lyra.sdk import LocalRunner
+from lyra.runtime.local import LocalRunner
 from rasterio.transform import from_origin
 from shapely.geometry import LineString, Point, box
 
@@ -995,8 +995,8 @@ def test_baseline_metric(city, monkeypatch):
         {"reimagina-test-port": plugin.create_plugin()}
     )
     tables = runner.run(
-        "reimagina_baseline_elements", {"parameters": {"city": "mexicali"}}
-    )
+        "reimagina_baseline_elements", parameters={"city": "mexicali"}
+    ).tables
     assert len(tables["reimagina_baseline_elements_lots"]) == 5
     assert len(tables["reimagina_baseline_elements_blocks"]) == 2
     assert len(tables["reimagina_baseline_elements_amenities"]) == 3

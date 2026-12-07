@@ -2,9 +2,9 @@
 land use mix per block, from its lots' attributes and built form's homes."""
 
 import geopandas as gpd
-from lyra.sdk import Dependency, RunContext, TableOutput, Unit, metric
+from lyra.sdk import Dependency, RunContext, metric
 
-from reimagina_test_port.common.nodes import column, timed
+from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.land_use.calculation import (
     KEYS,
@@ -25,9 +25,13 @@ OUTPUT = "reimagina_land_use_blocks"
         "commerce or office, and the normalised entropy of land uses by area."
     ),
     inputs={
-        "lots": Dependency("reimagina_scenario_lots"),
-        "homes": Dependency("reimagina_built_form_lots"),
-        "blocks": Dependency("reimagina_built_form_blocks"),
+        "lots": Dependency("reimagina_scenario_lots", producer="reimagina_scenario"),
+        "homes": Dependency(
+            "reimagina_built_form_lots", producer="reimagina_built_form"
+        ),
+        "blocks": Dependency(
+            "reimagina_built_form_blocks", producer="reimagina_built_form"
+        ),
     },
     outputs={
         OUTPUT: TableOutput(

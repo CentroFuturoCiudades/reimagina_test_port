@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import shapely
-from lyra.sdk import LocalRunner
+from lyra.runtime.local import LocalRunner
 from shapely.geometry import LineString, box
 
 from reimagina_test_port import plugin
@@ -433,8 +433,8 @@ def test_street_network_dataset(offline, tmp_path):
     )
     tables = runner.run(
         "reimagina_street_network_tables",
-        {"parameters": {"city": "mexicali", "streets_uri": str(streets)}},
-    )
+        parameters={"city": "mexicali", "streets_uri": str(streets)},
+    ).tables
     nodes = tables["reimagina_street_network_tables_nodes"]
     edges = tables["reimagina_street_network_tables_edges"]
     assert len(nodes) == 25  # the crossing is a new node, the old one went

@@ -28,7 +28,6 @@ import os
 import sys
 import time
 from pathlib import Path
-from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -197,23 +196,23 @@ def setup(case: dict) -> tuple[str, str]:
 def run(metric: str, parameters: dict, workdir: Path) -> None:
     """One of the plugin's metrics, here, with ``workdir`` as every node's job
     folder."""
-    from lyra.sdk import LocalRunner
-    from lyra.sdk.local import _LocalContext, _LocalDatasetContext
+    from contextlib import nullcontext
+    from tempfile import TemporaryDirectory
+
+    from lyra.runtime import local
 
     from reimagina_test_port.plugin import create_plugin
 
-    job = str(uuid4())
-
-    def context(node: str, role: str):
-        kind = _LocalDatasetContext if role == "dataset" else _LocalContext
-        adapter = logging.LoggerAdapter(logging.getLogger(f"node.{node}"), {})
-        return kind(job, node, adapter, workdir)
-
-    runner = LocalRunner.from_definitions(
-        {"reimagina-test-port": create_plugin()}, context_factory=context
+    # Lyra gives each local run a fresh temporary job folder; keep ours instead.
+    local.TemporaryDirectory = lambda **_: nullcontext(str(workdir))  # ty: ignore[invalid-assignment]
+    store = TemporaryDirectory()
+    runner = local.LocalRunner.from_definitions(
+        {"reimagina-test-port": create_plugin()},
+        result_store_path=Path(store.name) / "results.sqlite3",
     )
     start = time.time()
-    outputs = runner.run(metric, {"parameters": parameters})
+    outputs = runner.run(metric, parameters=parameters).tables
+    store.cleanup()
     for name, table in outputs.items():
         logger.info(
             "%s (%.0f s): %s",

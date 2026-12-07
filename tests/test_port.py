@@ -8,8 +8,9 @@ import geopandas as gpd
 import pandas as pd
 import pytest
 from geopandas.testing import assert_geodataframe_equal
-from lyra.sdk import GraphExecutionError, LocalRunner
-from lyra.sdk.errors import MetricInputError
+from lyra.contracts.errors import MetricInputError
+from lyra.runtime.execution import GraphExecutionError
+from lyra.runtime.local import LocalRunner
 
 from reimagina_test_port import plugin
 from reimagina_test_port import snapshot as snapshot_source
@@ -31,8 +32,8 @@ def test_reference_parity_and_shared_acquisition(monkeypatch):
     )
     for invocation in range(2):
         results = runner.run(
-            "reimagina_built_form", {"parameters": {"snapshot": "synthetic"}}
-        )
+            "reimagina_built_form", parameters={"snapshot": "synthetic"}
+        ).tables
         assert reader.call_count == invocation + 1
         assert calculation.call_count == (invocation + 1) * len(EXPECTED["lots"])
         for kind in ("lots", "blocks"):
@@ -140,7 +141,7 @@ def test_snapshot_selector(name):
 
 def test_manifest_freshness():
     definition = plugin.create_plugin()
-    from lyra.sdk.models.plugin import PluginInfo
+    from lyra.contracts.plugins import PluginInfo
 
     manifest = definition.manifest(
         plugin=PluginInfo(name="reimagina-test-port", version="0.1.0"),

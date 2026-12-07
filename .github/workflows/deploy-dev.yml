@@ -35,7 +35,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff format --check
       - run: uv run ruff check
-      - run: uv run lyra-plugin check-manifest
+      - run: uv run lyra-plugin describe
       - run: uv run pytest -q
 
   deploy:

@@ -227,3 +227,6 @@ src/reimagina_test_port/data/**/*.tif
 
 # IntelliJ
 *.idea
+
+# Lyra LocalRunner result store
+.lyra/

@@ -17,20 +17,13 @@ from typing import Any
 
 import geopandas as gpd
 import pandas as pd
+import pandera.pandas as pa
 import yaml
-from lyra.sdk import (
-    Dependency,
-    MetricParameters,
-    RunContext,
-    TableOutput,
-    Unit,
-    dataset,
-    metric,
-)
-from lyra.sdk.errors import MetricInputError
+from lyra.contracts.errors import MetricInputError
+from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 
 from reimagina_test_port.common import lake
-from reimagina_test_port.common.nodes import column, timed
+from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
 from reimagina_test_port.common.schema import IDENTITY, UNITS, identity_columns
 from reimagina_test_port.indicators.accessibility.nodes import ACCESSIBILITY_KEYS
 from reimagina_test_port.indicators.composites import calibration as calibrations
@@ -259,10 +252,12 @@ def composite_inputs(node: dict, element: str) -> dict[str, Dependency]:
     for child in node["children"]:
         if reads_composite(child):
             name = child_name(child)
-            inputs[name] = Dependency(output_name(name, element))
+            inputs[name] = Dependency(
+                output_name(name, element), producer=f"reimagina_composite_{name}"
+            )
         else:
             prefix = SOURCES[child["source"]][0]
-            inputs[child["source"]] = Dependency(f"{prefix}_{element}")
+            inputs[child["source"]] = Dependency(f"{prefix}_{element}", producer=prefix)
     return inputs
 
 
@@ -303,7 +298,10 @@ def tree_leaves(composites: list[dict]) -> list[dict]:
 def leaf_sources(composites: list[dict], element: str) -> dict[str, Dependency]:
     """One dependency per indicator source the leaves read."""
     return {
-        leaf["source"]: Dependency(f"{SOURCES[leaf['source']][0]}_{element}")
+        leaf["source"]: Dependency(
+            f"{SOURCES[leaf['source']][0]}_{element}",
+            producer=SOURCES[leaf["source"]][0],
+        )
         for leaf in tree_leaves(composites)
     }
 
@@ -379,7 +377,7 @@ def composite_table(
     return result
 
 
-def composite_declaration(node: dict) -> TableOutput:
+def composite_declaration(node: dict) -> pa.DataFrameSchema:
     """Identity, each child's score, the composite and geometry."""
     children = [
         column(
@@ -425,9 +423,11 @@ def composite_metric(
 ):
     """The Lyra metric of one composite; ``parts`` when it is flattened."""
     children = composite_inputs(node, element)
-    inputs = children | ({"boundary": Dependency(BOUNDARY)} if boundary else {})
+    inputs = children | (
+        {"boundary": Dependency(BOUNDARY, producer=BOUNDARY)} if boundary else {}
+    )
     if calibration:
-        inputs["calibration"] = Dependency(CALIBRATION)
+        inputs["calibration"] = Dependency(CALIBRATION, producer=CALIBRATION)
     output = output_name(node["name"], element)
 
     def handler(**arguments: Any) -> gpd.GeoDataFrame:
@@ -479,12 +479,14 @@ def boundary_dataset(uri: str, parameters_type: type[MetricParameters]):
             raise MetricInputError(BOUNDARY, "boundary", str(exc)) from exc
 
     handler.__annotations__ = {"parameters": parameters_type}
-    return dataset(
+    return metric(
+        private=True,
         name=BOUNDARY,
         description=f"The area composite indicators are read over: {uri}.",
         outputs={BOUNDARY: TableOutput(
             columns=[column("name", "string", None, "The boundary's URL.")],
             geometry="geometry",
+            crs="EPSG:4326",  # read_boundary's, in any graph
         )},
     )(handler)  # fmt: skip
 

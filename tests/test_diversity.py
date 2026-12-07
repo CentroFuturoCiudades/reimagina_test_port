@@ -5,7 +5,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
-from lyra.sdk import LocalRunner
+from lyra.runtime.local import LocalRunner
 from shapely.geometry import Point, box
 
 from reimagina_test_port.indicators.population_access.access_calculation import (
@@ -128,8 +128,8 @@ def test_snapshot_without_category_scores_zero():
         {"reimagina-test-port": create_snapshot_plugin()}
     )
     outputs = runner.run(
-        "reimagina_poi_diversity", {"parameters": {"snapshot": "synthetic"}}
-    )
+        "reimagina_poi_diversity", parameters={"snapshot": "synthetic"}
+    ).tables
     # The synthetic POIs have no category, so no subcategory: 0 where measured.
     lots = outputs["reimagina_poi_diversity_lots"]["diversity_fresh_food"]
     assert lots.notna().any()

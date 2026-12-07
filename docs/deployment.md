@@ -6,11 +6,12 @@ top. API and workers run from the same image.
 ## Base image
 
 `ghcr.io/rodolfofigueroa/lyra:0.25.0` (Python 3.11, Lyra commit
-`2399c8e`, tag `lyra-v0.25.0`). The `[tool.uv.sources]` in `pyproject.toml`
-pin `lyra-sdk`, `lyra-api` and `lyra-utils` to the same commit, and the
-dependency floors (pandas 3.0.5, numpy 2.4.6, geopandas 1.1.4) match the
-versions in that image. `lyra-api` is a dev dependency only; the image does
-not include it.
+`2399c8e`, tag `lyra-v0.25.0`). The plugin now depends on `lyra[sdk]` from
+Lyra's `main` (`[tool.uv.sources]` in `pyproject.toml`, commit `16ed7c6`), which
+that image does not have: the image must move to the next Lyra release before
+it can be built again. The dependency floors (pandas 3.0.5, numpy 2.4.6,
+geopandas 1.1.4) match the versions in that image. `lyra[client,runtime]` is a
+dev dependency only; the image does not include it.
 
 When bumping Lyra, change `LYRA_IMAGE`, the source `rev`s and, if needed, the
 floors together, then run `uv lock`.
@@ -96,7 +97,7 @@ deployed plugin has no snapshot dataset; snapshots run offline only (see
 
 `.github/workflows/deploy-dev.yml`:
 
-- On pull requests to `dev`: ruff, `lyra-plugin check-manifest` and the whole
+- On pull requests to `dev`: ruff, `lyra-plugin describe` and the whole
   test suite, with PostGIS as a service (`REIMAGINA_TEST_DSN`).
 - On push to `dev` (and manually): the same checks, then builds the image for
   `linux/amd64`, pushes `reimagina-lyra:<sha>` and `reimagina-lyra:dev` to the
