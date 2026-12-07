@@ -1,8 +1,14 @@
 # Config de Lyra para reimagina-lyra. Se monta en /lyra_data/config/lyra.toml.
-# Sin [database] ni [earth_engine]: el plugin lee la BD de Reimagina con su
-# propio DSN (REIMAGINA_POSTGRES_DSN en el worker).
+# Lyra rechaza claves que no conoce: este formato es el de Lyra main (schema 8).
+# Sin [resources]: el plugin lee la BD de Reimagina con su propio DSN
+# (REIMAGINA_POSTGRES_DSN en el worker).
 # Las API keys llegan por variables de entorno (ver .env.example).
-schema_version = 4
+# En Azure el mismo contenido sale de infra/modules/lyra/lyra.toml.tftpl
+# (reimagina_urbano_api).
+schema_version = 8
+# Historial de jobs, reportes y tablas de resultado. API y workers deben ver el
+# mismo archivo: va en el volumen /lyra_data que comparten.
+result_store_path = "/lyra_data/results.sqlite3"
 
 [api]
 host = "0.0.0.0"
@@ -11,26 +17,24 @@ port = 5219
 public_base_url = "http://localhost:5219"
 forwarded_allow_ips = ["127.0.0.1"]
 
-[redis]
-url = "redis://redis:6379/0"
+[valkey]
+url = "redis://valkey:6379/0"
 
 [logging]
 level = "INFO"
 
 [jobs]
+queue = "interactive"
 execution_timeout_seconds = 18000
 progress_min_interval_ms = 1000
-result_retention_seconds = 86400
+rq_retention_seconds = 86400
 
 [mcp]
 enabled = false
 
 [plugins]
-default_queue = "interactive"
-allowed_queues = ["interactive"]
 [[plugins.installed]]
 distribution = "reimagina-test-port"
 
-[workers.interactive]
-queues = ["interactive"]
+[worker]
 concurrency = 2

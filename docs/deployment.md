@@ -1,20 +1,20 @@
 # Deployment
 
-The deployable image is Lyra's published image with this plugin installed on
-top. API and workers run from the same image.
+The deployable image is Lyra (API and workers) with this plugin installed, built
+from this repository's `Dockerfile`. API and workers run from the same image.
 
-## Base image
+## Lyra version
 
-`ghcr.io/rodolfofigueroa/lyra:0.25.0` (Python 3.11, Lyra commit
-`2399c8e`, tag `lyra-v0.25.0`). The plugin now depends on `lyra[sdk]` from
-Lyra's `main` (`[tool.uv.sources]` in `pyproject.toml`, commit `16ed7c6`), which
-that image does not have: the image must move to the next Lyra release before
-it can be built again. The dependency floors (pandas 3.0.5, numpy 2.4.6,
-geopandas 1.1.4) match the versions in that image. `lyra[client,runtime]` is a
-dev dependency only; the image does not include it.
+Lyra's `main`, commit `16ed7c6` (no release yet). `[tool.uv.sources]` in
+`pyproject.toml` pins `lyra` to it; the plugin needs `lyra[sdk]`, the tests
+`lyra[client,runtime]` (dev group) and the image `lyra[server]` (the `server`
+extra). Lyra publishes images only for releases, so the image is not built on
+top of one: it installs Lyra from that commit.
 
-When bumping Lyra, change `LYRA_IMAGE`, the source `rev`s and, if needed, the
-floors together, then run `uv lock`.
+When bumping Lyra, change the `rev` (to the release tag once there is one),
+run `uv lock`, rebuild the manifest (`uv run python scripts/build_manifest.py`)
+and check that `deploy/lyra.toml` still validates (Lyra rejects unknown keys and
+other `schema_version`s).
 
 ## Build
 
@@ -24,20 +24,17 @@ docker build -t reimagina-lyra:$(uv version --short) .
 
 The Dockerfile:
 
-- writes a constraint file with every distribution already in the base image
-  and installs the plugin with `uv pip install --no-sources --constraint`, so
-  no base package is upgraded or replaced (only new ones, such as `pyarrow`,
-  are added);
-- runs `uv pip check`;
-- imports the plugin, loads its installed manifest and imports the
-  accessibility and baseline modules (pandana, rasterio).
+- starts from `python:3.11-slim` and installs, with `uv sync --locked --no-dev
+  --extra server`, exactly the versions in `uv.lock` (Lyra included) into
+  `/app/.venv`; dependencies first, so the layer is reused when only the code
+  changes;
+- imports the plugin, checks that Lyra finds it through its `lyra.plugins`
+  entry point, imports the accessibility and baseline modules (pandana,
+  rasterio) and Lyra's API and worker;
+- installs `libexpat1`, which rasterio's wheel needs.
 
-It also installs `libexpat1`, which rasterio's wheel needs and the base image
-lacks.
-
-uv and the source tree are mounted only during the build. Override the base
-with `--build-arg LYRA_IMAGE=...`. For Azure, build for `linux/amd64` and push
-to the registry:
+uv and the source tree are mounted only during the build. For Azure, build for
+`linux/amd64` and push to the registry:
 
 ```sh
 docker build --platform linux/amd64 -t <ACR>.azurecr.io/reimagina-lyra:<version> .
@@ -46,15 +43,18 @@ docker push <ACR>.azurecr.io/reimagina-lyra:<version>
 
 ## Run locally
 
-`deploy/` contains a Compose stack (API, `interactive` worker, Redis) and the
-Lyra config. The config has no `[database]` or `[earth_engine]` section: the
+`deploy/` contains a Compose stack (API, worker, Valkey) and the Lyra config.
+The config has no `[resources]` section: the
 plugin reads Reimagina's database through its own `REIMAGINA_POSTGRES_DSN`
 secret, which only the worker receives. `reimagina_scenario_write` writes
 through it, so that role needs `INSERT`, `UPDATE` and `DELETE` on
 `reimagina_urbano.element_state_indicator_value` and `CREATE TEMP` on the
 database; `reimagina_baseline_write` also writes `elements`, `element_state` and
 `element_state_attribute_value`. The other metrics only read. TLS is required unless the DSN sets
-`sslmode`. All metrics route to the `interactive` queue.
+`sslmode`. Jobs go to the `interactive` queue (`[jobs] queue`); `[worker]
+concurrency` is how many jobs run at once. API and workers share the
+`/lyra_data` volume: Lyra keeps job history and results in
+`/lyra_data/results.sqlite3` (`result_store_path`).
 
 Accessibility and the baseline read the CFC data lake (the road network; the
 cadastre, census, blocks, normativa, POIs and height tiles)
@@ -82,7 +82,7 @@ Submit a job and poll it:
 curl -X POST localhost:5219/jobs \
   -H "Authorization: Bearer $LYRA_AGENT_API_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"metric":"reimagina_built_form","input":{"parameters":{"scenario_id":"<uuid>"}}}'
+  -d '{"metric":"reimagina_built_form","parameters":{"scenario_id":"<uuid>"}}'
 curl localhost:5219/jobs/<job_id> -H "Authorization: Bearer $LYRA_AGENT_API_KEY"
 ```
 
@@ -130,8 +130,11 @@ and variables `RESOURCE_GROUP` and `LYRA_APP_NAME`; `staging` also `ACR_NAME`,
 `production` also `STG_LYRA_APP_NAME=ca-lyra-stg`.
 
 Lyra runs as one Container App with three containers on `localhost`: `api`
-(internal ingress), `worker` (queue `interactive`) and `redis`, as in
-`deploy/compose.yml`. The app, its Managed Identity on the data lake and the
+(internal ingress), `worker` (`python -m lyra.server.worker_launcher`, queue
+`interactive`) and the queue (Redis or Valkey; Lyra speaks the same protocol to
+both), as in `deploy/compose.yml`. `api` and `worker` must mount the same
+volume at `/lyra_data` for `results.sqlite3`; with one replica an `EmptyDir`
+volume is enough, and like the queue it does not survive a restart. The app, its Managed Identity on the data lake and the
 deploy identities are Terraform in reimagina_urbano_api (`infra/modules/lyra`,
 `infra/envs/dev`, `infra/envs/stg`, `infra/envs/prod`). There `lyra.toml` arrives as the `LYRA_TOML` secret, which
 the image's entrypoint (`docker/entrypoint.sh`) writes to

@@ -24,6 +24,10 @@ dependencies = [
     "tables>=3.10",
 ]
 
+[project.optional-dependencies]
+# API y workers de Lyra; solo la imagen los instala (Dockerfile).
+server = ["lyra[server]"]
+
 [project.scripts]
 reimagina-test-port = "reimagina_test_port:main"
 
