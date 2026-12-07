@@ -91,7 +91,11 @@ SCHEMA = 1
 QUANTILES = {"min": 0, "p01": 0.01, "p05": 0.05, "p10": 0.1, "p25": 0.25, "median": 0.5,
              "p75": 0.75, "p90": 0.9, "p95": 0.95, "p99": 0.99, "max": 1}  # fmt: skip
 TOLERANCE = {"abs_tol": 1e-9, "rel_tol": 1e-9}
-THRESHOLDS = {"high_missing_pct": 50.0, "extreme_outlier_pct": 1.0, "max_categories": 50}
+THRESHOLDS = {
+    "high_missing_pct": 50.0,
+    "extreme_outlier_pct": 1.0,
+    "max_categories": 50,
+}
 CATEGORY_LIMIT = 100  # labels kept in full below this many distinct values
 
 
@@ -106,7 +110,9 @@ def num(value):
 # ----------------------------------------------------------------------- profile
 def normalized(frame):
     """A variable table with every column the diagnostics read, even if the snapshot lacks some."""
-    frame = pd.DataFrame(columns=["id", "type", "key"]) if frame is None else frame.copy()
+    frame = (
+        pd.DataFrame(columns=["id", "type", "key"]) if frame is None else frame.copy()
+    )
     for column in ("num", "text", "json"):
         if column not in frame:
             frame[column] = np.nan if column == "num" else None
@@ -116,7 +122,10 @@ def normalized(frame):
 def grouped(snapshot: Snapshot) -> dict[tuple, pd.DataFrame]:
     """The rows of each variable, keyed by (scope, element type, key)."""
     rows = {}
-    for scope, frame in (("attribute", normalized(snapshot.attributes)), ("indicator", normalized(snapshot.indicators))):
+    for scope, frame in (
+        ("attribute", normalized(snapshot.attributes)),
+        ("indicator", normalized(snapshot.indicators)),
+    ):
         for (etype, key), group in frame.groupby(["type", "key"], sort=True):
             rows[(scope, etype, key)] = group
     return rows
@@ -124,7 +133,9 @@ def grouped(snapshot: Snapshot) -> dict[tuple, pd.DataFrame]:
 
 def profile_elements(snapshot: Snapshot) -> dict:
     out = {}
-    geometry_ids = None if snapshot.geometries is None else pd.Index(snapshot.geometries.index)
+    geometry_ids = (
+        None if snapshot.geometries is None else pd.Index(snapshot.geometries.index)
+    )
     for etype, g in snapshot.elements.groupby("type"):
         entry = {
             "count": len(g),
@@ -134,12 +145,16 @@ def profile_elements(snapshot: Snapshot) -> dict:
         }  # fmt: skip
         if geometry_ids is not None:
             has = g["id"].isin(geometry_ids)
-            entry["missing_geometry"] = int((~has).sum()) if has.any() else 0  # point-only types are fine
+            entry["missing_geometry"] = (
+                int((~has).sum()) if has.any() else 0
+            )  # point-only types are fine
         out[etype] = entry
     return out
 
 
-def profile_variable(scope: str, etype: str, key: str, rows: pd.DataFrame, type_ids: pd.Index) -> dict:
+def profile_variable(
+    scope: str, etype: str, key: str, rows: pd.DataFrame, type_ids: pd.Index
+) -> dict:
     nums = rows["num"].astype(float)
     text = rows["text"].fillna(rows["json"])
     has_num, has_text = nums.notna(), text.notna()
@@ -164,16 +179,24 @@ def profile_variable(scope: str, etype: str, key: str, rows: pd.DataFrame, type_
         out["non_finite"] = int((has_num & ~np.isfinite(nums)).sum())
         out["numeric_count"] = len(finite)
         if len(finite):
-            q = dict(zip(QUANTILES, np.quantile(finite, list(QUANTILES.values())), strict=True))
+            q = dict(
+                zip(
+                    QUANTILES,
+                    np.quantile(finite, list(QUANTILES.values())),
+                    strict=True,
+                )
+            )
             iqr = q["p75"] - q["p25"]
             out.update(
                 mean=num(finite.mean()), sd=num(finite.std()), quantiles={k: num(v) for k, v in q.items()},
                 zeros=int((finite == 0).sum()), negatives=int((finite < 0).sum()),
-                distinct=int(len(np.unique(finite))), constant=bool(q["min"] == q["max"]),
+                distinct=len(np.unique(finite)), constant=bool(q["min"] == q["max"]),
                 outliers=int(((finite < q["p25"] - 1.5 * iqr) | (finite > q["p75"] + 1.5 * iqr)).sum()),
                 extreme_outliers=int(((finite < q["p25"] - 3 * iqr) | (finite > q["p75"] + 3 * iqr)).sum()),
             )  # fmt: skip
-            low, high = (q["p01"], q["p99"]) if q["p99"] > q["p01"] else (q["min"], q["max"])
+            low, high = (
+                (q["p01"], q["p99"]) if q["p99"] > q["p01"] else (q["min"], q["max"])
+            )
             if high > low:
                 edges = np.linspace(low, high, 21)
                 counts, _ = np.histogram(np.clip(finite, low, high), bins=edges)
@@ -181,10 +204,15 @@ def profile_variable(scope: str, etype: str, key: str, rows: pd.DataFrame, type_
                                     "below": int((finite < low).sum()), "above": int((finite > high).sum())}  # fmt: skip
     if has_text.any():
         counts = text[has_text].value_counts()
-        out["distinct"] = int(len(counts))
-        out["constant"] = bool(len(counts) == 1) if kind != "mixed" else out.get("constant", False)
+        out["distinct"] = len(counts)
+        out["constant"] = (
+            bool(len(counts) == 1) if kind != "mixed" else out.get("constant", False)
+        )
         total = int(counts.sum())
-        out["top_labels"] = [{"label": str(k), "count": int(v), "share": num(v / total)} for k, v in counts.head(20).items()]
+        out["top_labels"] = [
+            {"label": str(k), "count": int(v), "share": num(v / total)}
+            for k, v in counts.head(20).items()
+        ]
         p = counts.to_numpy() / total
         out["entropy_bits"] = num(-(p * np.log2(p)).sum())
         if len(counts) <= CATEGORY_LIMIT:
@@ -203,11 +231,21 @@ def findings(elements: dict, variables: list[dict], thresholds: dict) -> list[di
         for field, severity, text in (
             ("duplicate_ids", "error", "elements share an id"),
             ("missing_coordinates", "error", "elements have no coordinates"),
-            ("invalid_coordinates", "error", "elements have coordinates outside the globe"),
+            (
+                "invalid_coordinates",
+                "error",
+                "elements have coordinates outside the globe",
+            ),
             ("missing_geometry", "warn", "elements have no shape"),
         ):
             if e.get(field):
-                add(severity, field, f"{e[field]} {etype} {text}", type=etype, count=e[field])
+                add(
+                    severity,
+                    field,
+                    f"{e[field]} {etype} {text}",
+                    type=etype,
+                    count=e[field],
+                )
     for v in variables:
         who = {"scope": v["scope"], "type": v["type"], "key": v["key"]}
         name = f"{v['type']}.{v['key']}"
@@ -215,18 +253,54 @@ def findings(elements: dict, variables: list[dict], thresholds: dict) -> list[di
             add("warn", "all_missing", f"{name} has no values", **who)
             continue
         if (v["missing_pct"] or 0) >= thresholds["high_missing_pct"]:
-            add("warn", "high_missing", f"{name} is missing for {v['missing_pct']:.1f}% of its elements", value=v["missing_pct"], **who)
+            add(
+                "warn",
+                "high_missing",
+                f"{name} is missing for {v['missing_pct']:.1f}% of its elements",
+                value=v["missing_pct"],
+                **who,
+            )
         if v.get("constant") and v["present"] > 1:
-            add("warn", "constant", f"{name} has the same value on every element", **who)
+            add(
+                "warn", "constant", f"{name} has the same value on every element", **who
+            )
         if v.get("non_finite"):
-            add("error", "non_finite", f"{name} has {v['non_finite']} infinite values", count=v["non_finite"], **who)
-        pct = 100 * v.get("extreme_outliers", 0) / v["numeric_count"] if v.get("numeric_count") else 0
+            add(
+                "error",
+                "non_finite",
+                f"{name} has {v['non_finite']} infinite values",
+                count=v["non_finite"],
+                **who,
+            )
+        pct = (
+            100 * v.get("extreme_outliers", 0) / v["numeric_count"]
+            if v.get("numeric_count")
+            else 0
+        )
         if pct > thresholds["extreme_outlier_pct"]:
-            add("warn", "extreme_outliers", f"{name}: {pct:.1f}% of values are extreme outliers (beyond 3 IQR)", value=num(pct), **who)
+            add(
+                "warn",
+                "extreme_outliers",
+                f"{name}: {pct:.1f}% of values are extreme outliers (beyond 3 IQR)",
+                value=num(pct),
+                **who,
+            )
         if v["duplicate_rows"]:
-            add("warn", "duplicate_values", f"{name} has {v['duplicate_rows']} elements with more than one value", count=v["duplicate_rows"], **who)
+            add(
+                "warn",
+                "duplicate_values",
+                f"{name} has {v['duplicate_rows']} elements with more than one value",
+                count=v["duplicate_rows"],
+                **who,
+            )
         if v["unknown_elements"]:
-            add("warn", "unknown_elements", f"{name} has {v['unknown_elements']} values for elements that do not exist", count=v["unknown_elements"], **who)
+            add(
+                "warn",
+                "unknown_elements",
+                f"{name} has {v['unknown_elements']} values for elements that do not exist",
+                count=v["unknown_elements"],
+                **who,
+            )
         if v["kind"] == "mixed":
             add("warn", "mixed_types", f"{name} has both numbers and text", **who)
     return out
@@ -237,7 +311,12 @@ def ks_distance(a: np.ndarray, b: np.ndarray) -> float:
     """Largest gap between the two empirical distribution functions."""
     a, b = np.sort(a), np.sort(b)
     grid = np.concatenate([a, b])
-    return float(np.abs(np.searchsorted(a, grid, "right") / len(a) - np.searchsorted(b, grid, "right") / len(b)).max())
+    return float(
+        np.abs(
+            np.searchsorted(a, grid, "right") / len(a)
+            - np.searchsorted(b, grid, "right") / len(b)
+        ).max()
+    )
 
 
 def psi(before: np.ndarray, now: np.ndarray, bins: int = 10) -> float:
@@ -254,21 +333,40 @@ def psi(before: np.ndarray, now: np.ndarray, bins: int = 10) -> float:
 def shift(now: float | None, before: float | None) -> dict:
     if now is None or before is None:
         return {"abs": None, "rel": None}
-    return {"abs": num(now - before), "rel": num((now - before) / abs(before)) if before else None}
+    return {
+        "abs": num(now - before),
+        "rel": num((now - before) / abs(before)) if before else None,
+    }
 
 
-def compare_variable(scope, etype, key, a_rows, b_rows, common: pd.Index, pa: dict, pb: dict, tol: dict) -> dict:
-    a, b = a_rows.drop_duplicates("id").set_index("id"), b_rows.drop_duplicates("id").set_index("id")
-    an, bn = a["num"].astype(float).reindex(common), b["num"].astype(float).reindex(common)
+def compare_variable(
+    scope, etype, key, a_rows, b_rows, common: pd.Index, pa: dict, pb: dict, tol: dict
+) -> dict:
+    a, b = (
+        a_rows.drop_duplicates("id").set_index("id"),
+        b_rows.drop_duplicates("id").set_index("id"),
+    )
+    an, bn = (
+        a["num"].astype(float).reindex(common),
+        b["num"].astype(float).reindex(common),
+    )
     out = {"scope": scope, "type": etype, "key": key, "compared": len(common)}
     numeric = bool(an.notna().any() or bn.notna().any())
     if numeric:
-        gained, lost = int((an.notna() & bn.isna()).sum()), int((an.isna() & bn.notna()).sum())
+        gained, lost = (
+            int((an.notna() & bn.isna()).sum()),
+            int((an.isna() & bn.notna()).sum()),
+        )
         both = (an.notna() & bn.notna()).to_numpy()
         x, y = an.to_numpy()[both], bn.to_numpy()[both]
         d = x - y
         beyond = (x != y) & (np.abs(d) > tol["abs_tol"] + tol["rel_tol"] * np.abs(y))
-        out.update(kind="numeric", gained=gained, lost=lost, changed=int(beyond.sum()) + gained + lost)
+        out.update(
+            kind="numeric",
+            gained=gained,
+            lost=lost,
+            changed=int(beyond.sum()) + gained + lost,
+        )
         if both.any():
             ad = np.abs(d[np.isfinite(d)])
             out.update(
@@ -290,12 +388,24 @@ def compare_variable(scope, etype, key, a_rows, b_rows, common: pd.Index, pa: di
         out["shift"] = {"mean": shift(pa.get("mean"), pb.get("mean")), "sd": shift(pa.get("sd"), pb.get("sd")),
                         **{q: shift(sa.get(q), sb.get(q)) for q in ("min", "p05", "median", "p95", "max")}}  # fmt: skip
         for name in ("mean", "median", "sd"):
-            out[f"{name}_shift_rel"] = (out["shift"][name]["rel"] if out["shift"][name]["rel"] is None else abs(out["shift"][name]["rel"]))
+            out[f"{name}_shift_rel"] = (
+                out["shift"][name]["rel"]
+                if out["shift"][name]["rel"] is None
+                else abs(out["shift"][name]["rel"])
+            )
     else:
-        at, bt = a["text"].fillna(a["json"]).reindex(common), b["text"].fillna(b["json"]).reindex(common)
-        gained, lost = int((at.notna() & bt.isna()).sum()), int((at.isna() & bt.notna()).sum())
+        at, bt = (
+            a["text"].fillna(a["json"]).reindex(common),
+            b["text"].fillna(b["json"]).reindex(common),
+        )
+        gained, lost = (
+            int((at.notna() & bt.isna()).sum()),
+            int((at.isna() & bt.notna()).sum()),
+        )
         differs = at.fillna("\0") != bt.fillna("\0")
-        out.update(kind="categorical", gained=gained, lost=lost, changed=int(differs.sum()))
+        out.update(
+            kind="categorical", gained=gained, lost=lost, changed=int(differs.sum())
+        )
         la, lb = pa.get("label_counts"), pb.get("label_counts")
         if la is not None and lb is not None:
             labels = sorted(set(la) | set(lb))
@@ -305,13 +415,19 @@ def compare_variable(scope, etype, key, a_rows, b_rows, common: pd.Index, pa: di
             out["tvd"] = num(0.5 * np.abs(p - q).sum())
             out["labels_added"] = sorted(set(la) - set(lb))[:20]
             out["labels_removed"] = sorted(set(lb) - set(la))[:20]
-    out["changed_pct"] = num(100 * out["changed"] / len(common)) if len(common) else None
-    out["missing_pct_increase"] = num((pa["missing_pct"] or 0) - (pb["missing_pct"] or 0))
+    out["changed_pct"] = (
+        num(100 * out["changed"] / len(common)) if len(common) else None
+    )
+    out["missing_pct_increase"] = num(
+        (pa["missing_pct"] or 0) - (pb["missing_pct"] or 0)
+    )
     out["status"] = "changed" if out["changed"] else "unchanged"
     return out
 
 
-def compare_snapshots(now, before, groups_now, groups_before, prof_now, prof_before, tol) -> dict:
+def compare_snapshots(
+    now, before, groups_now, groups_before, prof_now, prof_before, tol
+) -> dict:
     types = sorted(set(now.elements["type"]) | set(before.elements["type"]))
     ids_now = {t: pd.Index(g["id"]) for t, g in now.elements.groupby("type")}
     ids_before = {t: pd.Index(g["id"]) for t, g in before.elements.groupby("type")}
@@ -333,11 +449,41 @@ def compare_snapshots(now, before, groups_now, groups_before, prof_now, prof_bef
     for k in sorted(set(groups_now) | set(groups_before)):
         scope, etype, key = k
         if k not in groups_before:
-            variables.append({"scope": scope, "type": etype, "key": key, "status": "new", "changed": None, "changed_pct": None})
+            variables.append(
+                {
+                    "scope": scope,
+                    "type": etype,
+                    "key": key,
+                    "status": "new",
+                    "changed": None,
+                    "changed_pct": None,
+                }
+            )
         elif k not in groups_now:
-            variables.append({"scope": scope, "type": etype, "key": key, "status": "removed", "changed": None, "changed_pct": None})
+            variables.append(
+                {
+                    "scope": scope,
+                    "type": etype,
+                    "key": key,
+                    "status": "removed",
+                    "changed": None,
+                    "changed_pct": None,
+                }
+            )
         else:
-            variables.append(compare_variable(scope, etype, key, groups_now[k], groups_before[k], common[etype], pa[k], pb[k], tol))
+            variables.append(
+                compare_variable(
+                    scope,
+                    etype,
+                    key,
+                    groups_now[k],
+                    groups_before[k],
+                    common[etype],
+                    pa[k],
+                    pb[k],
+                    tol,
+                )
+            )
     return {"elements": elements, "variables": variables}
 
 
@@ -388,10 +534,22 @@ class Checks:
 
     def limit(self, subject, rule, metric_value, bound, kind, severity, label):
         if metric_value is None:
-            self.add(subject, rule, bound, None, None, severity, f"{label}: not applicable")
+            self.add(
+                subject, rule, bound, None, None, severity, f"{label}: not applicable"
+            )
             return
         ok = metric_value <= bound if kind == "max" else metric_value >= bound
-        self.add(subject, rule, bound, metric_value, ok, severity, f"{label} {metric_value:g} {'<=' if kind == 'max' else '>='} {bound:g}" if ok else f"{label} is {metric_value:g}, limit {'<=' if kind == 'max' else '>='} {bound:g}")
+        self.add(
+            subject,
+            rule,
+            bound,
+            metric_value,
+            ok,
+            severity,
+            f"{label} {metric_value:g} {'<=' if kind == 'max' else '>='} {bound:g}"
+            if ok
+            else f"{label} is {metric_value:g}, limit {'<=' if kind == 'max' else '>='} {bound:g}",
+        )
 
 
 def evaluate(policy: dict, profile: dict, comparison: dict | None) -> list[dict]:
@@ -406,19 +564,71 @@ def evaluate(policy: dict, profile: dict, comparison: dict | None) -> list[dict]
             name = f"{v['type']}.{v['key']}"
             for field, (path, kind) in PROFILE_LIMITS.items():
                 if field in rule:
-                    checks.limit(subject, field, dig(v, path), rule[field], kind, severity, f"{name} {path}")
+                    checks.limit(
+                        subject,
+                        field,
+                        dig(v, path),
+                        rule[field],
+                        kind,
+                        severity,
+                        f"{name} {path}",
+                    )
             if "max_extreme_outlier_pct" in rule:
-                pct = 100 * v.get("extreme_outliers", 0) / v["numeric_count"] if v.get("numeric_count") else None
-                checks.limit(subject, "max_extreme_outlier_pct", pct, rule["max_extreme_outlier_pct"], "max", severity, f"{name} extreme outliers %")
+                pct = (
+                    100 * v.get("extreme_outliers", 0) / v["numeric_count"]
+                    if v.get("numeric_count")
+                    else None
+                )
+                checks.limit(
+                    subject,
+                    "max_extreme_outlier_pct",
+                    pct,
+                    rule["max_extreme_outlier_pct"],
+                    "max",
+                    severity,
+                    f"{name} extreme outliers %",
+                )
             if rule.get("not_constant"):
                 constant = v.get("constant")
-                checks.add(subject, "not_constant", False, constant, None if constant is None else not constant, severity, f"{name} is not constant" if not constant else f"{name} has the same value everywhere")
+                checks.add(
+                    subject,
+                    "not_constant",
+                    False,
+                    constant,
+                    None if constant is None else not constant,
+                    severity,
+                    f"{name} is not constant"
+                    if not constant
+                    else f"{name} has the same value everywhere",
+                )
             if "allowed_labels" in rule:
                 labels = v.get("label_counts")
-                stray = None if labels is None else sorted(set(labels) - set(rule["allowed_labels"]))
-                checks.add(subject, "allowed_labels", rule["allowed_labels"], stray, None if stray is None else not stray, severity, f"{name} has only allowed labels" if not stray else f"{name} has labels {stray[:5]}")
+                stray = (
+                    None
+                    if labels is None
+                    else sorted(set(labels) - set(rule["allowed_labels"]))
+                )
+                checks.add(
+                    subject,
+                    "allowed_labels",
+                    rule["allowed_labels"],
+                    stray,
+                    None if stray is None else not stray,
+                    severity,
+                    f"{name} has only allowed labels"
+                    if not stray
+                    else f"{name} has labels {stray[:5]}",
+                )
         if not hits:
-            checks.add({"rule": f"profile[{index}]"}, "match", rule.get("match"), 0, False, "warn", f"profile rule {index} selects no variable")
+            checks.add(
+                {"rule": f"profile[{index}]"},
+                "match",
+                rule.get("match"),
+                0,
+                False,
+                "warn",
+                f"profile rule {index} selects no variable",
+            )
     if comparison is None:
         return checks.items
     for index, rule in enumerate(policy.get("compare", [])):
@@ -432,15 +642,56 @@ def evaluate(policy: dict, profile: dict, comparison: dict | None) -> list[dict]
             expect = rule.get("expect", "any")
             if expect == "unchanged":
                 ok = v["status"] == "unchanged"
-                checks.add(subject, "expect", "unchanged", v["status"] if v["status"] != "changed" else f"{v['changed']} changed ({v['changed_pct']}%)", ok, severity, f"{name} unchanged" if ok else f"{name} is {v['status']}" + (f": {v['changed']} elements changed ({v['changed_pct']}%), largest {v.get('max_abs_diff')}" if v["status"] == "changed" else ""))
+                checks.add(
+                    subject,
+                    "expect",
+                    "unchanged",
+                    v["status"]
+                    if v["status"] != "changed"
+                    else f"{v['changed']} changed ({v['changed_pct']}%)",
+                    ok,
+                    severity,
+                    f"{name} unchanged"
+                    if ok
+                    else f"{name} is {v['status']}"
+                    + (
+                        f": {v['changed']} elements changed ({v['changed_pct']}%), largest {v.get('max_abs_diff')}"
+                        if v["status"] == "changed"
+                        else ""
+                    ),
+                )
             elif expect == "changed":
                 ok = v["status"] in ("changed", "new")
-                checks.add(subject, "expect", "changed", v["status"], ok, severity, f"{name} changed as expected" if ok else f"{name} did not change")
+                checks.add(
+                    subject,
+                    "expect",
+                    "changed",
+                    v["status"],
+                    ok,
+                    severity,
+                    f"{name} changed as expected" if ok else f"{name} did not change",
+                )
             for field, (path, kind) in COMPARE_LIMITS.items():
                 if field in rule:
-                    checks.limit(subject, field, dig(v, path) if v["status"] not in ("new", "removed") else None, rule[field], kind, severity, f"{name} {path}")
+                    checks.limit(
+                        subject,
+                        field,
+                        dig(v, path) if v["status"] not in ("new", "removed") else None,
+                        rule[field],
+                        kind,
+                        severity,
+                        f"{name} {path}",
+                    )
         if not hits:
-            checks.add({"rule": f"compare[{index}]"}, "match", rule.get("match"), 0, False, "warn", f"compare rule {index} selects no variable")
+            checks.add(
+                {"rule": f"compare[{index}]"},
+                "match",
+                rule.get("match"),
+                0,
+                False,
+                "warn",
+                f"compare rule {index} selects no variable",
+            )
     for index, rule in enumerate(policy.get("elements", [])):
         severity, hits = rule.get("severity", "error"), 0
         for etype, e in comparison["elements"].items():
@@ -449,27 +700,57 @@ def evaluate(policy: dict, profile: dict, comparison: dict | None) -> list[dict]
             hits += 1
             for field, (path, kind) in ELEMENT_LIMITS.items():
                 if field in rule:
-                    checks.limit({"type": etype}, field, e.get(path), rule[field], kind, severity, f"{etype} {path}")
+                    checks.limit(
+                        {"type": etype},
+                        field,
+                        e.get(path),
+                        rule[field],
+                        kind,
+                        severity,
+                        f"{etype} {path}",
+                    )
         if not hits:
-            checks.add({"rule": f"elements[{index}]"}, "match", rule.get("type"), 0, False, "warn", f"elements rule {index} selects no element type")
+            checks.add(
+                {"rule": f"elements[{index}]"},
+                "match",
+                rule.get("type"),
+                0,
+                False,
+                "warn",
+                f"elements rule {index} selects no element type",
+            )
     return checks.items
 
 
 def summarize(findings_list: list[dict], checks: list[dict]) -> dict:
     failed = [c for c in checks if c["status"] == "fail"]
-    errors = [c for c in failed if c["severity"] == "error"] + [f for f in findings_list if f["severity"] == "error"]
-    warns = [c for c in failed if c["severity"] == "warn"] + [f for f in findings_list if f["severity"] == "warn"]
+    errors = [c for c in failed if c["severity"] == "error"] + [
+        f for f in findings_list if f["severity"] == "error"
+    ]
+    warns = [c for c in failed if c["severity"] == "warn"] + [
+        f for f in findings_list if f["severity"] == "warn"
+    ]
     return {
         "status": "fail" if errors else "warn" if warns else "pass",
-        "checks": {s: sum(c["status"] == s for c in checks) for s in ("pass", "fail", "skip")},
+        "checks": {
+            s: sum(c["status"] == s for c in checks) for s in ("pass", "fail", "skip")
+        },
         "failed_errors": len([c for c in failed if c["severity"] == "error"]),
         "failed_warnings": len([c for c in failed if c["severity"] == "warn"]),
-        "findings": {s: sum(f["severity"] == s for f in findings_list) for s in ("error", "warn")},
+        "findings": {
+            s: sum(f["severity"] == s for f in findings_list) for s in ("error", "warn")
+        },
     }
 
 
 # ----------------------------------------------------------------------- the whole thing
-def diagnose(snapshot: Snapshot, baseline: Snapshot | None = None, policy: dict | None = None, *, names: dict | None = None) -> dict:
+def diagnose(
+    snapshot: Snapshot,
+    baseline: Snapshot | None = None,
+    policy: dict | None = None,
+    *,
+    names: dict | None = None,
+) -> dict:
     """The diagnostics of `snapshot`, compared with `baseline` when given, against the
     expectations in `policy` (see the module docstring). Returns the output dict."""
     policy = policy or {}
@@ -479,15 +760,30 @@ def diagnose(snapshot: Snapshot, baseline: Snapshot | None = None, policy: dict 
     def profile_of(snap):
         groups = grouped(snap)
         ids = {t: pd.Index(g["id"]) for t, g in snap.elements.groupby("type")}
-        variables = [profile_variable(s, t, k, rows, ids.get(t, pd.Index([]))) for (s, t, k), rows in groups.items()]
+        variables = [
+            profile_variable(s, t, k, rows, ids.get(t, pd.Index([])))
+            for (s, t, k), rows in groups.items()
+        ]
         elements = profile_elements(snap)
-        return groups, {"elements": elements, "variables": variables, "findings": findings(elements, variables, thresholds)}
+        return groups, {
+            "elements": elements,
+            "variables": variables,
+            "findings": findings(elements, variables, thresholds),
+        }
 
     groups, profile = profile_of(snapshot)
     comparison = None
     if baseline is not None:
         groups_before, profile_before = profile_of(baseline)
-        comparison = compare_snapshots(snapshot, baseline, groups, groups_before, profile["variables"], profile_before["variables"], tol)
+        comparison = compare_snapshots(
+            snapshot,
+            baseline,
+            groups,
+            groups_before,
+            profile["variables"],
+            profile_before["variables"],
+            tol,
+        )
     checks = evaluate(policy, profile, comparison)
     return {
         "schema": SCHEMA,
@@ -528,20 +824,44 @@ def markdown(report: dict) -> str:
         lines += ["" if len(failed) <= 50 else f"… and {len(failed) - 50} more", ""]
     if report["profile"]["findings"]:
         lines += ["## Findings", "", "| severity | finding |", "|---|---|"]
-        lines += [f"| {f['severity']} | {f['message']} |" for f in report["profile"]["findings"][:50]]
+        lines += [
+            f"| {f['severity']} | {f['message']} |"
+            for f in report["profile"]["findings"][:50]
+        ]
         lines.append("")
     comparison = report["comparison"]
     if comparison:
-        moved = sorted((v for v in comparison["variables"] if v["status"] == "changed"), key=lambda v: -(v["changed_pct"] or 0))
+        moved = sorted(
+            (v for v in comparison["variables"] if v["status"] == "changed"),
+            key=lambda v: -(v["changed_pct"] or 0),
+        )
         lines += ["## Comparison", ""]
         el = comparison["elements"]
-        lines.append("elements: " + ", ".join(f"{t} {e['before']}→{e['now']} (+{e['added']}/−{e['removed']})" for t, e in el.items()))
-        counts = {k: sum(v["status"] == k for v in comparison["variables"]) for k in ("unchanged", "changed", "new", "removed")}
-        lines += ["", "variables: " + ", ".join(f"{n} {k}" for k, n in counts.items()), ""]
+        lines.append(
+            "elements: "
+            + ", ".join(
+                f"{t} {e['before']}→{e['now']} (+{e['added']}/−{e['removed']})"
+                for t, e in el.items()
+            )
+        )
+        counts = {
+            k: sum(v["status"] == k for v in comparison["variables"])
+            for k in ("unchanged", "changed", "new", "removed")
+        }
+        lines += [
+            "",
+            "variables: " + ", ".join(f"{n} {k}" for k, n in counts.items()),
+            "",
+        ]
         if moved:
-            lines += ["| variable | changed | % | max abs | mean Δ | KS | Spearman |", "|---|---:|---:|---:|---:|---:|---:|"]
+            lines += [
+                "| variable | changed | % | max abs | mean Δ | KS | Spearman |",
+                "|---|---:|---:|---:|---:|---:|---:|",
+            ]
             for v in moved[:30]:
-                lines.append(f"| {v['type']}.{v['key']} | {v['changed']} | {v['changed_pct']} | {v.get('max_abs_diff', '')} | {v.get('mean_diff', '')} | {v.get('ks', '')} | {v.get('spearman', '')} |")
+                lines.append(
+                    f"| {v['type']}.{v['key']} | {v['changed']} | {v['changed_pct']} | {v.get('max_abs_diff', '')} | {v.get('mean_diff', '')} | {v.get('ks', '')} | {v.get('spearman', '')} |"
+                )
             lines.append("")
     return "\n".join(lines) + "\n"
 
@@ -551,19 +871,38 @@ def load_policy(path: Path | None, expect_unchanged: bool) -> dict:
     policy = policy or {}
     if expect_unchanged:
         policy.setdefault("compare", []).append({"match": {}, "expect": "unchanged"})
-        policy.setdefault("elements", []).append({"type": "*", "max_added": 0, "max_removed": 0})
+        policy.setdefault("elements", []).append(
+            {"type": "*", "max_added": 0, "max_removed": 0}
+        )
     return policy
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("snapshot", type=Path, help="The snapshot folder to diagnose.")
-    parser.add_argument("--baseline", type=Path, help="An earlier snapshot to compare with.")
+    parser.add_argument(
+        "--baseline", type=Path, help="An earlier snapshot to compare with."
+    )
     parser.add_argument("--policy", type=Path, help="A YAML/JSON file of expectations.")
-    parser.add_argument("--expect-unchanged", action="store_true", help="Fail unless the baseline's values and elements are all unchanged.")
-    parser.add_argument("--fail-on", choices=["error", "warn"], default="error", help="Exit 1 on failed errors (default) or also on warnings.")
-    parser.add_argument("--out", type=Path, help="Where to write the JSON (default: <snapshot>/diagnostics.json).")
-    parser.add_argument("--markdown", type=Path, help="Also write a short summary in Markdown.")
+    parser.add_argument(
+        "--expect-unchanged",
+        action="store_true",
+        help="Fail unless the baseline's values and elements are all unchanged.",
+    )
+    parser.add_argument(
+        "--fail-on",
+        choices=["error", "warn"],
+        default="error",
+        help="Exit 1 on failed errors (default) or also on warnings.",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        help="Where to write the JSON (default: <snapshot>/diagnostics.json).",
+    )
+    parser.add_argument(
+        "--markdown", type=Path, help="Also write a short summary in Markdown."
+    )
     args = parser.parse_args(argv)
     if args.expect_unchanged and not args.baseline:
         parser.error("--expect-unchanged needs --baseline")
@@ -574,7 +913,15 @@ def main(argv=None) -> int:
     except (SystemExit, OSError, yaml.YAMLError) as error:
         print(f"diagnostics: {error}", file=sys.stderr)
         return 2
-    report = diagnose(snapshot, baseline, policy, names={"snapshot": fingerprint(args.snapshot), "baseline": fingerprint(args.baseline) if args.baseline else None})
+    report = diagnose(
+        snapshot,
+        baseline,
+        policy,
+        names={
+            "snapshot": fingerprint(args.snapshot),
+            "baseline": fingerprint(args.baseline) if args.baseline else None,
+        },
+    )
     out = args.out or args.snapshot / "diagnostics.json"
     out.write_text(json.dumps(report, indent=1))
     if args.markdown:

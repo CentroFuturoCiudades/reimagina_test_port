@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from analysis_report import Snapshot, write_snapshot  # noqa: E402
-from diagnostics import diagnose, ks_distance, main  # noqa: E402
+from analysis_report import Snapshot, write_snapshot
+from diagnostics import diagnose, ks_distance, main
 
 
 def snap(values, extra=None, ids=None):
@@ -33,7 +33,10 @@ def test_profile_finds_missing_and_constants():
     report = diagnose(snap(values))
     v = report["profile"]["variables"][0]
     assert v["missing"] == 2 and v["constant"]
-    assert {f["code"] for f in report["profile"]["findings"]} >= {"high_missing", "constant"}
+    assert {f["code"] for f in report["profile"]["findings"]} >= {
+        "high_missing",
+        "constant",
+    }
 
 
 def test_identical_is_unchanged_and_passes():
@@ -55,14 +58,28 @@ def test_limits_and_tolerance():
     now = [x + 1e-12 for x in BASE]
     assert diagnose(snap(now), snap(BASE))["comparison"]["variables"][0]["changed"] == 0
     now = [x + 0.5 for x in BASE]
-    policy = {"compare": [{"match": {"key": "sc*"}, "max_mean_abs_diff": 0.1, "max_changed_pct": 100}]}
-    checks = {c["rule"]: c["status"] for c in diagnose(snap(now), snap(BASE), policy)["checks"]}
+    policy = {
+        "compare": [
+            {"match": {"key": "sc*"}, "max_mean_abs_diff": 0.1, "max_changed_pct": 100}
+        ]
+    }
+    checks = {
+        c["rule"]: c["status"]
+        for c in diagnose(snap(now), snap(BASE), policy)["checks"]
+    }
     assert checks == {"max_mean_abs_diff": "fail", "max_changed_pct": "pass"}
 
 
 def test_added_removed_and_unmatched_rule():
     now = snap(BASE[:90])
-    report = diagnose(now, snap(BASE), {"elements": [{"max_removed": 0}], "compare": [{"match": {"key": "nope"}, "expect": "unchanged"}]})
+    report = diagnose(
+        now,
+        snap(BASE),
+        {
+            "elements": [{"max_removed": 0}],
+            "compare": [{"match": {"key": "nope"}, "expect": "unchanged"}],
+        },
+    )
     assert report["comparison"]["elements"]["thing"]["removed"] == 10
     statuses = sorted((c["severity"], c["status"]) for c in report["checks"])
     assert statuses == [("error", "fail"), ("warn", "fail")]
@@ -81,7 +98,7 @@ def test_exit_codes(tmp_path):
     changed = BASE.copy()
     changed[0] = 99.0
     write_snapshot(snap(changed), tmp_path / "b")
-    run = lambda *a: main([*map(str, a)])  # noqa: E731
+    run = lambda *a: main([*map(str, a)])
     assert run(tmp_path / "a", "--baseline", tmp_path / "a", "--expect-unchanged") == 0
     assert run(tmp_path / "b", "--baseline", tmp_path / "a", "--expect-unchanged") == 1
     assert run(tmp_path / "nope") == 2

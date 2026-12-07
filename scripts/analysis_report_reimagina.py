@@ -148,7 +148,12 @@ def main() -> None:
         parser.error("--dsn (or REIMAGINA_POSTGRES_DSN) or --city is required")
     meta = manifest_meta(args.manifest) if args.manifest.exists() else {}
     if args.city:
-        snapshot = combine({label: read_scenario(dsn, args.scenario, meta) for label, dsn in parse_compare(args.city)})
+        snapshot = combine(
+            {
+                label: read_scenario(dsn, args.scenario, meta)
+                for label, dsn in parse_compare(args.city)
+            }
+        )
     else:
         snapshot = read_scenario(args.dsn, args.scenario, meta)
     if args.save_snapshot:

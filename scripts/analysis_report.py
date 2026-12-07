@@ -54,7 +54,9 @@ import pandas as pd
 import shapely
 
 ROOT = Path(__file__).resolve().parents[1]
-for _line in (ROOT / ".env").read_text().splitlines() if (ROOT / ".env").exists() else []:
+for _line in (
+    (ROOT / ".env").read_text().splitlines() if (ROOT / ".env").exists() else []
+):
     _key, _, _value = _line.partition("=")  # .env fills only what the shell has not set
     if _key.strip() and not _key.startswith("#"):
         os.environ.setdefault(_key.strip(), _value.strip().strip("'\""))
@@ -246,9 +248,17 @@ def read_areas(elements, name, path, layer, labels):
     areas = [{"id": "all", "name": f"All {name}"}]
     inside = pd.DataFrame(index=elements.index)
     groups = elements["group"].dropna().unique() if "group" in elements else []
-    for group in groups if len(groups) > 1 else []:  # a combined report: one area per source
+    for group in (
+        groups if len(groups) > 1 else []
+    ):  # a combined report: one area per source
         inside[str(group)] = (elements["group"] == group).to_numpy()
-        areas.append({"id": str(group), "bit": len(areas) - 1, "name": labels.get(str(group), str(group))})
+        areas.append(
+            {
+                "id": str(group),
+                "bit": len(areas) - 1,
+                "name": labels.get(str(group), str(group)),
+            }
+        )
     if path:
         polygons = gpd.read_file(path, layer=layer).to_crs(4326)
         for row in polygons.itertuples():
@@ -272,7 +282,8 @@ def combine(parts: dict[str, Snapshot]) -> Snapshot:
     """Several projects as one: each part's elements get a `group` (its label), which the
     page offers as an area, so the results can be seen together or one at a time."""
     elements = pd.concat(
-        [s.elements.assign(group=label) for label, s in parts.items()], ignore_index=True
+        [s.elements.assign(group=label) for label, s in parts.items()],
+        ignore_index=True,
     )
     if elements["id"].duplicated().any():
         raise SystemExit("The projects share element ids; they cannot be combined.")
@@ -651,7 +662,9 @@ def write_report(
         (out.parent / file).write_text(dump(version))
         version.clear()
         version.update(id=vid, label=label, file=file)
-        if not nested:  # the earlier version's own report, which compares back with this one
+        if (
+            not nested
+        ):  # the earlier version's own report, which compares back with this one
             write_report(
                 before, out.parent / f"{vid}.report.json", name=label, previous=[(name, snapshot)],
                 source=source, areas=areas, areas_layer=areas_layer, area_labels=area_labels,
@@ -662,9 +675,13 @@ def write_report(
     (out.parent / "index.html").write_text(TEMPLATE.read_text())
     index = out.parent / "reports.json"
     reports = json.loads(index.read_text()) if index.exists() else []
-    reports = [r for r in reports if r["file"] != out.name] + [{"name": name, "file": out.name}]
+    reports = [r for r in reports if r["file"] != out.name] + [
+        {"name": name, "file": out.name}
+    ]
     index.write_text(json.dumps(sorted(reports, key=lambda r: r["name"]), indent=1))
-    print(f"{out} ({out.stat().st_size / 1e6:.1f} MB); viewer: {out.parent / 'index.html'}")
+    print(
+        f"{out} ({out.stat().st_size / 1e6:.1f} MB); viewer: {out.parent / 'index.html'}"
+    )
     return out
 
 
