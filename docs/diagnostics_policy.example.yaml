@@ -1,0 +1,19 @@
+# Expectations for scripts/diagnostics.py (see its docstring for every limit).
+tolerance: {abs_tol: 1.0e-9, rel_tol: 1.0e-9}
+compare:
+  - match: {type: tree, key: height_m}
+    expect: unchanged
+  - match: {key: "shade_*"}          # may move, within limits
+    max_changed_pct: 100
+    max_mean_abs_diff: 0.05
+    max_ks: 0.1
+    min_spearman: 0.9
+    severity: warn
+elements:
+  - type: "*"
+    max_removed: 50
+profile:
+  - match: {key: "shade_*"}
+    min_value: 0
+    max_value: 1
+    max_missing_pct: 5
