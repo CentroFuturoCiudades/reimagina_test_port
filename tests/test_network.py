@@ -241,6 +241,78 @@ def test_an_old_cache_is_read_without_tags(monkeypatch, tmp_path, caplog):
     assert len(list((tmp_path / "lake").iterdir())) == 4
 
 
+def cache_without_oneway(tmp_path: Path, params, blocks) -> None:
+    """The v2 cache as written before the edges carried ``oneway``."""
+    area = network.study_area(blocks, CRS, params.margin_m)
+    nodes, edges = network.osm_tables(osm_like_graph())
+    nodes_uri, edges_uri = network.osm_cache_uris(
+        params.output_prefix, "02002", area, params
+    )
+    (tmp_path / "lake").mkdir()
+    nodes.reset_index().to_parquet(nodes_uri, index=False)
+    edges[["from", "to", "length", *network.OLD_OSM_TAGS]].assign(
+        geometry=shapely.to_wkb(edges["geometry"].to_numpy())
+    ).to_parquet(edges_uri, index=False)
+
+
+def test_a_cache_without_oneway_warns(monkeypatch, tmp_path, caplog):
+    # Polygon streets do not use oneway: read, every street two-way, and said so.
+    monkeypatch.setattr(
+        network,
+        "osm_graph",
+        lambda area, params: pytest.fail("downloaded despite the cache"),
+    )
+    params = dataclasses.replace(PARAMS, output_prefix=str(tmp_path / "lake"))
+    blocks = gpd.GeoSeries([box(-115.451, 32.619, -115.448, 32.622)], crs=4326)
+    cache_without_oneway(tmp_path, params, blocks)
+    with caplog.at_level("WARNING"):
+        _, edges = network.osm_network(
+            blocks, CRS, params, cve_code="02002", workdir=tmp_path / "w"
+        )
+    assert "oneway" in caplog.text and "refresh_osm" in caplog.text
+    assert edges["oneway"].isna().all()
+    assert edges["highway"].notna().any()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_native_streets_refuse_a_cache_without_oneway(monkeypatch, tmp_path, legacy):
+    # osm2streets_native would draw every one-way street two-way and merge no
+    # divided road: an error that asks for refresh_osm, which then works.
+    monkeypatch.setattr(
+        network,
+        "osm_graph",
+        lambda area, params: pytest.fail("downloaded despite the cache"),
+    )
+    params = dataclasses.replace(
+        PARAMS, output_prefix=str(tmp_path / "lake"), geometry="osm2streets_native"
+    )
+    blocks = gpd.GeoSeries([box(-115.451, 32.619, -115.448, 32.622)], crs=4326)
+    if legacy:
+        area = network.study_area(blocks, CRS, params.margin_m)
+        nodes, edges = network.osm_tables(osm_like_graph())
+        uris = network.legacy_osm_cache_uris(
+            params.output_prefix, "02002", area, params
+        )
+        (tmp_path / "lake").mkdir()
+        nodes.reset_index().to_parquet(uris[0], index=False)
+        edges[["from", "to", "length"]].assign(
+            geometry=shapely.to_wkb(edges["geometry"].to_numpy())
+        ).to_parquet(uris[1], index=False)
+    else:
+        cache_without_oneway(tmp_path, params, blocks)
+    with pytest.raises(network.StaleOsmCacheError, match="refresh_osm"):
+        network.osm_network(
+            blocks, CRS, params, cve_code="02002", workdir=tmp_path / "w"
+        )
+    monkeypatch.setattr(network, "osm_graph", lambda area, params: osm_like_graph())
+    _, edges = network.osm_network(
+        blocks, CRS, params, cve_code="02002", workdir=tmp_path / "w", refresh=True
+    )
+    assert edges["oneway"].isna().all()  # osm_like_graph tags none; the column is there
+    # The refreshed copy carries oneway: the next run reads it without complaint.
+    network.osm_network(blocks, CRS, params, cve_code="02002", workdir=tmp_path / "w")
+
+
 def test_without_cve_code_nothing_is_cached(monkeypatch, tmp_path):
     monkeypatch.setattr(network, "osm_graph", lambda area, params: osm_like_graph())
     params = dataclasses.replace(PARAMS, output_prefix=str(tmp_path / "lake"))

@@ -960,15 +960,18 @@ def street_network(
             if city.streets.boundary_uri:
                 raw = lake.read_parquet(city.streets.boundary_uri, ["geometry"])
                 boundary = gpd.GeoSeries.from_wkb(raw["geometry"], crs="EPSG:4326")
-            nodes, edges = network.osm_network(
-                blocks,
-                city.target_crs,
-                city.streets,
-                boundary,
-                cve_code=city.cve_code,
-                workdir=context.temp_dir / "osm",
-                refresh=parameters.refresh_osm,
-            )
+            try:
+                nodes, edges = network.osm_network(
+                    blocks,
+                    city.target_crs,
+                    city.streets,
+                    boundary,
+                    cve_code=city.cve_code,
+                    workdir=context.temp_dir / "osm",
+                    refresh=parameters.refresh_osm,
+                )
+            except network.StaleOsmCacheError as error:
+                raise _network_input_error("refresh_osm", str(error)) from error
     if parameters.streets_uri:
         folder = context.temp_dir / "streets"
         lines = network.read_geometries(

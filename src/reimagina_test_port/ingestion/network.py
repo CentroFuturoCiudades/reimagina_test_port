@@ -26,7 +26,9 @@ splits or adds as connectors have none (``shapes`` gives them the straight line)
 
 The OSM download is cached in the lake beside the H5s (``osm_cache_uris``), so a
 city's network is fetched from Overpass once. A copy saved before the edges carried
-their tags (``legacy_osm_cache_uris``) is read too, with those tags missing.
+their tags (``legacy_osm_cache_uris``), or before they carried ``oneway``, is read too,
+with those tags missing and a warning; ``geometry: osm2streets_native`` needs
+``oneway`` and refuses it instead (``StaleOsmCacheError``: run with ``refresh_osm``).
 """
 
 import hashlib
@@ -104,6 +106,11 @@ def osm_graph(area: shapely.Geometry, params: NetworkParams):
 OSM_TAGS = ("highway", "name", "lanes", "oneway")
 # What a cache written before ``oneway`` was kept has.
 OLD_OSM_TAGS = ("highway", "name", "lanes")
+
+
+class StaleOsmCacheError(ValueError):
+    """The lake's OSM copy lacks a tag the city's streets need (``oneway`` for
+    ``geometry: osm2streets_native``): ``refresh_osm`` downloads it again."""
 
 
 def _tag_column(values: pd.Series) -> pd.Series:
@@ -226,10 +233,11 @@ def _cache_uris(
 
 def read_osm_cache(
     uris: tuple[str, str], *, tags: bool = True
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """``osm_tables`` back from ``write_osm_cache``'s files. Without ``tags`` (the
-    legacy cache), ``OSM_TAGS`` are read as missing; a cache saved before ``oneway``
-    was kept reads it as missing too (every street two-way until ``refresh_osm``)."""
+) -> tuple[pd.DataFrame, pd.DataFrame, tuple[str, ...]]:
+    """``osm_tables`` back from ``write_osm_cache``'s files, and the ``OSM_TAGS``
+    the files lack, read as missing: all of them without ``tags`` (the legacy cache);
+    ``oneway`` in a cache saved before it was kept (every street two-way until
+    ``refresh_osm``)."""
     from reimagina_test_port.common import lake
 
     nodes = lake.read_parquet(uris[0], ["id", "x", "y"]).set_index("id")
@@ -245,11 +253,12 @@ def read_osm_cache(
             edges = lake.read_parquet(
                 uris[1], ["from", "to", "length", *OLD_OSM_TAGS, "geometry"]
             )
-    for tag in OSM_TAGS:
-        if tag not in edges:
-            edges[tag] = _missing(edges.index)
+    absent = tuple(tag for tag in OSM_TAGS if tag not in edges)
+    for tag in absent:
+        edges[tag] = _missing(edges.index)
     edges = edges[["from", "to", "length", *OSM_TAGS, "geometry"]]
-    return nodes, edges.assign(geometry=shapely.from_wkb(edges["geometry"]))
+    edges = edges.assign(geometry=shapely.from_wkb(edges["geometry"]))
+    return nodes, edges, absent
 
 
 def write_osm_cache(
@@ -305,16 +314,11 @@ def osm_network(
     )
     if cache is not None and not refresh and all(map(lake.exists, cache)):
         logger.info("OSM: from %s", cache[1])
-        nodes, edges = read_osm_cache(cache)
+        nodes, edges, absent = read_osm_cache(cache)
+        _stale(cache[1], absent, params)
     elif legacy is not None and not refresh and all(map(lake.exists, legacy)):
-        logger.warning(
-            "OSM: from %s, saved before the edges carried %s: they are missing. "
-            "Every street is residential with its default lanes; run with "
-            "refresh_osm to download them.",
-            legacy[1],
-            "/".join(OSM_TAGS),
-        )
-        nodes, edges = read_osm_cache(legacy, tags=False)
+        nodes, edges, absent = read_osm_cache(legacy, tags=False)
+        _stale(legacy[1], absent, params)
     else:
         nodes, edges = osm_tables(osm_graph(area, params))
         if cache is not None:
@@ -324,6 +328,28 @@ def osm_network(
             logger.info("OSM: saved to %s", cache[1])
     logger.info("OSM: %s nodes / %s edges", f"{len(nodes):,}", f"{len(edges):,}")
     return project(nodes, edges, crs)
+
+
+def _stale(uri: str, absent: tuple[str, ...], params: NetworkParams) -> None:
+    """Say what the lake's copy at ``uri`` lacks (``absent``): an error when the
+    streets need it (``oneway`` for ``osm2streets_native``), else a warning."""
+    if not absent:
+        return
+    what = (
+        "every street is residential with its default lanes"
+        if "highway" in absent
+        else "every street is two-way"
+    )
+    msg = (
+        f"OSM: {uri} was saved before the edges carried {'/'.join(absent)}: "
+        f"{what}. Run with refresh_osm to download them."
+    )
+    if "oneway" in absent and params.geometry == "osm2streets_native":
+        raise StaleOsmCacheError(
+            f"{msg} geometry: osm2streets_native needs oneway (one-way streets and "
+            "merge_divided)."
+        )
+    logger.warning(msg)
 
 
 # Columns of a network file (``read_network``).
