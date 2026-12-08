@@ -228,5 +228,20 @@ src/reimagina_test_port/data/**/*.tif
 # IntelliJ
 *.idea
 
+# macOS
+.DS_Store
+
+# Claude Code (local settings; launch.json is shared)
+.claude/settings.local.json
+
+# Previews and prototype outputs (scripts/prototypes write here)
+/output/
+
+# Projects generated for the plugin (parquet folders, zips, backups): only the
+# plugin's manifest and its docs (*.md) live in git
+/data/share/lyra/plugins/reimagina-test-port/*/
+/data/share/lyra/plugins/reimagina-test-port/*.zip
+*.bak
+
 # Lyra LocalRunner result store
 .lyra/

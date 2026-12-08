@@ -44,6 +44,15 @@ class BaselineParameters(MetricParameters):
     """City whose baseline is built from the data lake."""
 
     city: CityName = Field(description="City preset (ingestion/cities/<city>.yaml).")
+    network_uri: str | None = Field(
+        default=None,
+        description=(
+            "Optional GeoParquet of street lines (az:// or a path) used as the whole "
+            "network instead of OpenStreetMap: from and to (integer node ids), "
+            "highway, name, lanes and oneway (text), one-way streets drawn in their "
+            "sense of travel. Nothing is downloaded; refresh_osm does not apply."
+        ),
+    )
 
 
 def point_declaration(attributes: dict[str, str]) -> pa.DataFrameSchema:
@@ -89,6 +98,13 @@ RIGHT_OF_WAY_DECLARATION = TableOutput(
             "Each band's share (0-100) of the width, as a JSON list.",
         ),
         column(
+            "bands.dir",
+            "string",
+            None,
+            "Each band's direction of travel (fwd or back, along its axis), as a "
+            "JSON list; only with sources.streets.params.geometry: osm2streets_native.",
+        ),
+        column(
             "streetlights",
             "number",
             Unit.PERCENT,
@@ -100,6 +116,48 @@ RIGHT_OF_WAY_DECLARATION = TableOutput(
             Unit.PERCENT,
             "Share of its area under tree canopy (Meta's canopy height); only a "
             "street drawn as a polygon has one.",
+        ),
+        column(
+            "axis",
+            "string",
+            None,
+            "Its axis, a GeoJSON LineString (EPSG:4326) as JSON; only with "
+            "sources.streets.params.geometry: osm2streets_native.",
+        ),
+        column(
+            "width_m",
+            "number",
+            Unit.METRE,
+            "Its width, lot front to lot front, that its bands share; only with "
+            "sources.streets.params.geometry: osm2streets_native.",
+        ),
+        column(
+            "corridor",
+            "string",
+            None,
+            "The corridor it is part of (the streets of its name joined at "
+            'junctions), as JSON: {"id": ..., "name": ...}, the id the same for '
+            "all its streets; only with sources.streets.params.geometry: "
+            "osm2streets_native.",
+        ),
+    ],
+    geometry="geometry",
+)
+JUNCTION_DECLARATION = TableOutput(
+    columns=[
+        *identity_columns(),
+        column(
+            "arms",
+            "string",
+            None,
+            "Ids of the right_of_way elements meeting there, as a JSON list.",
+        ),
+        column(
+            "kind",
+            "string",
+            None,
+            "What osm2streets made of it (Intersection, Fork, Connection, Terminus, "
+            "MapEdge); only with sources.streets.params.geometry: osm2streets_native.",
         ),
     ],
     geometry="geometry",
@@ -237,7 +295,11 @@ def baseline_dataset(
         "streets are fitted to the cadastre's lots instead: one right of way per "
         "stretch from intersection to intersection, centred between the lot fronts, "
         "with bands of the measured width and the lighting and bike lane matches "
-        "scaled to it; pedestrian streets stay as above."
+        "scaled to it; pedestrian streets stay as above. With "
+        "sources.streets.params.geometry: osm2streets_native, osm2streets draws "
+        "every street of the network, its section and the junctions between them "
+        "(junction elements; empty otherwise), and each street has its axis, width "
+        "and the direction of each band."
     ),
     inputs={
         "nodes": Dependency(
@@ -247,16 +309,19 @@ def baseline_dataset(
             "reimagina_street_network_edges", producer="reimagina_street_network"
         ),
     },
-    outputs={"reimagina_baseline_right_of_way": RIGHT_OF_WAY_DECLARATION},
+    outputs={
+        "reimagina_baseline_right_of_way": RIGHT_OF_WAY_DECLARATION,
+        "reimagina_baseline_junctions": JUNCTION_DECLARATION,
+    },
 )
 def baseline_streets(
     parameters: BaselineParameters,
     nodes: pd.DataFrame,
     edges: pd.DataFrame,
     context: RunContext,
-) -> gpd.GeoDataFrame:
+) -> dict[str, gpd.GeoDataFrame]:
     """Download the lighting and bike lane files into the job's scratch folder and
-    build the table."""
+    build the tables."""
     from reimagina_test_port.ingestion import streets
 
     city = CITIES[parameters.city]
@@ -268,6 +333,28 @@ def baseline_streets(
         crs=city.target_crs,
     )
     table = streets.build(city, nodes, edges, context.temp_dir)
+    junctions = table.attrs.pop("junctions", None)
+    if not isinstance(junctions, gpd.GeoDataFrame):
+        junctions = streets.empty_junctions()
+    junctions = as_declared(junctions, JUNCTION_DECLARATION)
+    drawn = table.attrs.get("footprints", {})
+    if "osm2streets" in drawn:
+        context.logger.info(
+            "osm2streets: %d streets drawn, %d kept their own polygon, %d junctions",
+            drawn["osm2streets"],
+            drawn["lost"],
+            len(junctions),
+        )
+    if divided := drawn.get("divided"):
+        context.logger.info(
+            "Divided roads: %d pairs in %d roads, %d merged into one right of way "
+            "(%d carriageways); rejected: %s",
+            divided["pairs"],
+            divided["divided_roads"],
+            divided["merged"],
+            divided["carriageways"],
+            divided["rejected"],
+        )
     fit = table.attrs.get("fit")
     if fit and fit["fitted"]:
         context.logger.info(
@@ -280,9 +367,12 @@ def baseline_streets(
         "Streets: %d, with streetlights %d, with a bike lane %d",
         len(table),
         int(table["streetlights"].notna().sum()),
-        int(table["bands.use"].str.contains("shared_lanes|protected_bike_lane").sum()),
+        int(table["bands.use"].str.contains("shared_lanes|bike_lane").sum()),
     )
-    return table
+    return {
+        "reimagina_baseline_right_of_way": table,
+        "reimagina_baseline_junctions": junctions,
+    }
 
 
 @metric(
@@ -324,6 +414,9 @@ BASELINE_INPUTS = {
     "right_of_way": Dependency(
         "reimagina_baseline_right_of_way", producer="reimagina_baseline_streets"
     ),
+    "junctions": Dependency(
+        "reimagina_baseline_junctions", producer="reimagina_baseline_streets"
+    ),
     "transit_stops": Dependency(
         "reimagina_baseline_transit_stops", producer="reimagina_baseline_transit_stops"
     ),
@@ -334,7 +427,7 @@ BASELINE_INPUTS = {
     name="reimagina_baseline_elements",
     description=(
         "Return a city's baseline lots, blocks, amenities, establishments, "
-        "streets and transit stops as built from the data lake "
+        "streets, junctions and transit stops as built from the data lake "
         "(reimagina_baseline, reimagina_baseline_streets, "
         "reimagina_baseline_transit_stops). Nothing is written to Reimagina's database."
     ),
@@ -345,6 +438,7 @@ BASELINE_INPUTS = {
         "reimagina_baseline_elements_amenities": AMENITY_DECLARATION,
         "reimagina_baseline_elements_establishments": ESTABLISHMENT_DECLARATION,
         "reimagina_baseline_elements_right_of_way": RIGHT_OF_WAY_DECLARATION,
+        "reimagina_baseline_elements_junctions": JUNCTION_DECLARATION,
         "reimagina_baseline_elements_transit_stops": TRANSIT_DECLARATION,
     },
 )
@@ -355,6 +449,7 @@ def baseline_elements(
     amenities: gpd.GeoDataFrame,
     establishments: gpd.GeoDataFrame,
     right_of_way: gpd.GeoDataFrame,
+    junctions: gpd.GeoDataFrame,
     transit_stops: gpd.GeoDataFrame,
 ) -> dict[str, gpd.GeoDataFrame]:
     """The datasets' tables."""
@@ -364,6 +459,7 @@ def baseline_elements(
         "reimagina_baseline_elements_amenities": amenities,
         "reimagina_baseline_elements_establishments": establishments,
         "reimagina_baseline_elements_right_of_way": right_of_way,
+        "reimagina_baseline_elements_junctions": junctions,
         "reimagina_baseline_elements_transit_stops": transit_stops,
     }
 
@@ -402,21 +498,56 @@ BASELINE_ATTRIBUTES = {
     "right_of_way": {
         "bands.use": "json",
         "bands.share": "json",
+        "bands.dir": "json",
         "streetlights": "number",
         "tree_coverage": "number",
+        # Only with sources.streets.params.geometry: osm2streets_native (``baseline_write``
+        # leaves them out otherwise).
+        "axis": "json",
+        "width_m": "number",
+        "corridor": "json",
     },
+    "junction": {"arms": "json", "kind": "text"},
     # Public transport stops (ingestion/transit.py).
     "bus_stop": {"source": "text", "name": "text"},
     "station": {"source": "text", "name": "text"},
 }
 TRANSIT_TYPES = ("bus_stop", "station")
 # Element type -> column of the write summary with its elements in the scenario.
+# The right_of_way attributes only osm2streets_native fills.
+NATIVE_ATTRIBUTES = ("axis", "width_m", "corridor", "bands.dir")
+
+
+def baseline_attributes(
+    right_of_way: pd.DataFrame, junctions: pd.DataFrame
+) -> dict[str, dict[str, str]]:
+    """``BASELINE_ATTRIBUTES`` for ``baseline_write``: a right_of_way's
+    ``NATIVE_ATTRIBUTES`` and a junction's only when some element has them (drawn by
+    osm2streets_native), so a polygon city adds no catalog rows for them. The rest
+    always: an empty ``streetlights`` (a city without street_lighting) is still an
+    attribute the app edits."""
+    attributes = dict(BASELINE_ATTRIBUTES)
+    attributes["right_of_way"] = {
+        key: kind
+        for key, kind in BASELINE_ATTRIBUTES["right_of_way"].items()
+        if key not in NATIVE_ATTRIBUTES
+        or (key in right_of_way and right_of_way[key].notna().any())
+    }
+    attributes["junction"] = {
+        key: kind
+        for key, kind in BASELINE_ATTRIBUTES["junction"].items()
+        if key in junctions and junctions[key].notna().any()
+    }
+    return attributes
+
+
 WRITTEN_COLUMNS = {
     "block": "blocks",
     "lot": "lots",
     "amenity": "amenities",
     "establishment": "establishments",
     "right_of_way": "rights_of_way",
+    "junction": "junctions",
     "bus_stop": "bus_stops",
     "station": "stations",
 }
@@ -426,7 +557,7 @@ BASELINE_WRITE_DECLARATION = TableOutput(
         for name, description in (
             (
                 "elements",
-                "Blocks, lots, amenities, establishments, streets and stops written.",
+                "Blocks, lots, amenities, establishments, streets, junctions, stops written.",
             ),
             ("elements_created", "Elements new to the database."),
             ("attribute_values", "Attribute values written."),
@@ -457,7 +588,8 @@ BASELINE_WRITE_DECLARATION = TableOutput(
         "it into an existing baseline scenario of a project: elements, state and "
         "attribute values of blocks, lots, amenities, establishments, streets "
         "(right_of_way, from reimagina_baseline_streets; left out when the city "
-        "has none) and transit stops (bus_stop and station, from "
+        "has none), junctions (junction, from reimagina_baseline_streets; left out "
+        "when it has none) and transit stops (bus_stop and station, from "
         "reimagina_baseline_transit_stops; left out when the city has none), in "
         "one transaction. Existing elements are reused "
         "unchanged; running it again replaces the scenario's rows. Missing "
@@ -475,6 +607,7 @@ def baseline_write(
     amenities: gpd.GeoDataFrame,
     establishments: gpd.GeoDataFrame,
     right_of_way: gpd.GeoDataFrame,
+    junctions: gpd.GeoDataFrame,
     transit_stops: gpd.GeoDataFrame,
 ) -> pd.DataFrame:
     """Final node: one summary row."""
@@ -490,6 +623,10 @@ def baseline_write(
     # A city without streets writes none, so its database needs no right_of_way type.
     if right_of_way.empty:
         del tables["right_of_way"]
+    # Likewise junctions (only with osm2streets_native).
+    if not junctions.empty:
+        tables["junction"] = junctions
+    attributes = baseline_attributes(right_of_way, junctions)
     # Likewise a city without stops needs no bus_stop or station type.
     for element_type in TRANSIT_TYPES:
         stops = transit_stops[transit_stops["element_type"] == element_type]
@@ -500,7 +637,7 @@ def baseline_write(
             parameters.project_id,
             parameters.scenario_id,
             tables,
-            BASELINE_ATTRIBUTES,
+            attributes,
             dry_run=parameters.dry_run,
         )
     except baseline_writer.BaselineScenarioError as exc:
@@ -520,7 +657,7 @@ AppendType = Literal[APPEND_TYPES]  # ty: ignore[invalid-type-form]
 APPEND_INPUTS = {
     name: dependency
     for name, dependency in BASELINE_INPUTS.items()
-    if name != "right_of_way"
+    if name not in ("right_of_way", "junctions")
 }
 
 
@@ -765,6 +902,16 @@ STREET_EDGES_DECLARATION = TableOutput(
             description="OpenStreetMap's lanes tag, as text (both directions).",
         ),
         TableColumn(
+            name="oneway",
+            nullable=True,
+            type="string",
+            unit=None,
+            description=(
+                "OpenStreetMap's oneway tag, as text ('True' / 'False'): the sense of "
+                "travel of the streets of a network read from a file or from OSM."
+            ),
+        ),
+        TableColumn(
             name="shape_wkb",
             type="string",
             unit=None,
@@ -793,7 +940,8 @@ def _network_input_error(field: str, message: str) -> MetricInputError:
         "streets replace the network inside their zone (zone_uri, or their "
         "convex hull) and are sewn to it, as exe_reimagina's Condesa network. "
         "The OpenStreetMap download is saved in the lake beside the H5s and read "
-        "from there by later runs (refresh_osm downloads it again)."
+        "from there by later runs (refresh_osm downloads it again). With "
+        "network_uri, a file of street lines is the network instead (no download)."
     ),
     outputs={
         "reimagina_street_network_nodes": NODES_DECLARATION,
@@ -812,23 +960,33 @@ def street_network(
         raise _network_input_error(
             "city", f"{city.name} has no sources.streets in its YAML."
         )
-    with timed("blocks", context.logger):
-        raw = lake.read_parquet(city.blocks_uri, ["geometry"])
-        blocks = gpd.GeoSeries.from_wkb(raw["geometry"], crs="EPSG:4326")
-    with timed("OpenStreetMap", context.logger):
-        boundary = None
-        if city.streets.boundary_uri:
-            raw = lake.read_parquet(city.streets.boundary_uri, ["geometry"])
-            boundary = gpd.GeoSeries.from_wkb(raw["geometry"], crs="EPSG:4326")
-        nodes, edges = network.osm_network(
-            blocks,
-            city.target_crs,
-            city.streets,
-            boundary,
-            cve_code=city.cve_code,
-            workdir=context.temp_dir / "osm",
-            refresh=parameters.refresh_osm,
-        )
+    if parameters.network_uri:
+        with timed("network file", context.logger):
+            nodes, edges = network.read_network(
+                lake.download(parameters.network_uri, context.temp_dir / "network"),
+                city.target_crs,
+            )
+    else:
+        with timed("blocks", context.logger):
+            raw = lake.read_parquet(city.blocks_uri, ["geometry"])
+            blocks = gpd.GeoSeries.from_wkb(raw["geometry"], crs="EPSG:4326")
+        with timed("OpenStreetMap", context.logger):
+            boundary = None
+            if city.streets.boundary_uri:
+                raw = lake.read_parquet(city.streets.boundary_uri, ["geometry"])
+                boundary = gpd.GeoSeries.from_wkb(raw["geometry"], crs="EPSG:4326")
+            try:
+                nodes, edges = network.osm_network(
+                    blocks,
+                    city.target_crs,
+                    city.streets,
+                    boundary,
+                    cve_code=city.cve_code,
+                    workdir=context.temp_dir / "osm",
+                    refresh=parameters.refresh_osm,
+                )
+            except network.StaleOsmCacheError as error:
+                raise _network_input_error("refresh_osm", str(error)) from error
     if parameters.streets_uri:
         folder = context.temp_dir / "streets"
         lines = network.read_geometries(

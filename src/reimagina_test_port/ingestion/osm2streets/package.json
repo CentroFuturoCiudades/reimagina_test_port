@@ -1,0 +1,9 @@
+{
+  "name": "reimagina-osm2streets",
+  "private": true,
+  "description": "osm2streets (A/B Street, Apache-2.0) en wasm, para ingestion/street_geometry.py",
+  "type": "module",
+  "dependencies": {
+    "osm2streets-js": "0.1.4"
+  }
+}

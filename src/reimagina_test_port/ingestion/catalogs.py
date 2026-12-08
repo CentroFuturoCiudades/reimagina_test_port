@@ -56,8 +56,15 @@ ATTRIBUTES = {
     ("establishment", "num_workers"): ("integer", None, None),
     ("right_of_way", "bands.use"): ("json", None, None),
     ("right_of_way", "bands.share"): ("json", None, "%"),
+    ("right_of_way", "bands.dir"): ("json", None, None),
     ("right_of_way", "streetlights"): ("number", None, "%"),
     ("right_of_way", "tree_coverage"): ("number", None, "%"),
+    ("right_of_way", "axis"): ("json", None, None),
+    ("right_of_way", "width_m"): ("number", None, "m"),
+    ("right_of_way", "corridor"): ("json", None, None),
+    ("junction", "arms"): ("json", None, None),
+    # What osm2streets made of the junction: Intersection, Fork, Connection, Terminus, MapEdge.
+    ("junction", "kind"): ("text", None, None),
 }
 
 # key -> (name, unit, value_type, job_code), on lots and blocks.

@@ -458,6 +458,8 @@ def city(tmp_path, monkeypatch):
     sources = tmp_path / "sources"
     sources.mkdir()
     preset = replace(CITIES["mexicali"], **write_sources(sources))
+    # Polygons as street_fit draws them (osm2streets: test_street_geometry.py).
+    preset = replace(preset, streets=replace(preset.streets, geometry="polygon"))
     local = {
         preset.census_uri: sources / "census.parquet",
         preset.blocks_uri: sources / "blocks.parquet",
@@ -779,8 +781,8 @@ def test_refined_streets(refined_city, tmp_path):
     assert table.crs.to_epsg() == 4326
     # Only the four attributes: nothing of width, lanes or name is written.
     assert list(table.columns) == [
-        "id", "parent_id", "source_record_ref", "bands.use", "bands.share",
-        "streetlights", "tree_coverage", "geometry",
+        "id", "parent_id", "source_record_ref", "bands.use", "bands.share", "bands.dir",
+        "streetlights", "tree_coverage", "axis", "width_m", "corridor", "geometry",
     ]  # fmt: skip
 
 
@@ -790,9 +792,11 @@ def test_streets_are_polygons_with_their_attributes(city, refined_city, tmp_path
         assert set(table.geom_type) == {"Polygon"}
         assert table.geometry.is_valid.all() and not table.geometry.is_empty.any()
         assert list(table.columns) == [
-            "id", "parent_id", "source_record_ref", "bands.use", "bands.share",
-            "streetlights", "tree_coverage", "geometry",
+            "id", "parent_id", "source_record_ref", "bands.use", "bands.share", "bands.dir",
+            "streetlights", "tree_coverage", "axis", "width_m", "corridor", "geometry",
         ]  # fmt: skip
+        # Without osm2streets, neither axis nor width.
+        assert table["axis"].isna().all() and table["width_m"].isna().all()
         assert set(table.attrs["footprints"]) == {"inside", "simplified"}
 
 
@@ -973,6 +977,57 @@ def test_refined_yaml_errors(tmp_path, change, message):
                 lambda c: change(c["sources"]["streets"]["params"]),
             )
         )
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        # Mexicali's YAML has refine: true.
+        ({"geometry": "osm2streets_native"}, "refine does not apply"),
+        ({"merge_divided": True}, "merge_divided needs"),
+    ],
+)
+def test_street_options_that_would_do_nothing(tmp_path, params, message):
+    with pytest.raises(cities.CityConfigError, match=message):
+        cities.from_yaml(
+            write_city(
+                tmp_path,
+                "mexicali",
+                lambda c: c["sources"]["streets"]["params"].update(params),
+            )
+        )
+
+
+def test_baseline_attributes_drop_only_the_empty_native_ones():
+    from reimagina_test_port.ingestion import nodes
+
+    # A polygon city without street_lighting or tree_canopy.
+    polygon = pd.DataFrame(
+        {
+            "bands.use": ['["lanes"]'],
+            "bands.dir": [None],
+            "streetlights": [np.nan],
+            "tree_coverage": [np.nan],
+            "axis": [None],
+            "width_m": [np.nan],
+            "corridor": [None],
+        }
+    )
+    got = nodes.baseline_attributes(polygon, pd.DataFrame({"arms": [], "kind": []}))
+    assert set(got["right_of_way"]) == {
+        "bands.use",
+        "bands.share",
+        "streetlights",
+        "tree_coverage",
+    }
+    assert got["junction"] == {}
+    native = polygon.assign(axis=["{}"], width_m=[12.0], corridor=["{}"])
+    native["bands.dir"] = ['["fwd"]']
+    got = nodes.baseline_attributes(
+        native, pd.DataFrame({"arms": ["[]"], "kind": [None]})
+    )
+    assert set(got["right_of_way"]) == set(nodes.BASELINE_ATTRIBUTES["right_of_way"])
+    assert got["junction"] == {"arms": "json"}
 
 
 @pytest.mark.parametrize(

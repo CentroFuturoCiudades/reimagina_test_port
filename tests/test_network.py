@@ -241,6 +241,91 @@ def test_an_old_cache_is_read_without_tags(monkeypatch, tmp_path, caplog):
     assert len(list((tmp_path / "lake").iterdir())) == 4
 
 
+def cache_without_oneway(tmp_path: Path, params, blocks) -> None:
+    """The v2 cache as written before the edges carried ``oneway``."""
+    area = network.study_area(blocks, CRS, params.margin_m)
+    nodes, edges = network.osm_tables(osm_like_graph())
+    nodes_uri, edges_uri = network.osm_cache_uris(
+        params.output_prefix, "02002", area, params
+    )
+    (tmp_path / "lake").mkdir()
+    nodes.reset_index().to_parquet(nodes_uri, index=False)
+    edges[["from", "to", "length", *network.OLD_OSM_TAGS]].assign(
+        geometry=shapely.to_wkb(edges["geometry"].to_numpy())
+    ).to_parquet(edges_uri, index=False)
+
+
+def test_a_cache_without_oneway_warns(monkeypatch, tmp_path, caplog):
+    # Polygon streets do not use oneway: read, every street two-way, and said so.
+    monkeypatch.setattr(
+        network,
+        "osm_graph",
+        lambda area, params: pytest.fail("downloaded despite the cache"),
+    )
+    params = dataclasses.replace(PARAMS, output_prefix=str(tmp_path / "lake"))
+    blocks = gpd.GeoSeries([box(-115.451, 32.619, -115.448, 32.622)], crs=4326)
+    cache_without_oneway(tmp_path, params, blocks)
+    with caplog.at_level("WARNING"):
+        _, edges = network.osm_network(
+            blocks, CRS, params, cve_code="02002", workdir=tmp_path / "w"
+        )
+    assert "oneway" in caplog.text and "refresh_osm" in caplog.text
+    assert edges["oneway"].isna().all()
+    assert edges["highway"].notna().any()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_native_streets_refuse_a_cache_without_oneway(monkeypatch, tmp_path, legacy):
+    # osm2streets_native would draw every one-way street two-way and merge no
+    # divided road: an error that asks for refresh_osm, which then works.
+    monkeypatch.setattr(
+        network,
+        "osm_graph",
+        lambda area, params: pytest.fail("downloaded despite the cache"),
+    )
+    params = dataclasses.replace(
+        PARAMS, output_prefix=str(tmp_path / "lake"), geometry="osm2streets_native"
+    )
+    blocks = gpd.GeoSeries([box(-115.451, 32.619, -115.448, 32.622)], crs=4326)
+    if legacy:
+        area = network.study_area(blocks, CRS, params.margin_m)
+        nodes, edges = network.osm_tables(osm_like_graph())
+        uris = network.legacy_osm_cache_uris(
+            params.output_prefix, "02002", area, params
+        )
+        (tmp_path / "lake").mkdir()
+        nodes.reset_index().to_parquet(uris[0], index=False)
+        edges[["from", "to", "length"]].assign(
+            geometry=shapely.to_wkb(edges["geometry"].to_numpy())
+        ).to_parquet(uris[1], index=False)
+    else:
+        cache_without_oneway(tmp_path, params, blocks)
+    with pytest.raises(network.StaleOsmCacheError, match="refresh_osm"):
+        network.osm_network(
+            blocks, CRS, params, cve_code="02002", workdir=tmp_path / "w"
+        )
+    monkeypatch.setattr(network, "osm_graph", lambda area, params: osm_like_graph())
+    _, edges = network.osm_network(
+        blocks, CRS, params, cve_code="02002", workdir=tmp_path / "w", refresh=True
+    )
+    assert edges["oneway"].isna().all()  # osm_like_graph tags none; the column is there
+    # The refreshed copy carries oneway: the next run reads it without complaint.
+    network.osm_network(blocks, CRS, params, cve_code="02002", workdir=tmp_path / "w")
+
+
+def test_a_lake_error_is_not_an_old_cache(monkeypatch):
+    # Only a missing column means a cache saved before oneway; the lake failing does
+    # not (else oneway would be dropped when the second read works).
+    from reimagina_test_port.common import lake
+
+    def flaky(uri, columns):
+        raise OSError("lake unavailable")
+
+    monkeypatch.setattr(lake, "read_parquet", flaky)
+    with pytest.raises(OSError, match="lake unavailable"):
+        network.read_osm_cache(("n.parquet", "e.parquet"))
+
+
 def test_without_cve_code_nothing_is_cached(monkeypatch, tmp_path):
     monkeypatch.setattr(network, "osm_graph", lambda area, params: osm_like_graph())
     params = dataclasses.replace(PARAMS, output_prefix=str(tmp_path / "lake"))
@@ -442,3 +527,68 @@ def test_street_network_dataset(offline, tmp_path):
     # Every edge has a shape: the grid's are straight lines between their nodes.
     assert edges.geometry.notna().all()
     assert edges["two_way"].all()
+
+
+def network_file(path: Path) -> Path:
+    """A network file as ``read_network`` expects it: three
+    streets around nodes 1, 2, 3; 1→2 one-way, 2–3 without ``highway`` or lanes,
+    1→2 again (longer, so dropped), and a loop 3→3."""
+    gpd.GeoDataFrame(
+        {
+            "from": [1, 2, 1, 3],
+            "to": [2, 3, 2, 3],
+            "highway": ["primary", None, "primary", "service"],
+            "name": ["Uno", None, "Uno", None],
+            "lanes": ["2", None, None, None],
+            "oneway": ["yes", "no", "yes", "no"],
+        },
+        geometry=[
+            LineString([(0, 0), (100, 0)]),
+            LineString([(100, 0), (100, 100)]),
+            LineString([(0, 0), (50, 30), (100, 0)]),
+            LineString([(100, 100), (120, 120), (100, 100)]),
+        ],
+        crs=CRS,
+    ).to_crs(4326).to_parquet(path)
+    return path
+
+
+def test_network_file_reads_as_osm(tmp_path):
+    nodes, edges = network.read_network(network_file(tmp_path / "n.parquet"), CRS)
+    assert sorted(nodes.index) == [1, 2, 3]
+    assert nodes.loc[2, "x"] == pytest.approx(100, abs=0.01)
+    assert nodes.loc[3, "y"] == pytest.approx(100, abs=0.01)
+    assert list(zip(edges["from"], edges["to"])) == [(1, 2), (2, 3)]
+    assert edges["length"].tolist() == pytest.approx([100, 100], abs=0.01)
+    assert edges["oneway"].tolist() == ["yes", "no"]
+    assert edges["lanes"].tolist() == ["2", None]
+    assert edges["highway"].tolist() == ["primary", None]
+
+
+def test_network_file_lacks_columns(tmp_path):
+    path = tmp_path / "n.parquet"
+    gpd.GeoDataFrame(
+        {"from": [1], "to": [2]}, geometry=[LineString([(0, 0), (1, 0)])], crs=CRS
+    ).to_parquet(path)
+    with pytest.raises(ValueError, match="lacks the network columns"):
+        network.read_network(path, CRS)
+
+
+def test_network_uri_replaces_osm(offline, monkeypatch, tmp_path):
+    def no_osm(*_, **__):
+        raise AssertionError("OpenStreetMap was read")
+
+    monkeypatch.setattr(network, "osm_network", no_osm)
+    runner = LocalRunner.from_definitions(
+        {"reimagina-test-port": plugin.create_plugin()}
+    )
+    tables = runner.run(
+        "reimagina_street_network_tables",
+        parameters={
+            "city": "mexicali",
+            "network_uri": str(network_file(tmp_path / "n.parquet")),
+        },
+    ).tables
+    edges = tables["reimagina_street_network_tables_edges"]
+    pairs = {tuple(sorted(p)) for p in zip(edges["from"], edges["to"])}
+    assert pairs == {(1, 2), (2, 3)}

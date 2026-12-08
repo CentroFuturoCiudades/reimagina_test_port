@@ -26,7 +26,9 @@ splits or adds as connectors have none (``shapes`` gives them the straight line)
 
 The OSM download is cached in the lake beside the H5s (``osm_cache_uris``), so a
 city's network is fetched from Overpass once. A copy saved before the edges carried
-their tags (``legacy_osm_cache_uris``) is read too, with those tags missing.
+their tags (``legacy_osm_cache_uris``), or before they carried ``oneway``, is read too,
+with those tags missing and a warning; ``geometry: osm2streets_native`` needs
+``oneway`` and refuses it instead (``StaleOsmCacheError``: run with ``refresh_osm``).
 """
 
 import hashlib
@@ -98,8 +100,30 @@ def osm_graph(area: shapely.Geometry, params: NetworkParams):
     )
 
 
-# OSM tags the edges keep, as text, for ``street_fit`` (ingestion/streets.py).
-OSM_TAGS = ("highway", "name", "lanes")
+# OSM tags the edges keep, as text, for ``street_fit`` and ``street_geometry``
+# (ingestion/streets.py). ``oneway`` is osmnx's (``True`` / ``False``, by the edge's
+# way): the network holds each way both ways, but for the street's drawing it matters.
+OSM_TAGS = ("highway", "name", "lanes", "oneway")
+# What a cache written before ``oneway`` was kept has.
+OLD_OSM_TAGS = ("highway", "name", "lanes")
+
+
+class StaleOsmCacheError(ValueError):
+    """The lake's OSM copy lacks a tag the city's streets need (``oneway`` for
+    ``geometry: osm2streets_native``): ``refresh_osm`` downloads it again."""
+
+
+def _tag_column(values: pd.Series) -> pd.Series:
+    """``values`` (an osmnx edge column) as text, None where missing."""
+    tags = values.map(_first_tag)
+    # All missing: map answers floats; the cache keeps None.
+    return _missing(values.index) if tags.isna().all() else tags
+
+
+def _missing(index: pd.Index) -> pd.Series:
+    """A text column with no value: None throughout (what the cache's parquet reads
+    back; ``pd.Series(None, index)`` would hold NaN)."""
+    return pd.Series([None] * len(index), index=index, dtype=object)
 
 
 def _first_tag(value: object) -> str | None:
@@ -132,9 +156,9 @@ def osm_tables(graph) -> tuple[pd.DataFrame, pd.DataFrame]:
                 "length": edges["length"].astype("float64"),
                 **{
                     tag: (
-                        edges[tag].map(_first_tag)
+                        _tag_column(edges[tag])
                         if tag in edges
-                        else pd.Series(None, index=edges.index, dtype=object)
+                        else _missing(edges.index)
                     )
                     for tag in OSM_TAGS
                 },
@@ -209,18 +233,34 @@ def _cache_uris(
 
 def read_osm_cache(
     uris: tuple[str, str], *, tags: bool = True
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """``osm_tables`` back from ``write_osm_cache``'s files. Without ``tags`` (the
-    legacy cache), ``OSM_TAGS`` are read as missing."""
+) -> tuple[pd.DataFrame, pd.DataFrame, tuple[str, ...]]:
+    """``osm_tables`` back from ``write_osm_cache``'s files, and the ``OSM_TAGS``
+    the files lack, read as missing: all of them without ``tags`` (the legacy cache);
+    ``oneway`` in a cache saved before it was kept (every street two-way until
+    ``refresh_osm``)."""
     from reimagina_test_port.common import lake
 
     nodes = lake.read_parquet(uris[0], ["id", "x", "y"]).set_index("id")
-    columns = ["from", "to", "length", *(OSM_TAGS if tags else ()), "geometry"]
-    edges = lake.read_parquet(uris[1], columns)
-    for tag in () if tags else OSM_TAGS:
-        edges[tag] = pd.Series(None, index=edges.index, dtype=object)
+    base = ["from", "to", "length", "geometry"]
+    if not tags:
+        edges = lake.read_parquet(uris[1], base)
+    else:
+        try:
+            edges = lake.read_parquet(
+                uris[1], ["from", "to", "length", *OSM_TAGS, "geometry"]
+            )
+        # A cache saved before ``oneway``: pyarrow's ArrowInvalid (a ValueError) for
+        # the missing column. Not OSError: a lake hiccup must not read as an old cache.
+        except (KeyError, ValueError):
+            edges = lake.read_parquet(
+                uris[1], ["from", "to", "length", *OLD_OSM_TAGS, "geometry"]
+            )
+    absent = tuple(tag for tag in OSM_TAGS if tag not in edges)
+    for tag in absent:
+        edges[tag] = _missing(edges.index)
     edges = edges[["from", "to", "length", *OSM_TAGS, "geometry"]]
-    return nodes, edges.assign(geometry=shapely.from_wkb(edges["geometry"]))
+    edges = edges.assign(geometry=shapely.from_wkb(edges["geometry"]))
+    return nodes, edges, absent
 
 
 def write_osm_cache(
@@ -276,16 +316,11 @@ def osm_network(
     )
     if cache is not None and not refresh and all(map(lake.exists, cache)):
         logger.info("OSM: from %s", cache[1])
-        nodes, edges = read_osm_cache(cache)
+        nodes, edges, absent = read_osm_cache(cache)
+        _stale(cache[1], absent, params)
     elif legacy is not None and not refresh and all(map(lake.exists, legacy)):
-        logger.warning(
-            "OSM: from %s, saved before the edges carried %s: they are missing. "
-            "Every street is residential with its default lanes; run with "
-            "refresh_osm to download them.",
-            legacy[1],
-            "/".join(OSM_TAGS),
-        )
-        nodes, edges = read_osm_cache(legacy, tags=False)
+        nodes, edges, absent = read_osm_cache(legacy, tags=False)
+        _stale(legacy[1], absent, params)
     else:
         nodes, edges = osm_tables(osm_graph(area, params))
         if cache is not None:
@@ -295,6 +330,95 @@ def osm_network(
             logger.info("OSM: saved to %s", cache[1])
     logger.info("OSM: %s nodes / %s edges", f"{len(nodes):,}", f"{len(edges):,}")
     return project(nodes, edges, crs)
+
+
+def _stale(uri: str, absent: tuple[str, ...], params: NetworkParams) -> None:
+    """Say what the lake's copy at ``uri`` lacks (``absent``): an error when the
+    streets need it (``oneway`` for ``osm2streets_native``), else a warning."""
+    if not absent:
+        return
+    what = (
+        "every street is residential with its default lanes"
+        if "highway" in absent
+        else "every street is two-way"
+    )
+    msg = (
+        f"OSM: {uri} was saved before the edges carried {'/'.join(absent)}: "
+        f"{what}. Run with refresh_osm to download them."
+    )
+    if "oneway" in absent and params.geometry == "osm2streets_native":
+        raise StaleOsmCacheError(
+            f"{msg} geometry: osm2streets_native needs oneway (one-way streets and "
+            "merge_divided)."
+        )
+    logger.warning(msg)
+
+
+# Columns of a network file (``read_network``).
+NETWORK_COLUMNS = ("from", "to", *OSM_TAGS)
+
+
+def read_network(path: Path, crs: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Step 1 from a file instead of OpenStreetMap (``network_uri``): a GeoParquet of
+    street lines, each from its ``from`` node to its ``to`` node (integer ids), with
+    ``highway``, ``name``, ``lanes`` and ``oneway`` as text (missing: None); a one-way
+    street drawn in its sense of travel. Nodes are the lines' ends; edges as
+    ``osm_network``'s, in ``crs`` (parallel edges keep the shortest)."""
+    lines = gpd.read_parquet(path)
+    missing = [c for c in NETWORK_COLUMNS if c not in lines]
+    if missing:
+        msg = f"{path.name} lacks the network columns {missing}"
+        raise ValueError(msg)
+    lines = lines[lines.geometry.notna() & ~lines.geometry.is_empty].to_crs(crs)
+    shapes = shapely.force_2d(lines.geometry.to_numpy())
+    edges = (
+        pd.DataFrame(
+            {
+                "from": lines["from"].astype("int64").to_numpy(),
+                "to": lines["to"].astype("int64").to_numpy(),
+                "length": shapely.length(shapes),
+                **{
+                    tag: pd.Series(
+                        [None if pd.isna(v) else str(v) for v in lines[tag]],
+                        dtype=object,
+                    )
+                    for tag in OSM_TAGS
+                },
+                "geometry": shapes,
+            }
+        )
+        .query("`from` != `to`")
+        .sort_values("length")
+        .drop_duplicates(["from", "to"])
+        .sort_index()
+        .reset_index(drop=True)
+    )
+    ends = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    "id": edges["from"],
+                    "x": shapely.get_x(shapely.get_point(edges["geometry"], 0)),
+                    "y": shapely.get_y(shapely.get_point(edges["geometry"], 0)),
+                }
+            ),
+            pd.DataFrame(
+                {
+                    "id": edges["to"],
+                    "x": shapely.get_x(shapely.get_point(edges["geometry"], -1)),
+                    "y": shapely.get_y(shapely.get_point(edges["geometry"], -1)),
+                }
+            ),
+        ]
+    )
+    nodes = ends.groupby("id")[["x", "y"]].first()
+    logger.info(
+        "Network file %s: %s nodes / %s edges",
+        path.name,
+        f"{len(nodes):,}",
+        f"{len(edges):,}",
+    )
+    return nodes, edges
 
 
 # ----------------------------------------------------------------------- step 2

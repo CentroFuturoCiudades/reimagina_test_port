@@ -88,6 +88,9 @@ DEFAULTS: dict = {
     "max_median_m": 35.0,
     "min_overlap_share": 0.5,
     "max_lots_between_share": 0.1,
+    # Carriageways pair only with one of their class, never a service road (a
+    # boulevard's frontage road is a street of its own).
+    "pair_same_class": True,
     # Shorter chains join a neighbour.
     "min_row_length_m": 12.0,
     # A street carries on through a node of two segments if it turns less than this.
@@ -362,8 +365,10 @@ def dual_pairs(
 
     Two segments sharing a node pair only as a "Y": one street drawn as two one-way
     carriageways that open from that node, less than ``max_fork_deg`` apart; their
-    gap is measured at the open ends. A segment whose partners together cover less
-    than ``min_overlap_share`` of it loses them (see ``covered_pairs``)."""
+    gap is measured at the open ends. With ``pair_same_class``, both are of one class,
+    and not ``service``: a boulevard's carriageway and its frontage road, side by side,
+    are two streets. A segment whose partners together cover less than
+    ``min_overlap_share`` of it loses them (see ``covered_pairs``)."""
     geoms = roads.geometry.values
     tree = shapely.STRtree(geoms)
     cos_max = math.cos(math.radians(p["max_parallel_deg"]))
@@ -374,6 +379,7 @@ def dual_pairs(
     else:
         names = [None] * len(roads)
     ends = list(zip(roads["from_node"], roads["to_node"], strict=True))
+    kinds = roads["road_type"].tolist() if "road_type" in roads else [None] * len(roads)
     pairs = []
     for i, a in enumerate(geoms):
         for j in tree.query(a.buffer(p["max_median_m"]), predicate="intersects"):
@@ -405,6 +411,10 @@ def dual_pairs(
             if reach[1] - reach[0] < p["min_overlap_share"] * short.length:
                 continue
             if names[i] and names[j] and names[i] != names[j]:
+                continue
+            if p["pair_same_class"] and (
+                kinds[i] != kinds[j] or kinds[i] in ("service", "pedestrian")
+            ):
                 continue
             # What lies between the two lines.
             strip = MultiLineString([a, b]).convex_hull

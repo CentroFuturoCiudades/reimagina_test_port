@@ -7,3 +7,12 @@
 coverage.xml
 dist
 deploy
+**/node_modules
+# Local caches and generated data: gigabytes that the image never reads.
+.cache
+cache
+output
+.claude
+data/share/lyra/plugins/*/*/
+data/share/lyra/plugins/*/*.zip
+**/.DS_Store
