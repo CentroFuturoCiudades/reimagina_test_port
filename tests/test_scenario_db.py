@@ -1356,8 +1356,13 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
             "source_record_ref": ["1-2"],
             "bands.use": ['["sidewalk", "protected_bike_lane", "lanes", "sidewalk"]'],
             "bands.share": ["[20, 10, 50, 20]"],
+            "bands.dir": [None],
             "streetlights": [50.0],
             "tree_coverage": [30.0],
+            # Only osm2streets_native draws them; a polygon street has them empty.
+            "axis": [None],
+            "width_m": [np.nan],
+            "corridor": [None],
         },
         # A right of way drawn as a polygon.
         geometry=[LineString([(-115.5, 32.6), (-115.49, 32.6)]).buffer(0.0001)],
