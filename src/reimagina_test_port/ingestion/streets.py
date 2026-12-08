@@ -888,9 +888,19 @@ def build_native(
         index=streets.index,
         crs=city.target_crs,
     )
-    fallback = street_geometry.default_native_bands(2, False)
+    # A street osm2streets drew nothing for: its own lanes and sense (``roads``); 2
+    # lanes both ways where it has no road (a merged pair's key, say).
+    own = {
+        k: (int(n), bool(o))
+        for k, n, o in zip(
+            roads["road_key"], roads["lanes"], roads["oneway"], strict=True
+        )
+    }
     bands = [
-        drawn.bands.get(k, fallback) for k in streets.index
+        drawn.bands[k]
+        if k in drawn.bands
+        else street_geometry.default_native_bands(*own.get(k, (2, False)))
+        for k in streets.index
     ]  # (use, share, dir) left to right
 
     road_names = (

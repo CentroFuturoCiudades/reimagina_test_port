@@ -313,6 +313,19 @@ def test_native_streets_refuse_a_cache_without_oneway(monkeypatch, tmp_path, leg
     network.osm_network(blocks, CRS, params, cve_code="02002", workdir=tmp_path / "w")
 
 
+def test_a_lake_error_is_not_an_old_cache(monkeypatch):
+    # Only a missing column means a cache saved before oneway; the lake failing does
+    # not (else oneway would be dropped when the second read works).
+    from reimagina_test_port.common import lake
+
+    def flaky(uri, columns):
+        raise OSError("lake unavailable")
+
+    monkeypatch.setattr(lake, "read_parquet", flaky)
+    with pytest.raises(OSError, match="lake unavailable"):
+        network.read_osm_cache(("n.parquet", "e.parquet"))
+
+
 def test_without_cve_code_nothing_is_cached(monkeypatch, tmp_path):
     monkeypatch.setattr(network, "osm_graph", lambda area, params: osm_like_graph())
     params = dataclasses.replace(PARAMS, output_prefix=str(tmp_path / "lake"))

@@ -36,6 +36,9 @@ HERE = Path(__file__).parent / "osm2streets"
 RUNNER = HERE / "run.mjs"
 PACKAGE = "osm2streets-js"
 ENV = "OSM2STREETS_JS"
+# How long osm2streets may take on a city's network before the job gives up (seconds);
+# ``OSM2STREETS_TIMEOUT_S`` overrides it.
+TIMEOUT_S = 1800.0
 
 LANE_M = 3.0  # osm2streets' driving lane
 HIGHWAY = {"pedestrian": "footway"}
@@ -81,13 +84,19 @@ def run(osm: str, *, native: bool = False) -> dict:
     if node is None:
         msg = "node not found: osm2streets runs in Node.js"
         raise Osm2StreetsError(msg)
-    done = subprocess.run(
-        [node, str(RUNNER), str(package_dir()), *(["native"] if native else [])],
-        input=osm,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    timeout = float(os.environ.get("OSM2STREETS_TIMEOUT_S", TIMEOUT_S))
+    try:
+        done = subprocess.run(
+            [node, str(RUNNER), str(package_dir()), *(["native"] if native else [])],
+            input=osm,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as error:
+        msg = f"osm2streets took more than {timeout:.0f} s (OSM2STREETS_TIMEOUT_S)"
+        raise Osm2StreetsError(msg) from error
     if done.returncode != 0:
         msg = f"osm2streets failed: {done.stderr.strip()[-2000:]}"
         raise Osm2StreetsError(msg)

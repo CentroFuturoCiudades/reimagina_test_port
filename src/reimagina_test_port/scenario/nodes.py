@@ -204,8 +204,8 @@ RIGHTS_OF_WAY_DECLARATION = TableOutput(
             "bike_lane",
             "boolean",
             None,
-            "Whether the right_of_way's bands.use has shared_lanes or a "
-            "protected_bike_lane.",
+            "Whether the right_of_way's bands.use has shared_lanes, a bike_lane or "
+            "a protected_bike_lane.",
         ),
         column(
             "protected_bike_lane",

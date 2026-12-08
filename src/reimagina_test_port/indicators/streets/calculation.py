@@ -78,7 +78,7 @@ def _intersection(a: np.ndarray, b: np.ndarray, pool: ThreadPoolExecutor) -> np.
 
 def lane_flags(bands_use: pd.Series) -> pd.DataFrame:
     """``bike_lane`` / ``protected_bike_lane``: whether each street's ``bands.use``
-    has a bike lane, shared (``shared_lanes``) or protected / a protected one."""
+    has a bike lane (any of ``BIKE_BANDS``) / a protected one."""
     bands = bands_use.map(lambda value: value if isinstance(value, list) else [])
     return pd.DataFrame(
         {

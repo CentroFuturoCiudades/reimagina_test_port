@@ -980,6 +980,57 @@ def test_refined_yaml_errors(tmp_path, change, message):
 
 
 @pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        # Mexicali's YAML has refine: true.
+        ({"geometry": "osm2streets_native"}, "refine does not apply"),
+        ({"merge_divided": True}, "merge_divided needs"),
+    ],
+)
+def test_street_options_that_would_do_nothing(tmp_path, params, message):
+    with pytest.raises(cities.CityConfigError, match=message):
+        cities.from_yaml(
+            write_city(
+                tmp_path,
+                "mexicali",
+                lambda c: c["sources"]["streets"]["params"].update(params),
+            )
+        )
+
+
+def test_baseline_attributes_drop_only_the_empty_native_ones():
+    from reimagina_test_port.ingestion import nodes
+
+    # A polygon city without street_lighting or tree_canopy.
+    polygon = pd.DataFrame(
+        {
+            "bands.use": ['["lanes"]'],
+            "bands.dir": [None],
+            "streetlights": [np.nan],
+            "tree_coverage": [np.nan],
+            "axis": [None],
+            "width_m": [np.nan],
+            "corridor": [None],
+        }
+    )
+    got = nodes.baseline_attributes(polygon, pd.DataFrame({"arms": [], "kind": []}))
+    assert set(got["right_of_way"]) == {
+        "bands.use",
+        "bands.share",
+        "streetlights",
+        "tree_coverage",
+    }
+    assert got["junction"] == {}
+    native = polygon.assign(axis=["{}"], width_m=[12.0], corridor=["{}"])
+    native["bands.dir"] = ['["fwd"]']
+    got = nodes.baseline_attributes(
+        native, pd.DataFrame({"arms": ["[]"], "kind": [None]})
+    )
+    assert set(got["right_of_way"]) == set(nodes.BASELINE_ATTRIBUTES["right_of_way"])
+    assert got["junction"] == {"arms": "json"}
+
+
+@pytest.mark.parametrize(
     "bad", [{"min_share": 0}, {"min_share": 1.5}, {"protected_width_m": 0}]
 )
 def test_bike_lane_params_are_checked(tmp_path, bad):

@@ -249,7 +249,9 @@ def read_osm_cache(
             edges = lake.read_parquet(
                 uris[1], ["from", "to", "length", *OSM_TAGS, "geometry"]
             )
-        except (KeyError, ValueError, OSError):
+        # A cache saved before ``oneway``: pyarrow's ArrowInvalid (a ValueError) for
+        # the missing column. Not OSError: a lake hiccup must not read as an old cache.
+        except (KeyError, ValueError):
             edges = lake.read_parquet(
                 uris[1], ["from", "to", "length", *OLD_OSM_TAGS, "geometry"]
             )

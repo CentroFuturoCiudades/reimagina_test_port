@@ -360,3 +360,68 @@ def test_build_native_merges_a_divided_road(native_city, monkeypatch, tmp_path):
     arms = [set(json.loads(a)) for a in table.attrs["junctions"]["arms"]]
     assert all(a <= ids for a in arms)
     assert any(row["id"].iloc[0] in a for a in arms)
+
+
+def test_a_hung_osm2streets_is_an_error(monkeypatch, tmp_path):
+    import subprocess
+
+    monkeypatch.setattr(street_geometry, "package_dir", lambda: tmp_path)
+    monkeypatch.setattr(street_geometry.shutil, "which", lambda name: "/bin/node")
+    monkeypatch.setenv("OSM2STREETS_TIMEOUT_S", "5")
+    seen = {}
+
+    def hang(*args, timeout, **kwargs):
+        seen["timeout"] = timeout
+        raise subprocess.TimeoutExpired(args[0], timeout)
+
+    monkeypatch.setattr(street_geometry.subprocess, "run", hang)
+    with pytest.raises(street_geometry.Osm2StreetsError, match="more than 5 s"):
+        street_geometry.run("<osm/>", native=True)
+    assert seen["timeout"] == 5.0
+
+
+def test_a_street_osm2streets_does_not_draw_keeps_its_lanes(
+    native_city, monkeypatch, tmp_path
+):
+    # osm2streets draws nothing: each street keeps its own lanes and sense.
+    import geopandas as gpd
+    import pandas as pd
+
+    x0, y0 = 650_000.0, 3_610_000.0
+    nodes = pd.DataFrame(
+        {"id": [1, 2, 3], "x": [x0, x0 + 200, x0 + 200], "y": [y0, y0, y0 + 200]}
+    )
+    edges = gpd.GeoDataFrame(
+        {
+            "from": [1, 2, 3],
+            "to": [2, 3, 2],
+            "highway": ["secondary", "residential", "residential"],
+            "name": None,
+            "lanes": ["3", None, None],
+            "oneway": ["True", "False", "False"],
+        },
+        geometry=[
+            shapely.LineString([(x0, y0), (x0 + 200, y0)]),
+            shapely.LineString([(x0 + 200, y0), (x0 + 200, y0 + 200)]),
+            shapely.LineString([(x0 + 200, y0 + 200), (x0 + 200, y0)]),
+        ],
+        crs="EPSG:32611",
+    ).to_crs(4326)
+    edges["distance"] = edges.to_crs(32611).length
+    monkeypatch.setattr(
+        streets, "lot_shapes", lambda city, workdir: gpd.GeoSeries([], crs=32611)
+    )
+    monkeypatch.setattr(
+        street_geometry,
+        "build_native",
+        lambda roads, lots: street_geometry.NativeStreets(
+            {}, {}, {}, {}, streets.empty_junctions()
+        ),
+    )
+    table = streets.build(native_city, nodes, edges, tmp_path).set_index(
+        "source_record_ref"
+    )
+    one_way = json.loads(table.loc["1-2", "bands.dir"])
+    assert one_way == ["", "fwd", "fwd", "fwd", ""]
+    two_way = json.loads(table.loc["2-3", "bands.dir"])
+    assert sorted(two_way) == ["", "", "back", "fwd"]

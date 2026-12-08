@@ -315,6 +315,21 @@ def from_yaml(path: Path) -> CityPreset:
         msg = f"{path.name}: sources.streets: uri must be {OSM_STREETS_URI}"
         raise CityConfigError(msg)
     refine = bool(streets.optional("refine", False))
+    geometry = _geometry_of(streets.optional("geometry", "polygon"), path.name)
+    merge_divided = bool(streets.optional("merge_divided", False))
+    # Combinations that would be silently ignored.
+    if refine and geometry == "osm2streets_native":
+        msg = (
+            f"{path.name}: sources.streets.params: refine does not apply with "
+            "geometry: osm2streets_native (osm2streets draws the sections)"
+        )
+        raise CityConfigError(msg)
+    if merge_divided and geometry != "osm2streets_native":
+        msg = (
+            f"{path.name}: sources.streets.params: merge_divided needs "
+            "geometry: osm2streets_native"
+        )
+        raise CityConfigError(msg)
     network = (
         NetworkParams(
             network_type=str(streets.optional("network_type", "walk")),
@@ -323,9 +338,9 @@ def from_yaml(path: Path) -> CityPreset:
             output_prefix=str(streets.required("output_prefix")).rstrip("/"),
             refine=refine,
             fit=_fit_params(streets.optional("fit", None), path.name),
-            geometry=_geometry_of(streets.optional("geometry", "polygon"), path.name),
+            geometry=geometry,
             boundary_uri=streets.optional("boundary_uri", None),
-            merge_divided=bool(streets.optional("merge_divided", False)),
+            merge_divided=merge_divided,
             **{
                 name: float(
                     streets.optional(

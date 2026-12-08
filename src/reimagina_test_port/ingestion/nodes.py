@@ -514,6 +514,33 @@ BASELINE_ATTRIBUTES = {
 }
 TRANSIT_TYPES = ("bus_stop", "station")
 # Element type -> column of the write summary with its elements in the scenario.
+# The right_of_way attributes only osm2streets_native fills.
+NATIVE_ATTRIBUTES = ("axis", "width_m", "corridor", "bands.dir")
+
+
+def baseline_attributes(
+    right_of_way: pd.DataFrame, junctions: pd.DataFrame
+) -> dict[str, dict[str, str]]:
+    """``BASELINE_ATTRIBUTES`` for ``baseline_write``: a right_of_way's
+    ``NATIVE_ATTRIBUTES`` and a junction's only when some element has them (drawn by
+    osm2streets_native), so a polygon city adds no catalog rows for them. The rest
+    always: an empty ``streetlights`` (a city without street_lighting) is still an
+    attribute the app edits."""
+    attributes = dict(BASELINE_ATTRIBUTES)
+    attributes["right_of_way"] = {
+        key: kind
+        for key, kind in BASELINE_ATTRIBUTES["right_of_way"].items()
+        if key not in NATIVE_ATTRIBUTES
+        or (key in right_of_way and right_of_way[key].notna().any())
+    }
+    attributes["junction"] = {
+        key: kind
+        for key, kind in BASELINE_ATTRIBUTES["junction"].items()
+        if key in junctions and junctions[key].notna().any()
+    }
+    return attributes
+
+
 WRITTEN_COLUMNS = {
     "block": "blocks",
     "lot": "lots",
@@ -599,19 +626,7 @@ def baseline_write(
     # Likewise junctions (only with osm2streets_native).
     if not junctions.empty:
         tables["junction"] = junctions
-    attributes = dict(BASELINE_ATTRIBUTES)
-    # axis, width_m and bands.dir only when drawn by osm2streets_native: no catalog rows
-    # otherwise.
-    attributes["right_of_way"] = {
-        key: kind
-        for key, kind in BASELINE_ATTRIBUTES["right_of_way"].items()
-        if key in right_of_way and right_of_way[key].notna().any()
-    }
-    attributes["junction"] = {
-        key: kind
-        for key, kind in BASELINE_ATTRIBUTES["junction"].items()
-        if key in junctions and junctions[key].notna().any()
-    }
+    attributes = baseline_attributes(right_of_way, junctions)
     # Likewise a city without stops needs no bus_stop or station type.
     for element_type in TRANSIT_TYPES:
         stops = transit_stops[transit_stops["element_type"] == element_type]

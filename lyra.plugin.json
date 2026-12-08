@@ -11145,7 +11145,7 @@
             },
             {
               "checks": [],
-              "description": "Whether the right_of_way's bands.use has shared_lanes or a protected_bike_lane.",
+              "description": "Whether the right_of_way's bands.use has shared_lanes, a bike_lane or a protected_bike_lane.",
               "dtype": "boolean",
               "name": "bike_lane",
               "nullable": true,
