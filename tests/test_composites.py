@@ -12,10 +12,12 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
-from lyra.sdk import LocalRunner, PluginDefinition
+from lyra.runtime.local import LocalRunner
+from lyra.sdk import PluginDefinition
 from shapely.geometry import box
 
 from reimagina_test_port import plugin, snapshot
+from reimagina_test_port.common.nodes import geometry_crs
 from reimagina_test_port.common.vocabulary import DESTINATION_COVERAGE_M
 from reimagina_test_port.indicators.accessibility.nodes import accessibility_metric
 from reimagina_test_port.indicators.built_form.nodes import built_form_metrics
@@ -88,7 +90,7 @@ def test_fixed_compression_ignores_a_scenarios_extremes():
 
 
 TEST_CONFIG = Path(__file__).with_name("composite_test_config.yaml")
-PARAMS = {"parameters": {"snapshot": "synthetic"}}
+PARAMS = {"snapshot": "synthetic"}
 
 
 def tree():
@@ -99,7 +101,7 @@ def composite_manifests(config):
     return {
         m.name: m
         for m in PluginDefinition(
-            nodes=nodes.composite_metrics(snapshot.SnapshotParameters, config)
+            metrics=nodes.composite_metrics(snapshot.SnapshotParameters, config)
         ).node_manifests
         if m.name.startswith("reimagina_composite_")
     }
@@ -136,6 +138,7 @@ def test_one_node_per_composite_wired_as_the_tree():
         "mean",
         "penalty",
         "n",
+        "geometry",
     ]
 
 
@@ -195,7 +198,9 @@ def test_the_tree_over_the_synthetic_indicators():
     runner = snapshot_runner(tree())
 
     def run(name):
-        return runner.run(name, PARAMS)[f"{name}_blocks"].set_index("id")
+        return (
+            runner.run(name, parameters=PARAMS).tables[f"{name}_blocks"].set_index("id")
+        )
 
     index = run("reimagina_composite_index")
     proximity = run("reimagina_composite_proximity")
@@ -285,7 +290,7 @@ def test_a_composite_reused_by_two_indices():
     assert names.index("health") < names.index("proximity")
     manifests = {
         m.name: m for m in PluginDefinition(
-            nodes=nodes.composite_metrics(snapshot.SnapshotParameters, config)
+            metrics=nodes.composite_metrics(snapshot.SnapshotParameters, config)
         ).node_manifests
     }  # fmt: skip
     care = {
@@ -297,12 +302,14 @@ def test_a_composite_reused_by_two_indices():
     }
     runner = snapshot_runner(config)
     params = PARAMS
-    out = runner.run("reimagina_composite_care", params)[
+    out = runner.run("reimagina_composite_care", parameters=params).tables[
         "reimagina_composite_care_blocks"
     ]
-    health_index = runner.run("reimagina_composite_health", params)[
-        "reimagina_composite_health_blocks"
-    ].set_index("id")["index"]
+    health_index = (
+        runner.run("reimagina_composite_health", parameters=params)
+        .tables["reimagina_composite_health_blocks"]
+        .set_index("id")["index"]
+    )
     out = out.set_index("id")
     assert out["health"].tolist() == pytest.approx(
         health_index.reindex(out.index).tolist(), nan_ok=True
@@ -315,13 +322,14 @@ def test_a_flattened_composite_combines_its_childrens_leaves():
     config = dag()
     config["trees"][1]["flatten"] = True  # care: ref health (weight 2), school
     runner = snapshot_runner(config)
-    care = runner.run("reimagina_composite_care", PARAMS)[
-        "reimagina_composite_care_blocks"
-    ].set_index("id")
+    care = (
+        runner.run("reimagina_composite_care", parameters=PARAMS)
+        .tables["reimagina_composite_care_blocks"]
+        .set_index("id")
+    )
     health_table = (
-        runner.run("reimagina_composite_health", PARAMS)[
-            "reimagina_composite_health_blocks"
-        ]
+        runner.run("reimagina_composite_health", parameters=PARAMS)
+        .tables["reimagina_composite_health_blocks"]
         .set_index("id")
         .reindex(care.index)
     )
@@ -385,26 +393,27 @@ def test_errors_say_where():
 
 def snapshot_runner(config):
     """The snapshot graph with the composites of ``config``."""
-    definition = PluginDefinition(
-        nodes=[
-            snapshot.prepared_snapshot,
-            snapshot.prepared_accessibility,
-            *built_form_metrics(
-                snapshot.SnapshotParameters, "reimagina_prepared_lots",
-                "reimagina_prepared_blocks",
-            ),
-            accessibility_metric(
-                snapshot.SnapshotParameters, "reimagina_prepared_pois",
-                "reimagina_prepared_network_nodes", "reimagina_prepared_network_edges",
-            ),
-            *population_access_metrics(
-                snapshot.SnapshotParameters, "reimagina_prepared_lots",
-                "reimagina_prepared_pois", "reimagina_prepared_network_nodes",
-                "reimagina_prepared_network_edges", lambda: DESTINATION_COVERAGE_M,
-            ),
-            *nodes.composite_metrics(snapshot.SnapshotParameters, config),
-        ]
-    )  # fmt: skip
+    with geometry_crs(snapshot.CRS):
+        definition = PluginDefinition(
+            metrics=[
+                snapshot.prepared_snapshot,
+                snapshot.prepared_accessibility,
+                *built_form_metrics(
+                    snapshot.SnapshotParameters, "reimagina_prepared_lots",
+                    "reimagina_prepared_blocks",
+                ),
+                accessibility_metric(
+                    snapshot.SnapshotParameters, "reimagina_prepared_pois",
+                    "reimagina_prepared_network_nodes", "reimagina_prepared_network_edges",
+                ),
+                *population_access_metrics(
+                    snapshot.SnapshotParameters, "reimagina_prepared_lots",
+                    "reimagina_prepared_pois", "reimagina_prepared_network_nodes",
+                    "reimagina_prepared_network_edges", lambda: DESTINATION_COVERAGE_M,
+                ),
+                *nodes.composite_metrics(snapshot.SnapshotParameters, config),
+            ]
+        )  # fmt: skip
     return LocalRunner.from_definitions({"composites": definition})
 
 
@@ -422,15 +431,15 @@ def test_a_boundary_keeps_the_blocks_inside_it(tmp_path):
     config = tree() | {"boundary": str(path)}
     runner = snapshot_runner(config)
     index = runner.run(
-        "reimagina_composite_index", {"parameters": {"snapshot": "synthetic"}}
-    )
+        "reimagina_composite_index", parameters={"snapshot": "synthetic"}
+    ).tables
     assert sorted(index["reimagina_composite_index_blocks"]["id"]) == [
         "block-a",
         "block-z",
     ]
     manifests = {
         m.name: m for m in PluginDefinition(
-            nodes=nodes.composite_metrics(snapshot.SnapshotParameters, config)
+            metrics=nodes.composite_metrics(snapshot.SnapshotParameters, config)
         ).node_manifests
     }  # fmt: skip
     for name, manifest in manifests.items():
@@ -448,7 +457,7 @@ def test_a_boundary_that_cannot_be_read(tmp_path):
         runner = snapshot_runner(tree() | {"boundary": uri})
         with pytest.raises(Exception, match="reimagina_composite_boundary"):
             runner.run(
-                "reimagina_composite_index", {"parameters": {"snapshot": "synthetic"}}
+                "reimagina_composite_index", parameters={"snapshot": "synthetic"}
             )
     with pytest.raises(nodes.CompositeConfigError, match="boundary must be"):
         nodes.check_tree(tree() | {"boundary": 3})

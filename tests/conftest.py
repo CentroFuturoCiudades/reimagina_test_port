@@ -9,7 +9,7 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def no_services(request, monkeypatch):
+def no_services(request, monkeypatch, tmp_path):
     def forbidden(*args, **kwargs):
         pytest.fail(
             "External service access is forbidden; mock the acquisition boundary"
@@ -20,5 +20,7 @@ def no_services(request, monkeypatch):
             monkeypatch.setattr(socket.socket, name, forbidden)
         for name in ("create_connection", "getaddrinfo"):
             monkeypatch.setattr(socket, name, forbidden)
+    # Lyra's LocalRunner keeps its results in ./.lyra: one store per test.
+    monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("REIMAGINA_SNAPSHOT_ROOT", raising=False)
     monkeypatch.delenv("REIMAGINA_POSTGRES_DSN", raising=False)

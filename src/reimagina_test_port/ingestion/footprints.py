@@ -105,15 +105,18 @@ def write_vrt(tile_paths: Sequence[Path], band: int, path: Path) -> Path:
     width = round((east - west) / resolution_x)
     height = round((south - north) / resolution_y)
     nodata = "" if first[6] is None else f"<NoDataValue>{first[6]}</NoDataValue>"
+    # Tiles overlap: ComplexSource with the tile's NODATA lets an earlier tile show
+    # through a later one's nodata (SimpleSource would paint the nodata over it).
     simple_sources = "".join(
-        "<SimpleSource>"
+        "<ComplexSource>"
         f'<SourceFilename relativeToVRT="0">{escape(str(tile_path))}</SourceFilename>'
         f"<SourceBand>{band}</SourceBand>"
         f'<SrcRect xOff="0" yOff="0" xSize="{w}" ySize="{h}"/>'
         f'<DstRect xOff="{round((t.c - west) / resolution_x)}" '
         f'yOff="{round((t.f - north) / resolution_y)}" xSize="{w}" ySize="{h}"/>'
-        "</SimpleSource>"
-        for tile_path, t, w, h, *_ in sources
+        + ("" if tile_nodata is None else f"<NODATA>{tile_nodata}</NODATA>")
+        + "</ComplexSource>"
+        for tile_path, t, w, h, _, _, tile_nodata in sources
     )
     path.write_text(
         f'<VRTDataset rasterXSize="{width}" rasterYSize="{height}">'

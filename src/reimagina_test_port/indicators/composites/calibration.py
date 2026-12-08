@@ -25,9 +25,8 @@ from typing import Any
 
 import geopandas as gpd
 import pandas as pd
-from lyra.sdk import TableColumn, TableOutput
 
-from reimagina_test_port.common.nodes import column
+from reimagina_test_port.common.nodes import TableColumn, TableOutput, column
 from reimagina_test_port.indicators.composites.composite import (
     COMPRESSION_KEYS,
     compress_outliers,

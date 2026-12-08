@@ -4,9 +4,9 @@ network."""
 
 import geopandas as gpd
 import pandas as pd
-from lyra.sdk import Dependency, RunContext, TableOutput, Unit, metric
+from lyra.sdk import Dependency, RunContext, metric
 
-from reimagina_test_port.common.nodes import column, timed
+from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.accessibility.model import resolve_access_crs
 from reimagina_test_port.indicators.streets.calculation import (
@@ -31,10 +31,19 @@ OUTPUT = "reimagina_streets_blocks"
         "road network, from the node nearest the block."
     ),
     inputs={
-        "blocks": Dependency("reimagina_built_form_blocks"),
-        "streets": Dependency("reimagina_scenario_rights_of_way"),
-        "nodes": Dependency("reimagina_road_network_nodes"),
-        "edges": Dependency("reimagina_road_network_edges"),
+        "blocks": Dependency(
+            "reimagina_built_form_blocks", producer="reimagina_built_form"
+        ),
+        "streets": Dependency(
+            "reimagina_scenario_rights_of_way",
+            producer="reimagina_scenario_rights_of_way",
+        ),
+        "nodes": Dependency(
+            "reimagina_road_network_nodes", producer="reimagina_road_network"
+        ),
+        "edges": Dependency(
+            "reimagina_road_network_edges", producer="reimagina_road_network"
+        ),
     },
     outputs={
         OUTPUT: TableOutput(

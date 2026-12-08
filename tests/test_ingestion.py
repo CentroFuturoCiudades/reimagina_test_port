@@ -108,6 +108,20 @@ def test_write_vrt_mosaics_tiles(mosaic: tuple[Path, Path]) -> None:
     )
 
 
+def test_write_vrt_overlap_keeps_data_under_nodata(tmp_path: Path) -> None:
+    # A later tile over the same ground, all nodata, must not hide the earlier one.
+    under = write_tile(tmp_path / "a.tif", 0, np.full((20, 20), 5.0), np.ones((20, 20)))
+    over = write_tile(
+        tmp_path / "b.tif", 5, np.full((20, 20), -99.0), np.ones((20, 20))
+    )
+    path = footprints.write_vrt(
+        [under, over], footprints.HEIGHT_BAND, tmp_path / "h.vrt"
+    )
+    with rasterio.open(path) as vrt:
+        band = vrt.read(1)
+    expect_equal((float(band[0, 15]), float(band[0, 25])), (5.0, -99.0))
+
+
 def test_lot_stats_masks_presence_and_spans_tiles(mosaic: tuple[Path, Path]) -> None:
     with rasterio.open(mosaic[0]) as height, rasterio.open(mosaic[1]) as presence:
         # Left tile, rows 90-95 m only: presence 0.9, 5.0 m -> 2 floors.

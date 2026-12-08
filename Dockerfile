@@ -1,32 +1,55 @@
 # syntax=docker/dockerfile:1
-# Imagen de Lyra con el plugin reimagina-test-port instalado encima.
+# Lyra (API y workers) con el plugin reimagina-test-port, en una sola imagen.
 #   docker build -t reimagina-lyra:$(uv version --short) .
 # La misma imagen corre la API y los workers (ver docs/deployment.md).
-ARG LYRA_IMAGE=ghcr.io/rodolfofigueroa/lyra:0.25.0
+# Lyra main no publica imagen: se instala desde el commit que fija pyproject.toml
+# (extra `server`), con las versiones exactas de uv.lock.
+ARG PYTHON_IMAGE=python:3.11-slim
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.13.6
 
 FROM ${UV_IMAGE} AS uv
 
-FROM ${LYRA_IMAGE}
-ENV UV_LINK_MODE=copy UV_PYTHON=/app/.venv/bin/python
-# rasterio's wheel (baseline) links libexpat, which the base image lacks.
+FROM ${PYTHON_IMAGE} AS builder
+ENV PYTHONDONTWRITEBYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/app/.venv
+# git: Lyra viene de su repositorio; build-essential por si algún paquete no
+# trae wheel para linux/amd64.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libexpat1 \
+    && apt-get install -y --no-install-recommends build-essential git \
     && rm -rf /var/lib/apt/lists/*
-# Fija los paquetes de la imagen base para que el plugin no los actualice.
-# uv y el código fuente se montan solo durante el build; no quedan en la imagen.
+WORKDIR /src
+# Primero solo las dependencias, para reusar la capa cuando cambia el código.
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
-    --mount=type=bind,source=.,target=/src,rw \
     --mount=type=cache,target=/root/.cache/uv \
-    python -c "import importlib.metadata as m; print('\n'.join(sorted({d.metadata['Name'] + '==' + d.version for d in m.distributions()})))" \
-        > /tmp/base-constraints.txt \
-    && uv pip install --no-sources --constraint /tmp/base-constraints.txt /src \
-    && uv pip check \
-    && rm /tmp/base-constraints.txt
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    uv sync --locked --no-dev --no-editable --extra server --no-install-project
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=.,target=/src,rw \
+    uv sync --locked --no-dev --no-editable --extra server \
+    && find /app/.venv -type d -name "__pycache__" -prune -exec rm -rf {} +
+
+FROM ${PYTHON_IMAGE}
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/app/.venv PATH="/app/.venv/bin:$PATH"
+# rasterio's wheel (baseline) links libexpat, which python:slim lacks.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /app/.venv /app/.venv
+WORKDIR /app
+# El plugin importa, Lyra lo encuentra por su entry point y cargan los módulos
+# con dependencias nativas (pandana, rasterio).
 RUN python -c "import reimagina_test_port.plugin" \
-    && python -c "from lyra.sdk.plugin_loader import load_plugin_manifest; load_plugin_manifest('reimagina-test-port')" \
-    && python -c "import reimagina_test_port.indicators.accessibility.model, reimagina_test_port.ingestion.baseline"
+    && python -c "from importlib.metadata import entry_points; names = {e.dist.name for e in entry_points(group='lyra.plugins')}; assert 'reimagina-test-port' in names, names" \
+    && python -c "import reimagina_test_port.indicators.accessibility.model, reimagina_test_port.ingestion.baseline" \
+    && python -c "import lyra.server.main, lyra.server.worker_launcher"
+# Datos durables (resultados en SQLite, config) en /lyra_data, compartido por API
+# y workers.
+RUN mkdir -p /lyra_data/config /lyra_data/secrets /lyra_data/cache/jobs /lyra_data/logs
+VOLUME /lyra_data
+EXPOSE 5219
 # Writes LYRA_TOML (Container Apps secret) to /lyra_data/config/lyra.toml.
 COPY --chmod=755 docker/entrypoint.sh /app/entrypoint.sh
 ENTRYPOINT ["/app/entrypoint.sh"]
-CMD ["python", "-m", "lyra_app.main"]
+CMD ["python", "-m", "lyra.server.main"]

@@ -17,22 +17,19 @@ from typing import Any
 
 import geopandas as gpd
 import pandas as pd
-from lyra.sdk import (
-    DatasetContext,
-    Dependency,
-    MetricParameters,
-    RunContext,
-    TableColumn,
-    TableOutput,
-    Unit,
-    dataset,
-    metric,
-)
-from lyra.sdk.errors import MetricInputError
+from lyra.contracts.errors import MetricInputError
+from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 from pydantic import Field
 
 from reimagina_test_port.common import lake
-from reimagina_test_port.common.nodes import column, timed
+from reimagina_test_port.common.nodes import (
+    TableColumn,
+    TableOutput,
+    Unit,
+    as_declared,
+    column,
+    timed,
+)
 from reimagina_test_port.common.schema import (
     ATTRIBUTES,
     NUMERIC_ATTRIBUTES,
@@ -64,9 +61,10 @@ logger = logging.getLogger(__name__)
 # the element type and workers of the reachable jobs.
 SCENARIO_POIS_DECLARATION = TableOutput(
     columns=[
-        *POIS_DECLARATION.columns,
+        *POIS_DECLARATION.columns.values(),
         TableColumn(
             name="category",
+            nullable=True,
             type="string",
             unit=None,
             description="The element's category; missing without one.",
@@ -113,12 +111,15 @@ def read_scenario(scenario_id: str) -> dict[str, gpd.GeoDataFrame]:
     lots = tables["lot"]
     lots[NUMERIC_ATTRIBUTES] = lots[NUMERIC_ATTRIBUTES].astype("float64")
     return {
-        "reimagina_scenario_lots": lots,
-        "reimagina_scenario_blocks": tables["block"],
+        "reimagina_scenario_lots": as_declared(lots, source_declaration()),
+        "reimagina_scenario_blocks": as_declared(
+            tables["block"], source_declaration(blocks=True)
+        ),
     }
 
 
-@dataset(
+@metric(
+    private=True,
     name="reimagina_scenario",
     description="Acquire a scenario's effective lots and blocks from Reimagina.",
     outputs={
@@ -127,14 +128,15 @@ def read_scenario(scenario_id: str) -> dict[str, gpd.GeoDataFrame]:
     },
 )
 def scenario_dataset(
-    parameters: ScenarioParameters, context: DatasetContext
+    parameters: ScenarioParameters, context: RunContext
 ) -> dict[str, gpd.GeoDataFrame]:
     """Acquire both tables once per graph invocation."""
     with timed("read scenario", context.logger):
         return read_scenario(parameters.scenario_id)
 
 
-@dataset(
+@metric(
+    private=True,
     name="reimagina_scenario_pois",
     description=(
         "Acquire a scenario's present amenities and establishments, one row per "
@@ -143,19 +145,22 @@ def scenario_dataset(
     outputs={"reimagina_scenario_pois": SCENARIO_POIS_DECLARATION},
 )
 def scenario_pois(
-    parameters: ScenarioParameters, context: DatasetContext
+    parameters: ScenarioParameters, context: RunContext
 ) -> gpd.GeoDataFrame:
     """Destinations of the accessibility model, with baseline fallback."""
     try:
         with timed("read pois", context.logger):
-            return source.read_pois(parameters.scenario_id)
+            return as_declared(
+                source.read_pois(parameters.scenario_id), SCENARIO_POIS_DECLARATION
+            )
     except source.ScenarioNotFoundError as exc:
         raise MetricInputError(
             "reimagina_scenario_pois", "parameters.scenario_id", str(exc)
         ) from exc
 
 
-@dataset(
+@metric(
+    private=True,
     name="reimagina_road_network",
     description=(
         "Acquire the road network H5 of the scenario's project "
@@ -167,7 +172,7 @@ def scenario_pois(
     },
 )
 def road_network(
-    parameters: ScenarioParameters, context: DatasetContext
+    parameters: ScenarioParameters, context: RunContext
 ) -> dict[str, pd.DataFrame]:
     """Download into the job's scratch folder and read the H5."""
 
@@ -228,7 +233,8 @@ def read_elements(
         raise MetricInputError(node, "parameters.scenario_id", str(exc)) from exc
 
 
-@dataset(
+@metric(
+    private=True,
     name="reimagina_scenario_rights_of_way",
     description=(
         "Acquire a scenario's present streets (right_of_way): whether their "
@@ -237,7 +243,7 @@ def read_elements(
     outputs={"reimagina_scenario_rights_of_way": RIGHTS_OF_WAY_DECLARATION},
 )
 def scenario_rights_of_way(
-    parameters: ScenarioParameters, context: DatasetContext
+    parameters: ScenarioParameters, context: RunContext
 ) -> gpd.GeoDataFrame:
     """Streets (polygons; an older baseline's, lines), with baseline fallback; a list column has no Lyra type, so
     bands.use leaves as two flags."""
@@ -250,7 +256,9 @@ def scenario_rights_of_way(
         )
     table = streets[["id"]].join(lane_flags(streets["bands.use"]))
     table["streetlights"] = pd.to_numeric(streets["streetlights"]).astype("float64")
-    return gpd.GeoDataFrame(table, geometry=streets.geometry)
+    return as_declared(
+        gpd.GeoDataFrame(table, geometry=streets.geometry), RIGHTS_OF_WAY_DECLARATION
+    )
 
 
 class WriteParameters(ScenarioParameters):
@@ -391,8 +399,12 @@ def write_group(
         "Accessibility values are not touched."
     ),
     inputs={
-        "lots": Dependency("reimagina_built_form_lots"),
-        "blocks": Dependency("reimagina_built_form_blocks"),
+        "lots": Dependency(
+            "reimagina_built_form_lots", producer="reimagina_built_form"
+        ),
+        "blocks": Dependency(
+            "reimagina_built_form_blocks", producer="reimagina_built_form"
+        ),
     },
     outputs={"reimagina_scenario_indicators": WRITE_DECLARATION},
 )
@@ -422,7 +434,11 @@ def scenario_indicators(
         "accessibility_<type> where its own differs by less than 0.001. "
         "Built-form values are not touched."
     ),
-    inputs={"blocks": Dependency("reimagina_accessibility_blocks")},
+    inputs={
+        "blocks": Dependency(
+            "reimagina_accessibility_blocks", producer="reimagina_accessibility"
+        )
+    },
     outputs={"reimagina_scenario_accessibility": WRITE_DECLARATION},
 )
 def scenario_accessibility(
@@ -457,7 +473,11 @@ class PopulationAccessWriteParameters(WriteParameters):
         "reimagina_scenario_indicators. Only blocks are written, and only the keys "
         "of poi_types, so a partial run keeps the stored values of the other types."
     ),
-    inputs={"blocks": Dependency("reimagina_population_access_blocks")},
+    inputs={
+        "blocks": Dependency(
+            "reimagina_population_access_blocks", producer="reimagina_population_access"
+        )
+    },
     outputs={"reimagina_scenario_population_access": WRITE_DECLARATION},
 )
 def scenario_population_access(
@@ -497,7 +517,9 @@ def block_description(what: str) -> str:
     description=block_description(
         "net residential density, commercial land share and land use mix"
     ),
-    inputs={"blocks": Dependency("reimagina_land_use_blocks")},
+    inputs={
+        "blocks": Dependency("reimagina_land_use_blocks", producer="reimagina_land_use")
+    },
     outputs={"reimagina_scenario_land_use": WRITE_DECLARATION},
 )
 def scenario_land_use(
@@ -517,7 +539,9 @@ def scenario_land_use(
     description=block_description(
         "bike lane and street lighting coverage and street connectivity"
     ),
-    inputs={"blocks": Dependency("reimagina_streets_blocks")},
+    inputs={
+        "blocks": Dependency("reimagina_streets_blocks", producer="reimagina_streets")
+    },
     outputs={"reimagina_scenario_streets": WRITE_DECLARATION},
 )
 def scenario_streets(
@@ -567,7 +591,9 @@ def composite_calibration():
     element, composites, boundary = check_tree(load_config())
     sources = leaf_sources(composites, element)
     leaves = tree_leaves(composites)
-    inputs = sources | ({"boundary": Dependency(BOUNDARY)} if boundary else {})
+    inputs = sources | (
+        {"boundary": Dependency(BOUNDARY, producer=BOUNDARY)} if boundary else {}
+    )
 
     def error(field: str, message: str) -> MetricInputError:
         return MetricInputError(CALIBRATION, field, message)
@@ -629,6 +655,7 @@ CALIBRATION_WRITE_DECLARATION = TableOutput(
     columns=[
         TableColumn(
             name="uri",
+            nullable=True,
             type="string",
             unit=None,
             description="The project's calibration JSON; missing without one.",
@@ -675,7 +702,7 @@ def composite_calibration_write():
             f"{calibrations.KIND}) at it. A fork saves nothing: it reads its "
             "project's. A dry run saves nothing either."
         ),
-        inputs={"calibration": Dependency(CALIBRATION)},
+        inputs={"calibration": Dependency(CALIBRATION, producer=CALIBRATION)},
         outputs={node: CALIBRATION_WRITE_DECLARATION},
     )
     def handler(
@@ -737,10 +764,16 @@ def composites_write():
 
     element, names = composite_outputs()
     key = {name: composite_key(name) for name in names}
-    inputs = {key[n]: Dependency(output_name(n, element)) for n in names}
+    inputs = {
+        key[n]: Dependency(output_name(n, element), producer=f"reimagina_composite_{n}")
+        for n in names
+    }
     keys = dict.fromkeys(inputs, "number")
     # Only so that a failed save of the calibration fails the write.
-    inputs["calibration"] = Dependency("reimagina_scenario_composite_calibration")
+    inputs["calibration"] = Dependency(
+        "reimagina_scenario_composite_calibration",
+        producer="reimagina_scenario_composite_calibration",
+    )
 
     def handler(**arguments: Any) -> pd.DataFrame:
         tables = {name: arguments[key[name]] for name in names}
@@ -786,7 +819,11 @@ def composites_write():
         "diversity_<set> and reachable_jobs, under "
         "the same rules as reimagina_scenario_indicators. Only blocks are written."
     ),
-    inputs={"blocks": Dependency("reimagina_poi_diversity_blocks")},
+    inputs={
+        "blocks": Dependency(
+            "reimagina_poi_diversity_blocks", producer="reimagina_poi_diversity"
+        )
+    },
     outputs={"reimagina_scenario_poi_diversity": WRITE_DECLARATION},
 )
 def scenario_poi_diversity(
@@ -816,13 +853,30 @@ def scenario_poi_diversity(
         "adds up all of them."
     ),
     inputs={
-        "indicators": Dependency("reimagina_scenario_indicators"),
-        "accessibility": Dependency("reimagina_scenario_accessibility"),
-        "population_access": Dependency("reimagina_scenario_population_access"),
-        "poi_diversity": Dependency("reimagina_scenario_poi_diversity"),
-        "land_use": Dependency("reimagina_scenario_land_use"),
-        "streets": Dependency("reimagina_scenario_streets"),
-        "composites": Dependency("reimagina_scenario_composites"),
+        "indicators": Dependency(
+            "reimagina_scenario_indicators", producer="reimagina_scenario_indicators"
+        ),
+        "accessibility": Dependency(
+            "reimagina_scenario_accessibility",
+            producer="reimagina_scenario_accessibility",
+        ),
+        "population_access": Dependency(
+            "reimagina_scenario_population_access",
+            producer="reimagina_scenario_population_access",
+        ),
+        "poi_diversity": Dependency(
+            "reimagina_scenario_poi_diversity",
+            producer="reimagina_scenario_poi_diversity",
+        ),
+        "land_use": Dependency(
+            "reimagina_scenario_land_use", producer="reimagina_scenario_land_use"
+        ),
+        "streets": Dependency(
+            "reimagina_scenario_streets", producer="reimagina_scenario_streets"
+        ),
+        "composites": Dependency(
+            "reimagina_scenario_composites", producer="reimagina_scenario_composites"
+        ),
     },
     outputs={"reimagina_scenario_write": WRITE_DECLARATION},
 )

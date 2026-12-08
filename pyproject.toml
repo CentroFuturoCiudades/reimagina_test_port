@@ -9,8 +9,7 @@ dependencies = [
     "adlfs>=2026.8.0",
     "azure-identity>=1.27.0",
     "geopandas>=1.1.4",
-    "lyra-sdk",
-    "lyra-utils",
+    "lyra[sdk]",
     "networkx>=3.6.1",
     "numpy>=2.4.6",
     "osmnx>=2.0",
@@ -25,6 +24,10 @@ dependencies = [
     "tables>=3.10",
 ]
 
+[project.optional-dependencies]
+# API y workers de Lyra; solo la imagen los instala (Dockerfile).
+server = ["lyra[server]"]
+
 [project.scripts]
 reimagina-test-port = "reimagina_test_port:main"
 
@@ -34,8 +37,8 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    # Cliente HTTP de Lyra; solo lo usan los tests (no está en la imagen base).
-    "lyra-api",
+    # Cliente HTTP y runtime local de Lyra; solo lo usan los tests.
+    "lyra[client,runtime]",
     "shapely",
     "coverage>=7.17.0",
     "pytest>=9.2.0",
@@ -58,14 +61,12 @@ extend-exclude = [
 [tool.pytest.ini_options]
 markers = ["postgis: needs REIMAGINA_TEST_DSN (PostGIS in a container, see docs/verification.md)"]
 
-[tool.lyra]
-factory = "reimagina_test_port.plugin:create_plugin"
+[project.entry-points."lyra.plugins"]
+plugin = "reimagina_test_port.plugin:create_plugin"
 
 [tool.uv.sources]
-# Mismo commit que la imagen base ghcr.io/rodolfofigueroa/lyra:0.25.0 (lyra-v0.25.0).
-lyra-sdk = { git = "https://github.com/RodolfoFigueroa/lyra", subdirectory = "packages/lyra_sdk", rev = "2399c8e44ce57fba31ba270e5b421c20affa427a" }
-lyra-api = { git = "https://github.com/RodolfoFigueroa/lyra", subdirectory = "packages/lyra_api", rev = "2399c8e44ce57fba31ba270e5b421c20affa427a" }
-lyra-utils = { git = "https://github.com/RodolfoFigueroa/lyra", subdirectory = "packages/lyra_utils", rev = "2399c8e44ce57fba31ba270e5b421c20affa427a" }
+# lyra main (16ed7c6) hasta que salga el release; luego fijar al tag lyra-vX.
+lyra = { git = "https://github.com/RodolfoFigueroa/lyra", rev = "16ed7c6586f3a0c4113ff6a805c2575c31075278" }
 
 [tool.uv.build-backend]
 data = { data = "data" }

@@ -5,7 +5,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
-from lyra.sdk import LocalRunner
+from lyra.runtime.local import LocalRunner
 from shapely.geometry import Point, box
 
 from reimagina_test_port.common import vocabulary
@@ -31,8 +31,8 @@ def run(**parameters) -> dict[str, gpd.GeoDataFrame]:
     )
     outputs = runner.run(
         "reimagina_population_access",
-        {"parameters": {"snapshot": "synthetic", **parameters}},
-    )
+        parameters={"snapshot": "synthetic", **parameters},
+    ).tables
     return {
         "lots": outputs["reimagina_population_access_lots"].set_index("id"),
         "blocks": outputs["reimagina_population_access_blocks"].set_index("id"),

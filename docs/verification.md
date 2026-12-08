@@ -5,7 +5,6 @@ Run from the port repository:
 ```sh
 uv run python scripts/build_manifest.py
 uv run lyra-plugin describe
-uv run lyra-plugin check-manifest
 uv run ruff format
 uv run ruff check
 uv run ty check

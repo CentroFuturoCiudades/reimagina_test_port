@@ -6,16 +6,30 @@ from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
-from lyra.sdk import MetricParameters, dataset
-from lyra.sdk.errors import MetricInputError
+from lyra.contracts.errors import MetricInputError
+from lyra.sdk import MetricParameters, metric
 from pydantic import Field
 
-from reimagina_test_port.common.schema import ATTRIBUTES, IDENTITY, source_declaration
+from reimagina_test_port.common.nodes import geometry_crs
+from reimagina_test_port.common.schema import (
+    ATTRIBUTES,
+    IDENTITY,
+    NUMERIC_ATTRIBUTES,
+    source_declaration,
+)
 from reimagina_test_port.indicators.accessibility.nodes import (
     EDGES_DECLARATION,
     NODES_DECLARATION,
-    POIS_DECLARATION,
+    pois_declaration,
 )
+
+# Lyra declares one CRS per table: the snapshots' (the bundled ones are in UTM
+# zone 11N); a snapshot in another is reprojected to it.
+CRS = os.environ.get("REIMAGINA_SNAPSHOT_CRS", "EPSG:32611")
+with geometry_crs(CRS):
+    LOTS_DECLARATION = source_declaration()
+    BLOCKS_DECLARATION = source_declaration(blocks=True)
+    POIS_DECLARATION = pois_declaration()
 
 
 class SnapshotParameters(MetricParameters):
@@ -72,18 +86,23 @@ def read_snapshot(name: str) -> dict[str, gpd.GeoDataFrame]:
         for key in IDENTITY + ([] if kind == "block" else ATTRIBUTES):
             if key not in frame:
                 frame[key] = None
+            # The type Lyra checks; missing values stay missing.
+            frame[key] = frame[key].astype(
+                "float64" if key in NUMERIC_ATTRIBUTES else "str"
+            )
         result[f"reimagina_prepared_{kind}s"] = frame[
             IDENTITY + ([] if kind == "block" else ATTRIBUTES) + ["geometry"]
-        ].copy()
+        ].to_crs(CRS)
     return result
 
 
-@dataset(
+@metric(
+    private=True,
     name="reimagina_prepared_snapshot",
     description="Acquire prepared lot and block GeoParquet tables.",
     outputs={
-        "reimagina_prepared_lots": source_declaration(),
-        "reimagina_prepared_blocks": source_declaration(blocks=True),
+        "reimagina_prepared_lots": LOTS_DECLARATION,
+        "reimagina_prepared_blocks": BLOCKS_DECLARATION,
     },
 )
 def prepared_snapshot(parameters: SnapshotParameters) -> dict[str, gpd.GeoDataFrame]:
@@ -95,7 +114,7 @@ def read_snapshot_accessibility(name: str) -> dict[str, pd.DataFrame]:
     """POIs and road network tables of a prepared snapshot."""
     folder = snapshot_folder(name)
     try:
-        pois = gpd.read_parquet(folder / "poi.parquet")
+        pois = gpd.read_parquet(folder / "poi.parquet").to_crs(CRS)
         nodes = pd.read_parquet(folder / "network_nodes.parquet")
         edges = pd.read_parquet(folder / "network_edges.parquet")
     except (OSError, ValueError) as exc:
@@ -111,7 +130,8 @@ def read_snapshot_accessibility(name: str) -> dict[str, pd.DataFrame]:
     }
 
 
-@dataset(
+@metric(
+    private=True,
     name="reimagina_prepared_accessibility",
     description="Acquire a prepared snapshot's POIs and road network tables.",
     outputs={

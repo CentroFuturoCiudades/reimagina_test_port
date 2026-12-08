@@ -18,8 +18,9 @@ import numpy as np
 import pandas as pd
 import psycopg
 import pytest
-from lyra.sdk import GraphExecutionError, LocalRunner
-from lyra.sdk.errors import MetricInputError
+from lyra.contracts.errors import MetricInputError
+from lyra.runtime.execution import GraphExecutionError
+from lyra.runtime.local import LocalRunner
 from psycopg import conninfo, sql
 from shapely.geometry import LineString, box
 
@@ -382,8 +383,8 @@ def run(scenario_id: str):
         {"reimagina-test-port": plugin.create_plugin()}
     )
     return runner.run(
-        "reimagina_built_form", {"parameters": {"scenario_id": scenario_id}}
-    )
+        "reimagina_built_form", parameters={"scenario_id": scenario_id}
+    ).tables
 
 
 def by_id(table):
@@ -520,7 +521,7 @@ def test_road_network_uri(dsn, network_uri):
         {"reimagina-test-port": plugin.create_plugin()}
     )
     with pytest.raises(GraphExecutionError) as failure:
-        runner.run("reimagina_accessibility", {"parameters": {"scenario_id": BASELINE}})
+        runner.run("reimagina_accessibility", parameters={"scenario_id": BASELINE})
     assert isinstance(failure.value.__cause__, MetricInputError)
     assert failure.value.node == "reimagina_road_network"
 
@@ -530,8 +531,8 @@ def test_fork_accessibility(dsn):
         {"reimagina-test-port": plugin.create_plugin()}
     )
     results = runner.run(
-        "reimagina_accessibility", {"parameters": {"scenario_id": FORK}}
-    )
+        "reimagina_accessibility", parameters={"scenario_id": FORK}
+    ).tables
     blocks = by_id(results["reimagina_accessibility_blocks"])
     lots = by_id(results["reimagina_accessibility_lots"])
     assert set(blocks) == {BLOCK, BLOCK_2}
@@ -556,7 +557,7 @@ def run_metric(name: str, scenario_id: str, **options) -> dict:
     runner = LocalRunner.from_definitions(
         {"reimagina-test-port": plugin.create_plugin()}
     )
-    result = runner.run(name, {"parameters": {"scenario_id": scenario_id, **options}})
+    result = runner.run(name, parameters={"scenario_id": scenario_id, **options}).tables
     return result[name].iloc[0].to_dict()
 
 
@@ -905,7 +906,7 @@ def calibration_table(scenario_id: str) -> pd.DataFrame:
         {"reimagina-test-port": plugin.create_plugin()}
     )
     name = composite_metric.CALIBRATION
-    return runner.run(name, {"parameters": {"scenario_id": scenario_id}})[name]
+    return runner.run(name, parameters={"scenario_id": scenario_id}).tables[name]
 
 
 def calibration_row(dsn: str, scenario_id: str):
@@ -981,7 +982,7 @@ def test_the_baseline_average_of_a_calibrated_leaf_scores_100(dsn):
         {"reimagina-test-port": plugin.create_plugin()}
     )
     name = f"reimagina_composite_{node['name']}"
-    scores = runner.run(name, {"parameters": {"scenario_id": BASELINE}})[
+    scores = runner.run(name, parameters={"scenario_id": BASELINE}).tables[
         f"{name}_blocks"
     ][leaf["name"]]
     assert scores.dropna().mean() == pytest.approx(100)
@@ -1381,10 +1382,10 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
     )
     parameters = {"city": "mexicali", "project_id": PROJECT, "scenario_id": FORK}
     with pytest.raises(GraphExecutionError) as failure:
-        runner.run("reimagina_baseline_write", {"parameters": parameters})
+        runner.run("reimagina_baseline_write", parameters=parameters)
     assert isinstance(failure.value.__cause__, MetricInputError)
     parameters["scenario_id"] = NEW_BASELINE
-    result = runner.run("reimagina_baseline_write", {"parameters": parameters})
+    result = runner.run("reimagina_baseline_write", parameters=parameters).tables
     row = result["reimagina_baseline_write"].iloc[0].to_dict()
     assert (row["elements"], row["elements_created"], row["dry_run"]) == (10, 8, False)
     columns = (
@@ -1638,7 +1639,7 @@ def test_baseline_append_metric(forked_baseline, dsn, monkeypatch):
         "update_attributes": ["lot.tree_coverage"],
         "dry_run": True,
     }
-    result = runner.run("reimagina_baseline_append", {"parameters": parameters})
+    result = runner.run("reimagina_baseline_append", parameters=parameters).tables
     rows = result["reimagina_baseline_append"]
     assert rows[["element_type", "attribute", "outcome", "count"]].fillna(
         "-"
@@ -1669,7 +1670,7 @@ def test_baseline_append_metric(forked_baseline, dsn, monkeypatch):
         if field == "element_types":
             bad["update_attributes"] = []
         with pytest.raises(GraphExecutionError) as failure:
-            runner.run("reimagina_baseline_append", {"parameters": bad})
+            runner.run("reimagina_baseline_append", parameters=bad)
         assert isinstance(failure.value.__cause__, MetricInputError)
 
 
@@ -1722,14 +1723,12 @@ def write_network(project_id: str, *, dry_run: bool) -> dict:
     )
     result = runner.run(
         "reimagina_street_network_write",
-        {
-            "parameters": {
-                "city": "mexicali",
-                "project_id": project_id,
-                "dry_run": dry_run,
-            }
+        parameters={
+            "city": "mexicali",
+            "project_id": project_id,
+            "dry_run": dry_run,
         },
-    )
+    ).tables
     return result["reimagina_street_network_write"].iloc[0].to_dict()
 
 

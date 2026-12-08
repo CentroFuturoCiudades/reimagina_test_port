@@ -1,4 +1,4 @@
-# API + worker interactive + Redis con la imagen reimagina-lyra.
+# API + worker + Valkey (cola de jobs) con la imagen reimagina-lyra.
 #   cp .env.example .env && docker compose up -d
 x-app: &app
   image: ${REIMAGINA_LYRA_IMAGE:-reimagina-lyra:0.1.0}
@@ -6,7 +6,7 @@ x-app: &app
     - lyra_data:/lyra_data
     - ${LYRA_CONFIG_FILE:-./lyra.toml}:/lyra_data/config/lyra.toml:ro
   depends_on:
-    redis:
+    valkey:
       condition: service_started
 
 services:
@@ -22,14 +22,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-  interactive:
+  worker:
     <<: *app
     stop_grace_period: 5h5m
-    command: python -m lyra_app.worker_launcher interactive
+    command: python -m lyra.server.worker_launcher
     environment:
       REIMAGINA_POSTGRES_DSN: ${REIMAGINA_POSTGRES_DSN:?}
-  redis:
-    image: redis:alpine
+  valkey:
+    image: valkey/valkey:9.2.0-alpine
 
 volumes:
   lyra_data:

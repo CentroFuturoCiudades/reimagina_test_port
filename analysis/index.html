@@ -1,0 +1,1448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Analysis Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500&family=Space+Mono&display=swap">
+<style>
+/* Ink lines on paper over a warm canvas; square things, round values;
+   hard shadows for what you act on; colour only where it means something. */
+:root {
+  color-scheme: light;
+  --ink: #111111; --paper: #ffffff; --canvas: #f2f2ef; --sel: #34322d; --tint: #e9e8e2;
+  --muted: #6b6b66; --icon-muted: #8a8a84; --hairline: #c9c7bf;
+  --up: #c6f432; --down: #e8102c; --mark: #ff6200;
+  --ramp-1: #9fe9fb; --ramp-2: #4fdcfc; --ramp-3: #00c3f2; --ramp-4: #0093d4; --ramp-5: #0062b5;
+  --sans: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Space Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --shadow-1: 2px 2px 0 var(--ink); --shadow-2: 3px 3px 0 var(--ink); --shadow-4: 5px 5px 0 var(--ink);
+  --stroke: 1.5px solid var(--ink); --hair: 1px solid var(--ink); --dash: 1px dashed var(--hairline);
+  --ease: cubic-bezier(.2,.8,.2,1);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 15px/1.4 var(--sans); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--paper); z-index: 10; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 44px; }
+h1 { font-weight: 400; font-size: clamp(40px, 7vw, 64px); line-height: .9; letter-spacing: -.035em; margin: 0; text-wrap: balance; }
+h2 { font-weight: 400; font-size: 28px; line-height: 1.1; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+h3 { font-weight: 500; font-size: 17px; margin: 0; }
+p { margin: 0; max-width: 70ch; }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+.eyebrow { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.caption { font-family: var(--mono); font-size: 11px; letter-spacing: .02em; color: var(--muted); }
+.lede { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Header */
+.head { display: grid; gap: 16px; }
+.head-top { display: flex; justify-content: space-between; align-items: start; gap: 16px; flex-wrap: wrap; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.lede-main { font-size: 18px; max-width: 64ch; }
+.lede-main b { font-family: var(--mono); font-weight: 400; }
+
+/* Controls */
+.btn { font: 13px var(--sans); color: var(--ink); background: var(--paper); border: var(--stroke); border-radius: 0; padding: 7px 12px; cursor: pointer; box-shadow: var(--shadow-1); transition: transform 90ms var(--ease), box-shadow 90ms var(--ease), background 170ms; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.btn:hover { background: var(--tint); }
+.btn:active { transform: translate(1.5px, 1.5px); box-shadow: 0 0 0 var(--ink); }
+.btn:disabled { opacity: .4; cursor: default; box-shadow: none; transform: none; }
+.btn.primary { background: var(--sel); color: var(--paper); border-color: var(--sel); }
+.btn.icon { width: 34px; height: 34px; justify-content: center; padding: 0; font-size: 18px; line-height: 1; }
+.btn:focus-visible, .chip:focus-visible, input:focus-visible, select:focus-visible, .var:focus-visible, th button:focus-visible, tr:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+input[type="search"], select { font: 14px var(--sans); color: var(--ink); background: var(--paper); border: var(--hair); border-radius: 0; padding: 7px 10px; min-width: 0; }
+input[type="search"] { width: 100%; max-width: 22rem; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font: 13px var(--sans); border: var(--hair); border-radius: 999px; background: var(--paper); color: var(--ink); padding: 4px 12px; cursor: pointer; transition: background 170ms; }
+.chip.col { display: inline-flex; gap: 6px; align-items: center; }
+.chip.col b { font-weight: 400; color: var(--icon-muted); }
+.chip[aria-pressed="true"] { background: var(--sel); border-color: var(--sel); color: var(--paper); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.toolbar .grow { flex: 1 1 14rem; display: flex; }
+.toolbar .end { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Nav */
+nav.jump { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--paper); border: var(--stroke); box-shadow: var(--shadow-2); display: flex; gap: 2px; overflow-x: auto; padding: 4px; }
+nav.jump a { font-size: 13px; color: var(--ink); text-decoration: none; padding: 6px 12px; white-space: nowrap; }
+nav.jump a:hover { background: var(--tint); }
+
+/* Cards and sections */
+section { display: grid; gap: 16px; min-width: 0; scroll-margin-top: 64px; }
+.card { background: var(--paper); border: var(--stroke); padding: 20px; min-width: 0; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 16px; }
+.kpi { display: grid; gap: 6px; align-content: start; }
+.kpi .value { font-family: var(--mono); font-size: 26px; line-height: 1; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 16px; align-items: start; }
+
+/* Badges */
+.badge { display: inline-block; font: 11px var(--mono); letter-spacing: .02em; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--hairline); color: var(--muted); background: var(--paper); white-space: nowrap; }
+.badge.indicator { border-color: var(--ink); color: var(--ink); }
+.badge.attribute { background: var(--tint); border-color: var(--tint); color: var(--ink); }
+.badge.same { border-color: var(--ink); color: var(--ink); }
+.badge.diff { background: var(--down); border-color: var(--down); color: var(--paper); }
+
+/* Tables */
+.table-wrap { overflow: auto; max-height: 36rem; border: var(--stroke); background: var(--paper); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 7px 12px; text-align: right; white-space: nowrap; border-bottom: var(--dash); }
+th { position: sticky; top: 0; background: var(--paper); z-index: 1; border-bottom: var(--hair); font-weight: 500; }
+th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+th button::after { content: "↕"; color: var(--icon-muted); font-size: 11px; }
+th[aria-sort="ascending"] button::after { content: "↑"; color: var(--ink); }
+th[aria-sort="descending"] button::after { content: "↓"; color: var(--ink); }
+th.l, td.l { text-align: left; }
+td.num, td .mono { font-family: var(--mono); font-size: 12px; }
+tbody tr { cursor: pointer; }
+tbody tr:hover td { background: var(--tint); }
+tbody tr.on td { background: var(--sel); color: var(--paper); }
+/* The variable name stays in view when the table scrolls sideways. */
+#sum-table th:first-child, #sum-table td:first-child, #changes-table th:first-child, #changes-table td:first-child { position: sticky; left: 0; background: var(--paper); box-shadow: 1px 0 0 var(--hairline); }
+#sum-table th:first-child, #changes-table th:first-child { z-index: 3; }
+#sum-table td:first-child, #changes-table td:first-child { z-index: 1; }
+#sum-table tbody tr:hover td:first-child, #changes-table tbody tr:hover td:first-child { background: var(--tint); }
+tr.empty td { cursor: default; text-align: left; color: var(--muted); background: var(--paper) !important; }
+.count { font: 11px var(--mono); color: var(--muted); }
+
+/* Elements */
+.bars { display: grid; gap: 8px; }
+.bar-row { display: grid; grid-template-columns: 8.5rem 1fr 6rem; gap: 10px; align-items: center; font-size: 13px; }
+.bar-track { height: 14px; background: var(--tint); position: relative; }
+.bar-fill { position: absolute; inset: 0 auto 0 0; background: var(--ramp-4); }
+.bar-row .n { font-family: var(--mono); font-size: 12px; text-align: right; }
+
+/* Explorer */
+.explorer { display: grid; grid-template-columns: minmax(16rem, 22rem) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 760px) { .explorer { grid-template-columns: 1fr; } }
+.var-panel { display: grid; gap: 10px; align-content: start; }
+.var-list { max-height: 34rem; overflow: auto; border-top: var(--dash); display: grid; }
+.var { all: unset; cursor: pointer; display: grid; gap: 4px; padding: 9px 8px; border-bottom: var(--dash); }
+.var:hover { background: var(--tint); }
+.var[aria-selected="true"] { background: var(--sel); color: var(--paper); }
+.var[aria-selected="true"] .badge { background: transparent; color: var(--paper); border-color: var(--paper); }
+.var .key { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+.var .tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.view { display: grid; gap: 16px; box-shadow: var(--shadow-4); min-width: 0; align-content: start; }
+.detail { display: grid; gap: 16px; min-width: 0; }
+.map-pane { display: grid; gap: 12px; min-width: 0; }
+.map-head { display: grid; gap: 4px; }
+.map-head .key { font-family: var(--mono); font-size: 20px; word-break: break-all; }
+.map-pane .map-box { border: var(--stroke); margin-inline: -20px; margin-bottom: -20px; }
+.detail .key { font-family: var(--mono); font-size: 20px; word-break: break-all; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 12px 16px; }
+.stat { display: grid; gap: 2px; border-top: var(--dash); padding-top: 6px; }
+.stat b { font: 400 18px var(--mono); }
+.stat span { font: 11px var(--mono); color: var(--muted); }
+.chart { position: relative; min-width: 0; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { font: 11px var(--mono); fill: var(--muted); }
+.chart .axis line, .chart .axis path { stroke: var(--hairline); }
+.chart .bar { fill: var(--ramp-4); }
+.chart .bar:hover { fill: var(--ramp-5); }
+.chart .prev-outline { fill: none; stroke: var(--mark); stroke-width: 1.5; pointer-events: none; }
+.chart .ref { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.chart .ref-label { fill: var(--ink); }
+.chart .ref.dot { stroke-dasharray: 1 3; }
+.chart .val { fill: var(--ink); }
+.chart text.stat-label { paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
+.chart .strip { stroke: var(--hairline); stroke-width: 1.5; }
+.chart .leader { stroke: var(--hairline); stroke-width: 1; }
+.chart .stat-tick { stroke: var(--muted); stroke-width: 1.5; }
+.chart .stat-tick.strong { stroke: var(--ink); stroke-width: 2; }
+.tip { position: absolute; pointer-events: none; background: var(--sel); color: var(--paper); font: 12px var(--mono); padding: 6px 8px; box-shadow: var(--shadow-1); white-space: nowrap; z-index: 3; }
+
+/* Map */
+.map-box { position: relative; height: min(72vh, 680px); min-height: 360px; background: var(--canvas); border-top: var(--stroke); touch-action: none; cursor: grab; }
+.map-box.dragging { cursor: grabbing; }
+.map-box canvas { display: block; width: 100%; height: 100%; }
+.map-layers { position: absolute; top: 12px; left: 12px; }
+.map-zoom { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); display: grid; gap: 8px; }
+.map-info { position: absolute; left: 12px; bottom: 12px; max-width: min(22rem, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; background: var(--paper); border: var(--stroke); box-shadow: var(--shadow-4); padding: 14px; display: grid; gap: 8px; font-size: 13px; }
+.map-info dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin: 0; }
+.map-info dt { font: 11.5px var(--mono); color: var(--muted); word-break: break-all; }
+.map-info dd { margin: 0; font: 12px var(--mono); text-align: right; }
+.map-info dt.on, .map-info dt.on + dd { color: var(--ink); background: var(--tint); }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font: 11px var(--mono); color: var(--muted); }
+.legend .sw { display: inline-flex; align-items: center; gap: 5px; }
+.legend button.sw { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px; font: 11px var(--mono); color: var(--muted); transition: background 170ms; }
+.legend button.sw:hover { background: var(--tint); }
+.legend button.sw[aria-pressed="true"] { background: var(--sel); color: var(--paper); }
+.legend button.sw[aria-pressed="true"] i { border-color: var(--paper); }
+.legend.filtering button.sw[aria-pressed="false"] { opacity: .5; }
+.legend button.sw:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+.legend .btn { padding: 3px 10px; font-size: 12px; }
+.legend i { width: 14px; height: 14px; display: inline-block; border: 1px solid var(--ink); }
+.map-hint { position: absolute; right: 12px; bottom: 12px; font: 11px var(--mono); color: var(--muted); background: rgba(255,255,255,.82); padding: 3px 6px; }
+
+
+.start { display: none; gap: 14px; margin-top: 18px; }
+.empty .start { display: grid; }
+.start-list { display: flex; gap: 8px; flex-wrap: wrap; }
+.empty .wrap > :not(header) { display: none !important; }
+.empty #compare-box, .empty #dl-all, .empty .head > :not(.head-top):not(h1):not(.start) { display: none !important; }
+.hidden { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head" id="top">
+    <div class="head-top">
+      <span class="eyebrow">Analysis report</span>
+      <div class="actions">
+        <div class="compare-box hidden" id="compare-box">
+          <label class="caption" for="compare-select">Compare with</label>
+          <select id="compare-select"></select>
+        </div>
+        <label class="btn" for="open-file" title="Open the data file of another report">Open a report</label>
+        <input type="file" id="open-file" accept="application/json,.json,.gz" class="hidden">
+        <button class="btn" id="dl-all" type="button">Download data</button>
+      </div>
+    </div>
+    <h1 id="title">—</h1>
+    <div class="start" id="start">
+      <p id="start-msg">Open a report data file, or drop one here.</p>
+      <div class="start-list" id="start-list"></div>
+    </div>
+    <p class="caption" id="meta">—</p>
+  </header>
+
+  <nav class="jump" aria-label="Sections">
+    <a href="#overview">Overview</a><a href="#changes" id="nav-changes" class="hidden">Changes</a><a href="#elements">Elements</a><a href="#variables">Explore a variable</a>
+    <a href="#table">All variables</a>
+  </nav>
+
+  <section id="overview" aria-label="Totals">
+    <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section id="changes" class="hidden">
+    <h2>Changes since <span id="changes-label"></span></h2>
+    <p class="lede" id="changes-verdict"></p>
+    <div class="kpis" id="changes-kpis"></div>
+    <div class="toolbar">
+      <div class="grow"><input type="search" id="chg-search" placeholder="Search variables" aria-label="Search the changes"></div>
+      <div class="chips" role="group" aria-label="Show">
+        <button class="chip" type="button" data-cfilter="all" aria-pressed="true">All</button>
+        <button class="chip" type="button" data-cfilter="changed" aria-pressed="false">Changed</button>
+        <button class="chip" type="button" data-cfilter="unchanged" aria-pressed="false">Unchanged</button>
+        <button class="chip" type="button" data-cfilter="other" aria-pressed="false">New or removed</button>
+      </div>
+      <div class="end"><span class="count" id="changes-count"></span><button class="btn" type="button" id="dl-chg">CSV</button></div>
+    </div>
+    <div class="table-wrap"><table id="changes-table"></table></div>
+  </section>
+
+  <section id="elements">
+    <h2>Elements by type</h2>
+    <div class="two">
+      <div class="card bars" id="element-bars"></div>
+      <div class="table-wrap"><table id="element-table"></table></div>
+    </div>
+  </section>
+
+  <section id="variables">
+    <h2>Explore a variable</h2>
+    <div class="explorer">
+      <div class="card var-panel">
+        <div id="area-box" class="hidden" style="display:grid;gap:6px">
+          <label class="caption" for="area-select">Area of analysis</label>
+          <select id="area-select"></select>
+        </div>
+        <label class="caption" for="var-element">Element</label>
+        <select id="var-element" aria-label="Element type"></select>
+        <input type="search" id="var-search" placeholder="Search, e.g. parks, density" aria-label="Search variables" style="max-width:none">
+        <div class="chips" role="group" aria-label="Kind">
+          <button class="chip" type="button" data-kind="all" aria-pressed="true">All</button>
+          <button class="chip" type="button" data-kind="indicator" aria-pressed="false">Indicators</button>
+          <button class="chip" type="button" data-kind="attribute" aria-pressed="false">Attributes</button>
+        </div>
+        <span class="count" id="var-count"></span>
+        <div class="var-list" id="var-list" role="listbox" aria-label="Variables"></div>
+      </div>
+      <div class="card view">
+        <div class="toolbar">
+          <div class="chips" role="group" aria-label="Show as">
+            <button class="chip" type="button" data-view="dist" aria-pressed="true">Distribution</button>
+            <button class="chip" type="button" data-view="map" aria-pressed="false">Map</button>
+          </div>
+        </div>
+        <div class="detail" id="detail" aria-live="polite"></div>
+        <div class="map-pane hidden" id="map-pane">
+          <div class="map-head"><span class="key" id="map-title">—</span>
+            <div class="chips" id="map-mode" role="group" aria-label="Colour by">
+              <button class="chip" type="button" data-mmode="value" aria-pressed="true">Value</button>
+              <button class="chip" type="button" data-mmode="outliers" aria-pressed="false">Outliers</button>
+              <button class="chip hidden" type="button" data-mmode="change" aria-pressed="false">Change</button>
+            </div>
+            </div>
+          <p class="caption hidden" id="map-note"></p>
+      <div class="toolbar">
+          <div class="end">
+            <button class="btn" type="button" id="dl-map-png">PNG</button>
+          </div>
+        </div>
+        <div class="legend" id="legend"></div>
+        <div class="map-box" id="map-box">
+          <canvas id="map-canvas" role="img" aria-label="Map of elements"></canvas>
+          <button class="btn map-layers" type="button" id="basemap-toggle" aria-pressed="false">Satellite</button>
+          <div class="map-zoom">
+            <button class="btn icon" type="button" id="zoom-in" aria-label="Zoom in">+</button>
+            <button class="btn icon" type="button" id="zoom-out" aria-label="Zoom out">−</button>
+            <button class="btn icon" type="button" id="zoom-reset" aria-label="Show all elements">⤢</button>
+          </div>
+          <div class="tip hidden" id="map-tip"></div>
+          <div class="map-info hidden" id="map-info"></div>
+          <span class="map-hint" id="map-hint"></span>
+        </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="table">
+    <h2>All variables</h2>
+    <div class="toolbar">
+      <div class="grow"><input type="search" id="tbl-search" placeholder="Search variables" aria-label="Search the table"></div>
+      <div class="chips" role="group" aria-label="Kind">
+        <button class="chip" type="button" data-tkind="all" aria-pressed="true">All</button>
+        <button class="chip" type="button" data-tkind="indicator" aria-pressed="false">Indicators</button>
+        <button class="chip" type="button" data-tkind="attribute" aria-pressed="false">Attributes</button>
+      </div>
+      <select id="tbl-element" aria-label="Element type"></select>
+      <div class="end"><span class="count" id="tbl-count"></span><button class="btn" type="button" id="dl-tbl">CSV</button></div>
+    </div>
+    <div class="table-wrap"><table id="sum-table"></table></div>
+  </section>
+
+  <details id="method" class="hidden"><summary>About this report</summary><p id="method-text"></p></details>
+</div>
+
+<script>
+"use strict";
+let D = null;  // the report's data file, loaded at runtime (see "boot")
+let MAPBOX_TOKEN = null, CUSTOM_STYLE = null;  // from the data file's `config`: {token, style}
+
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k instanceof Node ? k : document.createTextNode(k));
+  return e;
+}
+const nf0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const nf3 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+const fmt = (v) => v == null || Number.isNaN(+v) ? "—" : (Math.abs(v) >= 1e4 || Number.isInteger(+v) ? nf0.format(v) : nf3.format(v));
+const distinctOf = (r) => `${pct(100 * r.distinct / (r.with_value || 1))} (${fmt(r.distinct)})`;
+const pct = (v) => v == null ? "—" : `${(+v).toFixed(1)}%`;
+const sci = (v) => !v ? "0" : Math.abs(v) < 1e-3 || Math.abs(v) >= 1e6 ? (+v).toExponential(1) : nf3.format(v);
+const norm = (s) => String(s ?? "").toLowerCase();
+
+const meta = (r) => (D.meta || {})[`${r.scope}:${r.key}`] || {};
+const vid = (r) => `${r.scope}|${r.element_type}|${r.key}`;
+const kindBadge = (scope) => h("span", { class: `badge ${scope}`, text: scope });
+
+function download(name, text, type = "text/csv") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h("a", { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function toCSV(rows, cols) {
+  const q = (v) => v == null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  return [cols.join(","), ...rows.map((r) => cols.map((c) => q(typeof c === "function" ? c(r) : r[c])).join(","))].join("\n");
+}
+const slug = () => norm(D.project?.name || "report").replace(/[^a-z0-9]+/g, "_");
+
+/* A sortable, filterable table: cols = [{key, label, align, render, value}] */
+function sortTable(table, cols, rows, state, onRow) {
+  const sorted = [...rows];
+  if (state.sort) {
+    const c = cols.find((x) => x.key === state.sort);
+    const val = c.value || ((r) => r[c.key]);
+    sorted.sort((a, b) => {
+      const x = val(a), y = val(b);
+      if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+      return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * state.dir;
+    });
+  }
+  const thead = h("thead", {}, h("tr", {}, cols.map((c) => {
+    const th = h("th", { class: c.align === "l" ? "l" : null, scope: "col",
+      "aria-sort": state.sort === c.key ? (state.dir > 0 ? "ascending" : "descending") : "none" });
+    th.append(h("button", { type: "button", text: c.label, onclick: () => {
+      state.dir = state.sort === c.key ? -state.dir : (c.align === "l" ? 1 : -1); state.sort = c.key; state.redraw();
+    } }));
+    return th;
+  })));
+  const tbody = h("tbody");
+  if (!sorted.length) tbody.append(h("tr", { class: "empty" }, h("td", { colspan: cols.length, text: state.empty || "Nothing matches." })));
+  for (const r of sorted.slice(0, 2000)) {
+    const tr = h("tr", { tabindex: onRow ? 0 : null });
+    for (const c of cols) {
+      const out = c.render ? c.render(r) : r[c.key];
+      tr.append(h("td", { class: c.align === "l" ? "l" : "num" }, out instanceof Node ? out : String(out ?? "—")));
+    }
+    if (onRow) { tr.onclick = () => onRow(r); tr.onkeydown = (e) => { if (e.key === "Enter") onRow(r); }; }
+    tbody.append(tr);
+  }
+  table.replaceChildren(thead, tbody);
+  return sorted;
+}
+function chipGroup(attr, state, key, redraw) {
+  for (const b of $$(`[data-${attr}]`)) b.onclick = () => {
+    state[key] = b.dataset[attr];
+    $$(`[data-${attr}]`).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    redraw();
+  };
+}
+function elementSelect(sel, rows, state, redraw) {
+  const types = [...new Set(rows.map((r) => r.element_type))].sort();
+  sel.replaceChildren(h("option", { value: "", text: "All elements" }), ...types.map((t) => h("option", { value: t, text: t })));
+  sel.value = state.element || "";
+  sel.onchange = () => { state.element = sel.value; redraw(); };
+}
+
+/* ---------- area of analysis ---------- */
+// Each area (the whole scenario, then polygons) has its own statistics; V is the current one.
+const cur = { area: "all", bit: null };
+const V = { summary: [], histograms: [], categories: [], elements: [] };
+const areaName = () => (D.areas || []).find((a) => a.id === cur.area)?.name || "";
+function setAreaViews() {
+  for (const k of Object.keys(V)) V[k] = D[k].filter((r) => (r.area ?? "all") === cur.area);
+  cur.bit = (D.areas || []).find((a) => a.id === cur.area)?.bit ?? null;
+  for (const k of Object.keys(cmp.P)) cmp.P[k] = cmp.v ? (cmp.v[k] || []).filter((r) => (r.area ?? "all") === cur.area) : [];
+}
+const inArea = (t, i) => cur.bit == null || !t.mask || ((t.mask[i] >> cur.bit) & 1) === 1;
+function renderAreas() {
+  const areas = D.areas || [], box = $("#area-box");
+  box.classList.toggle("hidden", areas.length < 2);
+  const select = $("#area-select");
+  select.replaceChildren(...areas.map((a) => h("option", { value: a.id, text: a.name })));
+  select.value = cur.area;
+  select.onchange = () => changeArea(select.value);
+}
+function changeArea(id) {
+  cur.area = id; setAreaViews(); renderAreas();
+  renderHeader(); renderElements(); renderChanges();
+  elementSelect($("#var-element"), V.summary, ex, () => drawList());
+  elementSelect($("#tbl-element"), V.summary, tb, () => tb.redraw());
+  if (!V.summary.some((r) => vid(r) === ex.selected)) {
+    const next = V.summary.find((r) => r.element_type === ex.element) || V.summary[0];
+    ex.selected = next ? vid(next) : null;
+  }
+  drawList(); drawDetail(); tb.redraw();
+  mp.picked = null; mp.fitted = false;
+  const r = V.summary.find((x) => vid(x) === ex.selected);
+  if (mp.ready && r) setMapVar(r); else { drawMap(); showInfo(); }
+}
+
+/* ---------- comparison with an earlier version ---------- */
+// D.versions holds earlier versions of the project. Each has its own statistics and what
+// differs from this one: the positions of the elements whose value changed (in the order
+// they are packed for the map), their earlier numbers, and the elements and variables
+// that were added or removed. `cmp` is the version being compared with.
+const cmp = { v: null, types: {}, P: { summary: [], histograms: [], categories: [], elements: [] } };
+async function decodeVersion(v) {
+  const raw = Uint8Array.from(atob(v.blob), (c) => c.charCodeAt(0));
+  const buf = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const types = {};
+  for (const [type, e] of Object.entries(v.types)) {
+    const vars = new Map();
+    for (const x of e.vars) {
+      const dv = { ...x };
+      if (x.changed && x.changed.n) {
+        dv.idx = new Uint32Array(buf, x.changed.at, x.changed.n);
+        if (x.old != null) dv.oldValues = new Float32Array(buf, x.old, x.changed.n);
+      }
+      vars.set(`${x.scope}|${x.key}`, dv);
+    }
+    types[type] = { ...e, added: e.added ? new Uint32Array(buf, e.added.at, e.added.n) : new Uint32Array(0), vars };
+  }
+  return types;
+}
+function bsearch(idx, i) {  // idx is sorted
+  let lo = 0, hi = idx.length - 1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (idx[mid] === i) return mid; if (idx[mid] < i) lo = mid + 1; else hi = mid - 1; }
+  return -1;
+}
+// How many of the elements at these positions are in the area of analysis.
+function inAreaCount(type, idx) {
+  const t = mp.types && mp.types[type];
+  if (cur.bit == null || !t || !t.mask) return idx.length;
+  let n = 0;
+  for (let k = 0; k < idx.length; k++) if (inArea(t, idx[k])) n++;
+  return n;
+}
+function diffStats(type) {
+  const now = (V.elements.find((e) => e.element_type === type) || {}).elements || 0;
+  const before = (cmp.P.elements.find((e) => e.element_type === type) || {}).elements || 0;
+  const te = cmp.types[type];
+  const added = te ? inAreaCount(type, te.added) : 0;
+  const compared = Math.max(0, now - added);
+  return { now, before, added, compared, removed: Math.max(0, before - compared) };
+}
+function varDiff(r) {
+  const d = diffStats(r.element_type), te = cmp.types[r.element_type], dv = te && te.vars.get(`${r.scope}|${r.key}`);
+  if (!dv) return { ...d, state: "unchanged", changed: 0 };
+  if (dv.new_variable) return { ...d, state: "new", changed: 0 };
+  const changed = dv.idx ? inAreaCount(r.element_type, dv.idx) : 0;
+  return { ...d, state: changed ? "changed" : "unchanged", changed, largest: dv.largest };
+}
+function changeRows() {
+  const rows = V.summary.map((r) => ({ scope: r.scope, element_type: r.element_type, key: r.key, ...varDiff(r) }));
+  for (const [type, te] of Object.entries(cmp.types)) {
+    for (const x of te.removed_variables || []) rows.push({ scope: x.scope, element_type: type, key: x.key, ...diffStats(type), state: "removed", changed: 0 });
+  }
+  for (const r of rows) {
+    const compared = r.state === "changed" || r.state === "unchanged";
+    r.unchanged = compared ? r.compared - r.changed : null;
+    r.pct = compared ? (100 * r.changed) / (r.compared || 1) : null;
+  }
+  return rows;
+}
+function changeSummary(rows) {
+  const count = (state) => rows.filter((r) => r.state === state).length;
+  let added = 0, removed = 0;
+  for (const t of new Set([...V.elements.map((e) => e.element_type), ...Object.keys(cmp.types)])) { const d = diffStats(t); added += d.added; removed += d.removed; }
+  return { changed: count("changed"), unchanged: count("unchanged"), newVars: count("new"), goneVars: count("removed"),
+    values: rows.reduce((a, r) => a + r.changed, 0), added, removed };
+}
+function verdictText(s, label) {
+  if (!s.changed && !s.newVars && !s.goneVars && !s.added && !s.removed)
+    return `Nothing changed since ${label}: all ${fmt(s.unchanged)} variables and every element are the same.`;
+  const bits = [`${fmt(s.changed)} of ${fmt(s.changed + s.unchanged)} variables changed (${fmt(s.values)} values), ${fmt(s.unchanged)} unchanged`];
+  if (s.added) bits.push(`${fmt(s.added)} elements added`);
+  if (s.removed) bits.push(`${fmt(s.removed)} elements removed`);
+  if (s.newVars) bits.push(`${fmt(s.newVars)} new variables`);
+  if (s.goneVars) bits.push(`${fmt(s.goneVars)} removed variables`);
+  return `Since ${label}: ${bits.join(", ")}.`;
+}
+const changeBadge = (r) => { const state = varDiff(r).state; return state === "unchanged" ? null : h("span", { class: `badge ${state}`, text: state }); };
+function compareText(d) {
+  const bits = [];
+  if (d.state === "new") bits.push(`not in ${cmp.v.label}`);
+  else if (d.state === "changed") bits.push(`${fmt(d.changed)} of ${fmt(d.compared)} elements changed (${pct((100 * d.changed) / (d.compared || 1))})${d.largest != null ? `, largest change ${sci(d.largest)}` : ""}`);
+  else bits.push(`same on all ${fmt(d.compared)} elements in ${cmp.v.label}`);
+  if (d.added) bits.push(`${fmt(d.added)} elements added`);
+  if (d.removed) bits.push(`${fmt(d.removed)} removed`);
+  return bits.join(" · ");
+}
+const chg = { filter: "all", q: "", sort: "changed", dir: -1, empty: "Nothing matches." };
+function renderChanges() {
+  const on = !!cmp.v;
+  $("#changes").classList.toggle("hidden", !on); $("#nav-changes").classList.toggle("hidden", !on);
+  if (!on) return;
+  const rows = changeRows(), s = changeSummary(rows);
+  $("#changes-label").textContent = cmp.v.label;
+  $("#changes-verdict").textContent = verdictText(s, cmp.v.label);
+  const kpi = (name, value, note) => h("div", { class: "card kpi" }, h("span", { class: "eyebrow", text: name }), h("span", { class: "value", text: fmt(value) }), note ? h("span", { class: "caption", text: note }) : null);
+  $("#changes-kpis").replaceChildren(kpi("Variables changed", s.changed), kpi("Variables unchanged", s.unchanged), kpi("Values changed", s.values),
+    kpi("Elements added", s.added), kpi("Elements removed", s.removed),
+    ...(s.newVars || s.goneVars ? [kpi("New or removed variables", s.newVars + s.goneVars, `${s.newVars} new, ${s.goneVars} removed`)] : []));
+  const has = (r) => r.state === "changed" || r.state === "unchanged";
+  chg.redraw = () => {
+    const shown = rows.filter((r) => (chg.filter === "all" || (chg.filter === "other" ? r.state === "new" || r.state === "removed" : r.state === chg.filter))
+      && (!chg.q || norm(`${r.key} ${r.scope} ${r.element_type}`).includes(chg.q)));
+    chg.rows = sortTable($("#changes-table"), [
+      { key: "key", label: "Variable", align: "l", render: (r) => h("span", { class: "mono", text: r.key }) },
+      { key: "scope", label: "Kind", align: "l", render: (r) => kindBadge(r.scope) },
+      { key: "element_type", label: "Element", align: "l" },
+      { key: "compared", label: "Compared", render: (r) => fmt(r.compared) },
+      { key: "unchanged", label: "Unchanged", render: (r) => r.unchanged == null ? "—" : fmt(r.unchanged) },
+      { key: "changed", label: "Changed", value: (r) => has(r) ? r.changed : null, render: (r) => has(r) ? fmt(r.changed) : "—" },
+      { key: "pct", label: "Changed %", render: (r) => r.pct == null ? "—" : pct(r.pct) },
+      { key: "largest", label: "Largest change", render: (r) => r.largest == null ? "—" : sci(r.largest) },
+      { key: "state", label: "Result", align: "l", render: (r) => h("span", { class: `badge ${r.state}`, text: r.state }) },
+    ], shown, chg, (r) => { if (r.state !== "removed") selectVariable(vid(r), true); });
+    $("#changes-count").textContent = `${shown.length} of ${rows.length}`;
+    chg.shown = shown;
+  };
+  $("#chg-search").oninput = (e) => { chg.q = norm(e.target.value.trim()); chg.redraw(); };
+  chipGroup("cfilter", chg, "filter", () => chg.redraw());
+  $("#dl-chg").onclick = () => download(`${slug()}_changes_vs_${cmp.v.id}.csv`,
+    toCSV(chg.shown, ["scope", "element_type", "key", "state", "compared", "unchanged", "changed", "pct", "largest"]));
+  chg.redraw();
+}
+function renderCompareSelect() {
+  const versions = D.versions || [], sel = $("#compare-select");
+  $("#compare-box").classList.toggle("hidden", !versions.length);
+  sel.replaceChildren(h("option", { value: "", text: "No comparison" }), ...versions.map((v) => h("option", { value: v.id, text: v.label })));
+  sel.value = cmp.v ? cmp.v.id : "";
+  sel.onchange = () => setComparison(sel.value);
+}
+function renderMapMode() {
+  $('[data-mmode="change"]').classList.toggle("hidden", !cmp.v);
+  if (!cmp.v && mp.mode === "change") mp.mode = "value";
+  $$("[data-mmode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mmode === mp.mode)));
+}
+async function setComparison(id) {
+  if (!id) { cmp.v = null; cmp.types = {}; }
+  else {
+    const v = D.versions.find((x) => x.id === id);
+    if (v.file && !v.summary) {  // what differs from that report is a file beside this one
+      const res = await fetch(new URL(v.file, D.base)); if (!res.ok) throw new Error(`${v.file}: ${res.status}`);
+      Object.assign(v, await res.json());
+    }
+    cmp.types = await decodeVersion(v); cmp.v = v;
+  }
+  $("#compare-select").value = id || "";
+  setAreaViews(); renderMapMode();
+  renderHeader(); renderChanges(); renderElements(); drawList(); drawDetail();
+  const r = V.summary.find((x) => vid(x) === ex.selected);
+  if (mp.ready && r) setMapVar(r);
+}
+
+/* ---------- header and totals ---------- */
+function renderHeader() {
+  const p = D.project || {};
+  document.title = `${p.name ? `${p.name} ` : ""}Analysis Report`;
+  $("#title").textContent = norm(p.name || "report");
+  const sum = (scope) => V.summary.filter((r) => r.scope === scope).reduce((a, r) => a + (r.with_value || 0), 0);
+  const elements = V.elements.reduce((a, r) => a + r.elements, 0);
+  $("#meta").textContent = [`area: ${areaName()}`, p.source && `source: ${p.source}`, p.generated_at && `generated ${p.generated_at.replace("T", " ").replace("+00:00", " UTC")}`,
+    `${V.summary.length} variables`].filter(Boolean).join(" · ");
+  const kpi = (label, value, extra) => h("div", { class: "card kpi" }, h("span", { class: "eyebrow", text: label }), h("span", { class: "value", text: value }), extra);
+  const cards = [kpi("Elements", fmt(elements), h("span", { class: "caption", text: `${V.elements.length} types` })),
+    kpi("Attribute values", fmt(sum("attribute")), h("span", { class: "caption", text: `${V.summary.filter((r) => r.scope === "attribute").length} attributes` })),
+    kpi("Indicator values", fmt(sum("indicator")), h("span", { class: "caption", text: `${V.summary.filter((r) => r.scope === "indicator").length} indicators` }))];
+  $("#kpis").replaceChildren(...cards);
+  $("#method").classList.toggle("hidden", !p.note); $("#method-text").textContent = p.note || "";
+}
+
+/* ---------- elements ---------- */
+function renderElements() {
+  const comparing = !!cmp.v;
+  const types = new Set(V.elements.map((r) => r.element_type));
+  if (comparing) for (const t of Object.keys(cmp.types)) types.add(t);
+  const rows = [...types].map((t) => {
+    const e = V.elements.find((x) => x.element_type === t) || { element_type: t, elements: 0, area_km2: null };
+    return comparing ? { ...e, ...diffStats(t) } : { ...e };
+  }).sort((a, b) => b.elements - a.elements);
+  const max = Math.max(...rows.map((r) => Math.max(r.elements, r.before || 0))) || 1;
+  $("#element-bars").replaceChildren(h("span", { class: "eyebrow", text: comparing ? `elements · tick: ${cmp.v.label}` : "elements" }), ...rows.map((r) =>
+    h("div", { class: "bar-row" }, h("span", { class: "mono", text: r.element_type }),
+      h("div", { class: "bar-track" }, h("div", { class: "bar-fill", style: `width:${Math.max(0.4, 100 * r.elements / max)}%` }),
+        comparing ? h("div", { class: "bar-prev", title: `${cmp.v.label}: ${fmt(r.before)}`, style: `left:${(100 * r.before) / max}%` }) : null),
+      h("span", { class: "n", text: fmt(r.elements) }))));
+  const cols = [{ key: "element_type", label: "Type", align: "l" }, { key: "elements", label: "Now", render: (r) => fmt(r.elements) }];
+  if (comparing) cols.push({ key: "before", label: cmp.v.label, render: (r) => fmt(r.before) }, { key: "added", label: "Added", render: (r) => fmt(r.added) },
+    { key: "removed", label: "Removed", render: (r) => fmt(r.removed) });
+  cols.push({ key: "area_km2", label: "Area (km²)", render: (r) => fmt(r.area_km2) });
+  const st = { sort: "elements", dir: -1 }; st.redraw = () => sortTable($("#element-table"), cols, rows, st);
+  st.redraw();
+}
+
+/* ---------- variable explorer ---------- */
+const ex = { kind: "all", element: "", q: "", selected: null };
+function variableMatches(r, q) {
+  const m = meta(r);
+  return !q || q.split(/\s+/).every((w) => norm(`${r.key} ${r.element_type} ${r.scope} ${m.description || ""} ${m.unit || ""}`).includes(w));
+}
+function renderExplorer() {
+  elementSelect($("#var-element"), V.summary, ex, () => drawList());
+  $("#var-search").oninput = (e) => { ex.q = norm(e.target.value.trim()); drawList(); };
+  chipGroup("kind", ex, "kind", () => drawList());
+  const biggest = [...V.elements].sort((a, b) => b.elements - a.elements)[0];
+  const start = V.summary.find((r) => biggest && r.element_type === biggest.element_type && r.scope === "indicator")
+    || V.summary.find((r) => r.scope === "indicator") || V.summary[0];
+  ex.selected = start ? vid(start) : null;
+  ex.element = start ? start.element_type : "";
+  $("#var-element").value = ex.element;
+  drawList(); drawDetail();
+}
+function drawList() {
+  const rows = V.summary.filter((r) => (ex.kind === "all" || r.scope === ex.kind) && (!ex.element || r.element_type === ex.element) && variableMatches(r, ex.q))
+    .sort((a, b) => a.scope.localeCompare(b.scope) * -1 || a.element_type.localeCompare(b.element_type) || a.key.localeCompare(b.key));
+  $("#var-count").textContent = `${rows.length} of ${V.summary.length} variables`;
+  $("#var-list").replaceChildren(...rows.map((r) => {
+    const b = h("button", { class: "var", type: "button", role: "option", "aria-selected": String(vid(r) === ex.selected), title: meta(r).description || r.key },
+      h("span", { class: "key", text: r.key }),
+      h("span", { class: "tags" }, kindBadge(r.scope), h("span", { class: "badge", text: r.element_type }), cmp.v ? changeBadge(r) : null));
+    b.onclick = () => selectVariable(vid(r));
+    return b;
+  }), ...(rows.length ? [] : [h("p", { class: "caption", style: "padding:10px 4px", text: "No variables match." })]));
+}
+function selectVariable(id, scroll) {
+  ex.selected = id;
+  const r = V.summary.find((x) => vid(x) === id);
+  if (r && ex.element && r.element_type !== ex.element) { ex.element = r.element_type; $("#var-element").value = ex.element; }
+  if (r) setMapVar(r);
+  $$("#var-list .var").forEach((b) => b.setAttribute("aria-selected", "false"));
+  drawList(); drawDetail();
+  if (scroll) document.getElementById("variables").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+function drawDetail() {
+  const box = $("#detail");
+  const r = V.summary.find((x) => vid(x) === ex.selected);
+  if (!r) { box.replaceChildren(h("p", { class: "lede", text: "Pick a variable on the left." })); return; }
+  const m = meta(r);
+  const same = (x) => x.scope === r.scope && x.element_type === r.element_type && x.key === r.key;
+  const bins = V.histograms.filter(same), cats = V.categories.filter(same);
+  const d = cmp.v ? varDiff(r) : null, pr = cmp.v ? cmp.P.summary.find(same) : null;
+  const differs = (a, b) => a != null && b != null && Math.abs(a - b) > 1e-9 * Math.max(1, Math.abs(b));
+  const stats = [["with_value", "values"], ["missing_pct", "missing"], ["distinct", "distinct"], ["zeros", "zeros"], ["sd", "std dev"]]
+    .filter(([k]) => r[k] != null)
+    .map(([k, label]) => h("div", { class: "stat" }, h("b", { text: k === "missing_pct" ? pct(r[k]) : k === "distinct" ? distinctOf(r) : fmt(r[k]) }), h("span", { text: label }),
+      pr && differs(r[k], pr[k]) ? h("span", { class: "was", text: `was ${k === "missing_pct" ? pct(pr[k]) : k === "distinct" ? distinctOf(pr) : fmt(pr[k])}` }) : null));
+  const chart = h("div", { class: "chart" });
+  box.replaceChildren(
+    h("div", { style: "display:grid;gap:8px" },
+      h("span", { class: "key", text: r.key }),
+      h("div", { class: "tags", style: "display:flex;gap:6px;flex-wrap:wrap" }, kindBadge(r.scope), h("span", { class: "badge", text: r.element_type }),
+        m.unit ? h("span", { class: "badge", text: `unit: ${m.unit}` }) : null, h("span", { class: "badge", text: r.value_type })),
+      m.description ? h("p", { text: m.description }) : null,
+      d ? h("div", { class: "compare-line" }, h("span", { class: `badge ${d.state}`, text: d.state }), compareText(d)) : null),
+    h("div", { class: "stats" }, stats), chart);
+  if (bins.length) drawHistogram(chart, bins, r, cmp.v ? cmp.P.histograms.filter(same) : null, pr);
+  else if (cats.length) drawCategories(chart, cats, r);
+  else chart.append(h("p", { class: "caption", text: "No values to draw." }));
+}
+const SVG = (tag, attrs = {}) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+function niceTicks(lo, hi, n) {
+  const span = hi - lo || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map((f) => f * mag).find((s) => span / s <= n) || mag * 10;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(+v.toFixed(12)); return out;
+}
+function tipOn(chart, tip, ev, text) {
+  const b = chart.getBoundingClientRect(); tip.textContent = text; tip.classList.remove("hidden");
+  tip.style.left = `${Math.max(0, Math.min(ev.clientX - b.left + 12, b.width - tip.offsetWidth))}px`; tip.style.top = `${ev.clientY - b.top - 34}px`;
+}
+function drawHistogram(chart, bins, r, prevBins = null, pr = null) {
+  const W = chart.clientWidth || 600, discrete = bins[0].discrete;
+  const m = { t: 10, r: 14, l: 48 }, plotH = 200, axisY = m.t + plotH;
+  const svg = SVG("svg", { role: "img", "aria-label": `Distribution of ${r.key} over ${r.element_type}s` });
+  const tip = h("div", { class: "tip hidden" });
+  const earlier = prevBins && prevBins.length ? prevBins : null;
+  // The top of the scale is the first round step at or above the tallest bar.
+  const maxC = Math.max(...bins.map((b) => b.count), ...(earlier || []).map((b) => b.count)) || 1;
+  const ticks0 = niceTicks(0, maxC, 4), step = ticks0.length > 1 ? ticks0[1] - ticks0[0] : maxC;
+  const yMax = Math.max(step * Math.ceil(maxC / step), maxC), yt = [];
+  for (let v = 0; v <= yMax + step * 1e-9; v += step) yt.push(+v.toFixed(12));
+  const y = (v) => axisY - (plotH * v) / yMax;
+  const axis = SVG("g", { class: "axis" }); svg.append(axis);
+  for (const v of yt) { axis.append(SVG("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) })); const t = SVG("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }); t.textContent = fmt(v); axis.append(t); }
+  let height = axisY + 26;
+  if (discrete) {
+    const bw = (W - m.l - m.r) / bins.length;
+    bins.forEach((b, i) => {
+      const rect = SVG("rect", { class: "bar", x: m.l + i * bw + bw * 0.12, width: bw * 0.76, y: y(b.count), height: y(0) - y(b.count) });
+      rect.addEventListener("pointermove", (e) => tipOn(chart, tip, e, `${fmt(b.x0)}: ${fmt(b.count)} ${r.element_type}s`));
+      rect.addEventListener("pointerleave", () => tip.classList.add("hidden")); svg.append(rect);
+      const t = SVG("text", { x: m.l + (i + 0.5) * bw, y: axisY + 16, "text-anchor": "middle" }); t.textContent = fmt(b.x0); svg.append(t);
+    });
+    for (const pb of earlier || []) {
+      const i = bins.findIndex((b) => b.x0 === pb.x0); if (i < 0) continue;
+      svg.append(SVG("rect", { class: "prev-outline", x: m.l + i * bw + bw * 0.12, width: bw * 0.76, y: y(pb.count), height: y(0) - y(pb.count) }));
+    }
+  } else {
+    const lo = bins[0].x0, hi = bins[bins.length - 1].x1;
+    const xOf = (v) => m.l + (W - m.l - m.r) * (Math.min(hi, Math.max(lo, v)) - lo) / ((hi - lo) || 1);
+    for (const b of bins) {
+      const rect = SVG("rect", { class: "bar", x: xOf(b.x0), width: Math.max(1, xOf(b.x1) - xOf(b.x0) - 1), y: y(b.count), height: y(0) - y(b.count) });
+      rect.addEventListener("pointermove", (e) => tipOn(chart, tip, e, `${fmt(b.x0)} – ${fmt(b.x1)}: ${fmt(b.count)} ${r.element_type}s`));
+      rect.addEventListener("pointerleave", () => tip.classList.add("hidden")); svg.append(rect);
+    }
+    if (earlier && !earlier[0].discrete) {  // the earlier version's bars, as an outline
+      let d = "", last = null;
+      for (const pb of [...earlier].sort((a, b) => a.x0 - b.x0)) {
+        d += `${last !== null && Math.abs(last - pb.x0) < 1e-9 ? "L" : "M"}${xOf(pb.x0)},${y(pb.count)} L${xOf(pb.x1)},${y(pb.count)} `;
+        last = pb.x1;
+      }
+      svg.append(SVG("path", { class: "prev-outline", d }));
+    }
+    for (const v of niceTicks(lo, hi, Math.max(2, Math.floor(W / 110)))) { const t = SVG("text", { x: xOf(v), y: axisY + 16, "text-anchor": "middle" }); t.textContent = fmt(v); svg.append(t); }
+    for (const [v, dotted] of [[r.median, false], [r.mean, true]]) {
+      if (v != null && v >= lo && v <= hi) svg.append(SVG("line", { class: dotted ? "ref dot" : "ref", x1: xOf(v), x2: xOf(v), y1: m.t, y2: axisY }));
+    }
+    // Where each statistic falls on the same axis, with its value (and the earlier version's
+    // when it differs). A value beyond the plotted range sits at the edge with an arrow.
+    const field = { min: "min", p5: "p05", p25: "p25", median: "median", mean: "mean", p75: "p75", p95: "p95", max: "max" };
+    const items = [["min", r.min], ["p5", r.p05], ["p25", r.p25], ["median", r.median], ["mean", r.mean], ["p75", r.p75], ["p95", r.p95], ["max", r.max]]
+      .filter(([, v]) => v != null).map(([name, v]) => {
+        const arrow = v > hi ? " →" : v < lo ? " ←" : "", was = pr && pr[field[name]] != null && Math.abs(v - pr[field[name]]) > 1e-9 * Math.max(1, Math.abs(pr[field[name]])) ? ` (was ${fmt(pr[field[name]])})` : "";
+        const w = `${name} ${fmt(v)}${arrow}${was}`.length * 6.6 + 12, cx = xOf(v);
+        return { name, v, arrow, was, cx, w, left: Math.max(m.l, Math.min(W - m.r - w, cx - w / 2)), strong: name === "median" || name === "mean" };
+      }).sort((a, b) => a.cx - b.cx);
+    const rowEnd = [];
+    for (const it of items) { let row = rowEnd.findIndex((end) => end <= it.left); if (row < 0) row = rowEnd.length; rowEnd[row] = it.left + it.w + 4; it.row = row; }
+    const stripY = axisY + 32;
+    svg.append(SVG("line", { class: "strip", x1: m.l, x2: W - m.r, y1: stripY, y2: stripY }));
+    for (const it of items) {
+      it.labelY = stripY + 20 + it.row * 15;
+      svg.append(SVG("line", { class: "leader", x1: it.cx, x2: it.cx, y1: stripY, y2: it.labelY - 11 }));
+      svg.append(SVG("line", { class: it.strong ? "stat-tick strong" : "stat-tick", x1: it.cx, x2: it.cx, y1: stripY - (it.strong ? 7 : 5), y2: stripY + (it.strong ? 7 : 5) }));
+    }
+    for (const it of items) {  // labels last, so no line is drawn over a value
+      const t = SVG("text", { class: "stat-label", x: it.left + it.w / 2, y: it.labelY, "text-anchor": "middle" });
+      const name = SVG("tspan"); name.textContent = `${it.name} `;
+      const val = SVG("tspan", { class: "val" }); val.textContent = `${fmt(it.v)}${it.arrow}`;
+      const was = SVG("tspan", { class: "was-t" }); was.textContent = it.was;
+      t.append(name, val, was); svg.append(t);
+    }
+    height = stripY + 20 + (rowEnd.length - 1) * 15 + 10;
+  }
+  svg.setAttribute("viewBox", `0 0 ${W} ${height}`); svg.setAttribute("height", height);
+  chart.append(svg, tip);
+  if (earlier) chart.append(h("p", { class: "caption", text: `Outline: ${cmp.v.label}` }));
+  if (discrete) {
+    const line = [["min", r.min], ["median", r.median], ["mean", r.mean], ["max", r.max]].filter(([, v]) => v != null).map(([n, v]) => `${n} ${fmt(v)}`).join(" · ");
+    if (line) chart.append(h("p", { class: "caption", text: line }));
+  }
+}
+function drawCategories(chart, cats, r) {
+  const W = chart.clientWidth || 600, row = 24, H = cats.length * row + 6;
+  const svg = SVG("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `Most common values of ${r.key}` });
+  const tip = h("div", { class: "tip hidden" });
+  const labelW = Math.min(W * 0.45, 230), max = Math.max(...cats.map((c) => c.count));
+  cats.forEach((c, i) => {
+    const yy = 3 + i * row;
+    const t = SVG("text", { x: 0, y: yy + row / 2 + 4 }); t.textContent = c.label.length > 30 ? `${c.label.slice(0, 29)}…` : c.label; svg.append(t);
+    const w = Math.max(1, (W - labelW - 110) * c.count / max);
+    const rect = SVG("rect", { class: "bar", x: labelW, y: yy + 4, height: row - 8, width: w });
+    rect.addEventListener("pointermove", (e) => tipOn(chart, tip, e, `${c.label}: ${fmt(c.count)} (${pct(c.share)})`));
+    rect.addEventListener("pointerleave", () => tip.classList.add("hidden")); svg.append(rect);
+    const n = SVG("text", { x: labelW + w + 6, y: yy + row / 2 + 4 }); n.textContent = `${fmt(c.count)} · ${pct(c.share)}`; svg.append(n);
+  });
+  chart.append(svg, tip);
+}
+
+/* ---------- view toggle ---------- */
+const view = { mode: "dist" };
+function showView(mode) {
+  view.mode = mode;
+  $$("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === mode)));
+  $("#detail").classList.toggle("hidden", mode !== "dist");
+  $("#map-pane").classList.toggle("hidden", mode !== "map");
+  if (mode === "map") drawMap();
+}
+$$("[data-view]").forEach((b) => { b.onclick = () => showView(b.dataset.view); });
+
+/* ---------- map ---------- */
+// Every element as a point, unpacked from D.points: uint16 steps of each range
+// (65535 missing) and uint8 category codes (255 missing).
+const KINDS = ["#2f80ed", "#ef476f", "#ffb703", "#06a77d", "#7b5cff", "#ff9f1c", "#d65db1", "#5b5bd6", "#8d8aa8", "#e85d9f", "#0093d4", "#9fe9fb"];
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const mp = { k: 1, tx: 0, ty: 0, fitted: false, picked: null, hover: null, satellite: false, sel: null, ready: false, mode: "value",
+  legend: [], pick: new Set(), show: new Uint8Array(256).fill(1) };
+
+async function setupMap() {
+  mp.ready = false; mp.picked = null; mp.hover = null; mp.fitted = false;
+  const P = D.points;
+  if (!P) { $("#map-note").textContent = "This report has no map data."; $("#map-note").classList.remove("hidden"); return; }
+  const raw = Uint8Array.from(atob(P.blob), (c) => c.charCodeAt(0));
+  const buf = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const [lon0, lat0, lon1, lat1] = P.bbox;
+  setProjection(lon0, lat0, lon1, lat1);
+  mp.types = {};
+  for (const [type, t] of Object.entries(P.types)) {
+    const xs = new Uint16Array(buf, t.x, t.n), ys = new Uint16Array(buf, t.y, t.n);
+    const X = new Float32Array(t.n), Y = new Float32Array(t.n);
+    for (let i = 0; i < t.n; i++) { X[i] = xs[i] * mer.sx; Y[i] = merY(ys[i]); }
+    const vars = {};
+    for (const v of t.vars) vars[`${v.scope}|${v.key}`] = { ...v, raw: v.kind === "num" ? new Uint16Array(buf, v.at, t.n) : new Uint8Array(buf, v.at, t.n) };
+    const ty = { n: t.n, X, Y, vars, mask: t.areas == null ? null : new Uint8Array(buf, t.areas, t.n) };
+    if (t.shape) unpackShapes(ty, t.shape, buf, xs, ys);
+    buildGrid(ty);
+    mp.types[type] = ty;
+  }
+  mp.order = Object.keys(mp.types).sort((a, b) => mp.types[b].n - mp.types[a].n);
+  mp.ready = true;
+  const start = V.summary.find((r) => vid(r) === ex.selected);
+  setMapVar(start);
+  if (cmp.v) { renderHeader(); renderChanges(); renderElements(); drawDetail(); }
+}
+// Shapes: per element a kind (0 point, 1 line, 2 polygon) and ring count; per ring its
+// vertex count; per vertex its step from the previous one (the first from the element's
+// point). R is how far an element reaches from its point, in metres.
+// A uniform grid over each type's points, in compressed rows (start / items), so only the
+// cells in view are visited. Elements reaching further than a cell are kept apart in
+// `big` and always checked; every other element lies within a cell of its point's.
+const CELL = 250;
+function buildGrid(t) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < t.n; i++) { x0 = Math.min(x0, t.X[i]); x1 = Math.max(x1, t.X[i]); y0 = Math.min(y0, t.Y[i]); y1 = Math.max(y1, t.Y[i]); }
+  const nx = Math.floor((x1 - x0) / CELL) + 1, ny = Math.floor((y1 - y0) / CELL) + 1;
+  const cellOf = new Int32Array(t.n), start = new Int32Array(nx * ny + 1), big = [];
+  for (let i = 0; i < t.n; i++) {
+    if (t.R && t.R[i] > CELL) { cellOf[i] = -1; big.push(i); continue; }
+    const c = Math.floor((t.Y[i] - y0) / CELL) * nx + Math.floor((t.X[i] - x0) / CELL);
+    cellOf[i] = c; start[c + 1]++;
+  }
+  for (let c = 0; c < nx * ny; c++) start[c + 1] += start[c];
+  const fill = start.slice(0, nx * ny), items = new Uint32Array(t.n - big.length);
+  for (let i = 0; i < t.n; i++) if (cellOf[i] >= 0) items[fill[cellOf[i]]++] = i;
+  t.g = { minX: x0, minY: y0, nx, ny, start, items, big };
+}
+// Calls fn(i) for the elements that can touch the box (in metres).
+function visit(t, x0, y0, x1, y1, fn) {
+  const G = t.g;
+  const c0 = Math.max(0, Math.floor((x0 - G.minX) / CELL) - 1), c1 = Math.min(G.nx - 1, Math.floor((x1 - G.minX) / CELL) + 1);
+  const r0 = Math.max(0, Math.floor((y0 - G.minY) / CELL) - 1), r1 = Math.min(G.ny - 1, Math.floor((y1 - G.minY) / CELL) + 1);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const cell = r * G.nx + c;
+    for (let q = G.start[cell]; q < G.start[cell + 1]; q++) fn(G.items[q]);
+  }
+  for (const i of G.big) fn(i);
+}
+// Positions are on the Web Mercator plane (metres from the data's south-west corner, y down),
+// the one Mapbox tiles use. Longitude is linear in the grid steps; latitude is not, so a
+// table gives y for every step (and a formula for the few beyond the grid).
+const EARTH = 6378137, WORLD = 2 * Math.PI * EARTH, mer = {};
+const mercY = (lat) => EARTH * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+function setProjection(lon0, lat0, lon1, lat1) {
+  Object.assign(mer, { lon0, lat0, lat1, dlat: (lat1 - lat0) || 1, sx: (EARTH * Math.PI / 180) * ((lon1 - lon0) || 1) / 65534,
+    ox: EARTH * lon0 * Math.PI / 180, oy: mercY(lat0) });
+  mer.table = new Float32Array(65535);
+  for (let i = 0; i < 65535; i++) mer.table[i] = mer.oy - mercY(lat0 + (i / 65534) * mer.dlat);
+}
+const merY = (step) => step >= 0 && step <= 65534 ? mer.table[step] : mer.oy - mercY(mer.lat0 + (step / 65534) * mer.dlat);
+function unpackShapes(t, sh, buf, xs, ys) {
+  const kind = new Uint8Array(buf, sh.kind, t.n), rings = new Uint16Array(buf, sh.rings, t.n);
+  const ringPoints = new Uint16Array(buf, sh.ring_points, sh.n_rings);
+  const dx = new Int16Array(buf, sh.dx, sh.n_points), dy = new Int16Array(buf, sh.dy, sh.n_points);
+  const VX = new Float32Array(sh.n_points), VY = new Float32Array(sh.n_points), R = new Float32Array(t.n);
+  const ringStart = new Uint32Array(t.n + 1), ptStart = new Uint32Array(sh.n_rings + 1);
+  let ring = 0, v = 0;
+  for (let i = 0; i < t.n; i++) {
+    ringStart[i] = ring;
+    let px = xs[i], py = ys[i], reach = 0;
+    for (let q = 0; q < rings[i]; q++, ring++) {
+      ptStart[ring] = v;
+      for (let c = 0; c < ringPoints[ring]; c++, v++) {
+        px += dx[v]; py += dy[v];
+        const x = px * mer.sx, y = merY(py); VX[v] = x; VY[v] = y;
+        reach = Math.max(reach, Math.abs(x - t.X[i]), Math.abs(y - t.Y[i]));
+      }
+    }
+    R[i] = reach;
+  }
+  ringStart[t.n] = ring; ptStart[ring] = v;
+  Object.assign(t, { kind, ringStart, ptStart, VX, VY, R });
+}
+const valueOf = (v, i) => {
+  const q = v.raw[i];
+  if (v.kind === "num") return q === 65535 ? null : +(v.min + (q / 65534) * (v.max - v.min)).toPrecision(5);
+  return q === 255 ? null : v.labels[q];
+};
+function setMapVar(r) {
+  if (!mp.ready || !r) return;
+  const t = mp.types[r.element_type], v = t && t.vars[`${r.scope}|${r.key}`];
+  mp.sel = { type: r.element_type, v: v || null, r };
+  const changeMode = !!cmp.v && mp.mode === "change";
+  $("#map-title").textContent = `${r.element_type} · ${r.key}`;
+  const note = $("#map-note");
+  const message = changeMode ? changeNote(r) : v ? "" : "Too many different values to colour by.";
+  note.classList.toggle("hidden", !message);
+  note.textContent = message;
+  // Colour of each element of the selected type: a class 0-4 (numbers) or a code (categories).
+  const n = t ? t.n : 0, cls = new Uint8Array(n).fill(255);
+  let inside = 0; if (t) for (let i = 0; i < n; i++) if (inArea(t, i)) inside++;
+  let colors = [], legend = [];
+  if (changeMode) {
+    // 0 unchanged, 1 changed, 2 added (or every element, for a variable that is new).
+    const te = cmp.types[r.element_type], dv = te && te.vars.get(`${r.scope}|${r.key}`), newVar = !!(dv && dv.new_variable);
+    cls.fill(0);
+    if (dv && dv.idx) for (const i of dv.idx) cls[i] = 1;
+    if (te) for (const i of te.added) cls[i] = 2;
+    if (newVar) cls.fill(2);
+    colors = [css("--hairline"), css("--mark"), css("--up")];
+    const n = [0, 0, 0];
+    if (t) for (let i = 0; i < cls.length; i++) if (inArea(t, i)) n[cls[i]]++;
+    legend = [[colors[0], `unchanged (${fmt(n[0])})`, [0]], [colors[1], `changed (${fmt(n[1])})`, [1]],
+      [colors[2], `${newVar ? "new variable" : "added elements"} (${fmt(n[2])})`, [2]]];
+  } else if (v?.kind === "num" && mp.mode === "outliers") {
+    // Values far from the bulk, to spot errors or what skews the results: a robust z-score
+    // (median and MAD), on a log scale when the values are non-negative and right-skewed.
+    const val = (x) => +(v.min + (x / 65534) * (v.max - v.min)).toPrecision(5);
+    const xs = []; for (let i = 0; i < n; i++) if (v.raw[i] !== 65535 && inArea(t, i)) xs.push(val(v.raw[i]));
+    const med = (a) => { const b = Float64Array.from(a).sort(); const k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
+    const m0 = xs.length ? med(xs) : 0, mean = xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
+    const log = v.min >= 0 && mean > m0 * 1.3 && m0 > 0;
+    const f = log ? Math.log1p : (x) => x, inv = log ? Math.expm1 : (x) => x;
+    const m = f(m0);
+    let mad = med(xs.map((x) => Math.abs(f(x) - m))) / 0.6745;
+    if (!mad) mad = xs.reduce((a, x) => a + Math.abs(f(x) - m), 0) / (xs.length || 1) * 1.2533;  // many equal values
+    const K = 5, lo = inv(m - K * mad), hi = inv(m + K * mad);
+    colors = [css("--hairline"), css("--ramp-4"), css("--ramp-4"), css("--down"), css("--down")];
+    const counts = [0, 0, 0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const x = v.raw[i]; if (x === 65535) continue;
+      const y = f(val(x)), c = !mad ? 0 : y > m + K * mad ? 3 : y < m - K * mad ? 1 : 0;
+      cls[i] = c; if (inArea(t, i)) counts[c]++;
+    }
+    legend = [[colors[0], `typical (${fmt(counts[0])})`, [0]],
+      [colors[1], `unusually low: below ${fmt(lo)} (${fmt(counts[1])})`, [1]],
+      [colors[3], `unusually high: above ${fmt(hi)} (${fmt(counts[3])})`, [3]]];
+    if (!mad) legend.push([null, "no spread to measure outliers against"]);
+  } else if (v?.kind === "num") {
+    const vals = []; for (let i = 0; i < n; i++) if (v.raw[i] !== 65535 && inArea(t, i)) vals.push(v.raw[i]);
+    vals.sort((a, b) => a - b);
+    const q = (p) => vals.length ? vals[Math.min(vals.length - 1, Math.floor(p * vals.length))] : 0;
+    const val = (s) => +(v.min + (s / 65534) * (v.max - v.min)).toPrecision(5);
+    const ramp = [1, 2, 3, 4, 5].map((k) => css(`--ramp-${k}`));
+    const distinct = [...new Set(vals)];
+    if (distinct.length <= 9) {
+      // Few values (counts, flags): one colour per value, light to dark.
+      const at = new Map(distinct.map((d, k) => [d, k]));
+      for (let i = 0; i < n; i++) if (v.raw[i] !== 65535) cls[i] = at.get(v.raw[i]);
+      colors = distinct.map((d, k) => ramp[distinct.length === 1 ? 4 : Math.round(k * 4 / (distinct.length - 1))]);
+      legend = distinct.map((d, k) => [colors[k], fmt(val(d)), [k]]);
+    } else {
+      // Five equal groups; repeated breaks (many equal values) merge.
+      const br = [...new Set([q(.2), q(.4), q(.6), q(.8)])].filter((b) => b < vals[vals.length - 1]);
+      for (let i = 0; i < n; i++) { const s = v.raw[i]; if (s !== 65535) { const c = br.findIndex((b) => s <= b); cls[i] = c === -1 ? br.length : c; } }
+      colors = Array.from({ length: br.length + 1 }, (_, k) => ramp[br.length ? Math.round(k * 4 / br.length) : 4]);
+      const edges = [vals[0], ...br, vals[vals.length - 1]].map(val);
+      legend = colors.map((c, k) => [c, `${fmt(edges[k])}–${fmt(edges[k + 1])}`, [k]]);
+    }
+    legend.push([null, `${fmt(vals.length)} of ${fmt(inside)} ${r.element_type}s with a value`]);
+  } else if (v?.kind === "cat") {
+    const counts = new Array(v.labels.length).fill(0);
+    for (let i = 0; i < n; i++) if (v.raw[i] !== 255 && inArea(t, i)) counts[v.raw[i]]++;
+    const top = counts.map((c, k) => [k, c]).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k]) => k);
+    const other = css("--icon-muted");
+    colors = v.labels.map((label, k) => top.includes(k) ? KINDS[top.indexOf(k)] : other);
+    for (let i = 0; i < n; i++) if (v.raw[i] !== 255) cls[i] = v.raw[i];
+    legend = top.map((k) => [colors[k], `${v.labels[k]} (${fmt(counts[k])})`, [k]]);
+    if (v.labels.length > 12) legend.push([other, "other values", v.labels.map((_, k) => k).filter((k) => !top.includes(k))]);
+  } else if (t) {
+    colors = [css("--ramp-4")]; cls.fill(0);
+  }
+  // 254: outside the area of analysis, not drawn.
+  if (t) for (let i = 0; i < n; i++) if (!inArea(t, i)) cls[i] = 254;
+  mp.cls = cls; mp.colors = colors;
+  const total = Object.values(mp.types).reduce((a, x) => { let c = 0; for (let i = 0; i < x.n; i++) if (inArea(x, i)) c++; return a + c; }, 0);
+  $("#map-hint").textContent = `${fmt(total)} elements in ${areaName()}${MAPBOX_TOKEN ? " · © Mapbox © OpenStreetMap" : ""}`;
+  // The legend filters the map: entries are [colour, label, classes] (no classes: a note).
+  mp.legend = changeMode ? legend : [...legend, [css("--hairline"), "no value", [255]]];
+  mp.pick = new Set(); mp.show.fill(1);
+  renderLegend();
+  if (mp.picked != null && mp.picked.type !== mp.sel.type) mp.picked = null;
+  drawMap(); showInfo();
+}
+function changeNote(r) {
+  const d = varDiff(r);
+  return d.removed ? `${fmt(d.removed)} removed elements are not drawn.` : "";
+}
+// Nothing chosen shows everything; choosing entries shows only their elements.
+function renderLegend() {
+  const filtering = mp.pick.size > 0;
+  $("#legend").classList.toggle("filtering", filtering);
+  const entries = mp.legend.map(([color, label, classes], index) => {
+    if (!classes) return h("span", { text: label });
+    const b = h("button", { class: "sw", type: "button", "aria-pressed": String(mp.pick.has(index)), title: "Show only this on the map" },
+      h("i", { style: `background:${color}` }), label);
+    b.onclick = () => {
+      mp.pick.has(index) ? mp.pick.delete(index) : mp.pick.add(index);
+      mp.show.fill(mp.pick.size ? 0 : 1);
+      for (const i of mp.pick) for (const c of mp.legend[i][2]) mp.show[c] = 1;
+      renderLegend(); drawMap();
+    };
+    return b;
+  });
+  if (filtering) entries.push(h("button", { class: "btn", type: "button", text: "Show all", onclick: () => {
+    mp.pick.clear(); mp.show.fill(1); renderLegend(); drawMap();
+  } }));
+  $("#legend").replaceChildren(...entries);
+}
+function fit() {
+  const box = $("#map-box"), W = box.clientWidth, H = box.clientHeight;
+  if (cur.bit != null) {
+    // An area: where its elements are (1st to 99th percentile of every type).
+    const ax = [], ay = [];
+    for (const t of Object.values(mp.types)) for (let i = 0; i < t.n; i++) if (inArea(t, i)) { ax.push(t.X[i]); ay.push(t.Y[i]); }
+    if (ax.length) {
+      ax.sort((a, b) => a - b); ay.sort((a, b) => a - b);
+      const at = (a, q) => a[Math.floor(q * (a.length - 1))];
+      const x0 = at(ax, 0.01), x1 = at(ax, 0.99), y0 = at(ay, 0.01), y1 = at(ay, 0.99);
+      mp.k = mp.k0 = 0.9 * Math.min(W / ((x1 - x0) || 1), H / ((y1 - y0) || 1));
+      mp.tx = W / 2 - mp.k * (x0 + x1) / 2; mp.ty = H / 2 - mp.k * (y0 + y1) / 2; mp.fitted = true; return;
+    }
+  }
+  // The view opens on where the most numerous type is: centred on its median, as wide as three
+  // times the middle half of it, so a few far-away elements do not shrink the rest. Few
+  // elements, or no spread, show all of them.
+  const all = mp.types[mp.order[0]];
+  const xs = Float32Array.from(all.X).sort(), ys = Float32Array.from(all.Y).sort(), at = (a, p) => a[Math.floor(p * (a.length - 1))];
+  let x0 = at(xs, 0), x1 = at(xs, 1), y0 = at(ys, 0), y1 = at(ys, 1);
+  if (all.n >= 200) {
+    const cx = at(xs, 0.5), cy = at(ys, 0.5), rx = 1.5 * (at(xs, 0.75) - at(xs, 0.25)), ry = 1.5 * (at(ys, 0.75) - at(ys, 0.25));
+    if (rx > 0 && ry > 0) { x0 = cx - rx; x1 = cx + rx; y0 = cy - ry; y1 = cy + ry; }
+  }
+  if (x1 - x0 < 50) { const c = (x0 + x1) / 2; x0 = c - 250; x1 = c + 250; }
+  if (y1 - y0 < 50) { const c = (y0 + y1) / 2; y0 = c - 250; y1 = c + 250; }
+  mp.k = mp.k0 = 0.9 * Math.min(W / (x1 - x0), H / (y1 - y0));
+  mp.tx = W / 2 - mp.k * (x0 + x1) / 2; mp.ty = H / 2 - mp.k * (y0 + y1) / 2; mp.fitted = true;
+}
+const MIN_SHAPE_PX = 1.5; // smaller elements are drawn as points
+function ringsPath(g, t, i, closed, k = mp.k, tx = mp.tx, ty = mp.ty) {
+  for (let r = t.ringStart[i]; r < t.ringStart[i + 1]; r++) {
+    const a = t.ptStart[r], b = t.ptStart[r + 1];
+    g.moveTo(t.VX[a] * k + tx, t.VY[a] * k + ty);
+    for (let v = a + 1; v < b; v++) g.lineTo(t.VX[v] * k + tx, t.VY[v] * k + ty);
+    if (closed) g.closePath();
+  }
+}
+const drawsShape = (t, i) => t.kind && t.kind[i] !== 0 && t.R[i] * mp.k >= MIN_SHAPE_PX;
+
+// Drawing is in layers. The elements around the selected variable ("context") and the
+// selected type's own each render to a bitmap at the current view. Panning and zooming
+// only move those bitmaps (cheap, a little blurry); the exact drawing is redone once the
+// view rests. Hover and selection are drawn over them as an overlay.
+const scratch = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+const u32cache = new Map();
+function u32(color) {
+  let v = u32cache.get(color);
+  if (v == null) {
+    scratch.clearRect(0, 0, 1, 1); scratch.fillStyle = color; scratch.fillRect(0, 0, 1, 1);
+    const [r, g, b] = scratch.getImageData(0, 0, 1, 1).data;
+    v = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0; u32cache.set(color, v);
+  }
+  return v;
+}
+const layers = { sel: { canvas: document.createElement("canvas"), valid: false, view: null } };
+function prepare(layer, W, H, dpr) {
+  const c = layer.canvas, w = Math.round(W * dpr), h = Math.round(H * dpr);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; layer.img = null; }
+  const g = c.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+  if (!layer.img) layer.img = new ImageData(w, h);
+  layer.img.data.fill(0); layer.pix = new Uint32Array(layer.img.data.buffer);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return g;
+}
+function dot(layer, x, y, size, color, dpr) {
+  const w = layer.canvas.width, h = layer.canvas.height, d = Math.max(1, Math.round(size * dpr));
+  const x0 = Math.round(x * dpr - d / 2), y0 = Math.round(y * dpr - d / 2);
+  for (let yy = Math.max(0, y0); yy < Math.min(h, y0 + d); yy++) for (let xx = Math.max(0, x0); xx < Math.min(w, x0 + d); xx++) layer.pix[yy * w + xx] = color;
+}
+// Sorts what is in view into pixel dots (small), polygons and lines (large).
+function sweep(t, W, H, layer, dpr, size, classOf, colorOf) {
+  const k = mp.k, tx = mp.tx, ty = mp.ty, groups = new Map();
+  visit(t, -tx / k, -ty / k, (W - tx) / k, (H - ty) / k, (i) => {
+    const c = classOf(i); if (c < 0) return;
+    const x = t.X[i] * k + tx, y = t.Y[i] * k + ty, r = t.R ? t.R[i] * k : 0;
+    if (x + r < 0 || y + r < 0 || x - r > W || y - r > H) return;
+    if (r >= MIN_SHAPE_PX && t.kind[i] !== 0) {
+      let grp = groups.get(c); if (!grp) groups.set(c, grp = { polys: [], lines: [] });
+      (t.kind[i] === 2 ? grp.polys : grp.lines).push(i);
+    } else dot(layer, x, y, size, colorOf(c), dpr);
+  });
+  return groups;
+}
+function strokeAndFill(g, t, groups, colorOf, zoom) {
+  for (const [c, grp] of groups) {
+    const color = colorOf(c);
+    if (grp.polys.length) {
+      g.fillStyle = color; g.beginPath(); for (const i of grp.polys) ringsPath(g, t, i, true); g.fill();
+    }
+    if (grp.lines.length) {
+      g.strokeStyle = color; g.lineWidth = Math.max(1, Math.min(3, 0.6 * zoom)); g.beginPath(); for (const i of grp.lines) ringsPath(g, t, i, false); g.stroke();
+    }
+  }
+}
+function renderLayers() {
+  const box = $("#map-box"), W = box.clientWidth, H = box.clientHeight, dpr = devicePixelRatio || 1;
+  if (!W || !mp.ready || !mp.sel) return;
+  if (!mp.fitted) fit();
+  const view = { k: mp.k, tx: mp.tx, ty: mp.ty }, zoom = Math.sqrt(mp.k / mp.k0);
+  const s = Math.max(1.4, Math.min(12, 1.6 * zoom));
+  const sel = mp.types[mp.sel.type], S = layers.sel;
+  if (S.valid && S.view && S.view.k === view.k && S.view.tx === view.tx && S.view.ty === view.ty) return;
+  const g = prepare(S, W, H, dpr);
+  const colorOf = (c) => u32(c === 255 ? css("--hairline") : mp.colors[c]);
+  const groups = sel ? sweep(sel, W, H, S, dpr, s, (i) => mp.cls[i] === 254 || !mp.show[mp.cls[i]] ? -1 : mp.cls[i], colorOf) : new Map();
+  g.setTransform(1, 0, 0, 1, 0, 0); g.putImageData(S.img, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (sel) strokeAndFill(g, sel, groups, (c) => c === 255 ? css("--hairline") : mp.colors[c], zoom);
+  Object.assign(S, { valid: true, view });
+}
+// Mapbox raster tiles, drawn under the data. A tile still loading shows its parent's
+// picture, enlarged, so the map never goes blank while you move.
+const tiles = new Map();
+let tileErrors = 0;
+function tile(style, z, x, y) {
+  const key = `${style}/${z}/${x}/${y}`;
+  let img = tiles.get(key);
+  if (img) { tiles.delete(key); tiles.set(key, img); return img; }
+  img = new Image(); img.crossOrigin = "anonymous";
+  img.onload = () => { img.ok = true; schedulePresent(); };
+  img.onerror = () => {
+    img.bad = true;
+    if (++tileErrors === 3) { $("#map-note").textContent = "Basemap not loaded."; $("#map-note").classList.remove("hidden"); }
+  };
+  img.src = `https://api.mapbox.com/styles/v1/${style}/tiles/512/${z}/${x}/${y}?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`;
+  tiles.set(key, img);
+  if (tiles.size > 150) tiles.delete(tiles.keys().next().value);
+  return img;
+}
+function drawTile(g, style, z, x, y, depth, k) {
+  const img = tile(style, z, x, y);
+  const span = WORLD / 2 ** z, half = WORLD / 2;
+  const sx = (-half + x * span - mer.ox) * k + mp.tx, sy = (mer.oy - (half - y * span)) * k + mp.ty, size = span * k;
+  if (img.ok) { g.drawImage(img, sx - 0.5, sy - 0.5, size + 1, size + 1); return; }
+  if (z > 0 && depth < 3) {
+    // The parent's quarter that covers this tile.
+    const parent = tile(style, z - 1, x >> 1, y >> 1);
+    if (parent.ok) {
+      const w = parent.naturalWidth / 2;
+      g.drawImage(parent, (x & 1) * w, (y & 1) * w, w, w, sx - 0.5, sy - 0.5, size + 1, size + 1);
+    }
+  }
+}
+function drawBasemap(g, W, H, dpr) {
+  if (!MAPBOX_TOKEN) return;
+  // The project's own light style when it has one, else Mapbox's Light; or satellite.
+  const style = mp.satellite ? "mapbox/satellite-streets-v12" : CUSTOM_STYLE || "mapbox/light-v11";
+  const k = mp.k, half = WORLD / 2;
+  // Zoom at which a 512 px tile is about the size it is shown (a level more on dense screens).
+  const z = Math.max(0, Math.min(20, Math.round(Math.log2((k * WORLD) / 512)) + (dpr >= 1.5 ? 1 : 0)));
+  const span = WORLD / 2 ** z, n = 2 ** z;
+  const mx0 = -mp.tx / k + mer.ox, mx1 = (W - mp.tx) / k + mer.ox, my1 = mer.oy + mp.ty / k, my0 = mer.oy - (H - mp.ty) / k;
+  const x0 = Math.max(0, Math.floor((mx0 + half) / span)), x1 = Math.min(n - 1, Math.floor((mx1 + half) / span));
+  const y0 = Math.max(0, Math.floor((half - my1) / span)), y1 = Math.min(n - 1, Math.floor((half - my0) / span));
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 60) return;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) drawTile(g, style, z, x, y, 0, k);
+}
+// The basemap, the cached data layer at the current view (moved and scaled if the view
+// changed), then the hover and selection overlay.
+function present() {
+  const box = $("#map-box"), canvas = $("#map-canvas"), W = box.clientWidth, H = box.clientHeight, dpr = devicePixelRatio || 1;
+  if (!W || !mp.ready || !mp.sel) return;
+  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  const g = canvas.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  drawBasemap(g, W, H, dpr);
+  const L = layers.sel;
+  if (L.valid && L.view) {
+    const f = mp.k / L.view.k;
+    g.setTransform(dpr * f, 0, 0, dpr * f, dpr * (mp.tx - L.view.tx * f), dpr * (mp.ty - L.view.ty * f));
+    g.drawImage(L.canvas, 0, 0, L.canvas.width / dpr, L.canvas.height / dpr);
+  }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const sel = mp.types[mp.sel.type]; if (!sel) return;
+  const s = Math.max(1.4, Math.min(12, 1.6 * Math.sqrt(mp.k / mp.k0)));
+  for (const [i, color, w] of [[mp.hover, "#111111", 1.5], [mp.picked?.i, "#ff6200", 2.5]]) {
+    if (i == null || i >= sel.n) continue;
+    g.strokeStyle = color; g.lineWidth = w;
+    if (drawsShape(sel, i)) { g.beginPath(); ringsPath(g, sel, i, sel.kind[i] === 2); g.stroke(); continue; }
+    const x = sel.X[i] * mp.k + mp.tx, y = sel.Y[i] * mp.k + mp.ty, r = s / 2 + 4;
+    g.strokeRect(x - r, y - r, 2 * r, 2 * r);
+  }
+}
+let renderFrame = 0, presentFrame = 0, settle = 0;
+const schedulePresent = () => { if (!presentFrame) presentFrame = requestAnimationFrame(() => { presentFrame = 0; present(); }); };
+// Redraws exactly (the variable, area or size changed, or the view came to rest).
+function drawMap() {
+  layers.sel.valid = false;
+  cancelAnimationFrame(renderFrame);
+  renderFrame = requestAnimationFrame(() => { renderLayers(); present(); });
+}
+// The view is moving: show the cached bitmaps moved, redraw once it pauses.
+function viewMoved() {
+  schedulePresent();
+  clearTimeout(settle); settle = setTimeout(drawMap, 90);
+}
+function insideShape(t, i, x, y) {
+  for (let r = t.ringStart[i]; r < t.ringStart[i + 1]; r++) {
+    const a = t.ptStart[r], b = t.ptStart[r + 1];
+    let inside = false;
+    for (let v = a, w = b - 1; v < b; w = v++) {
+      const yv = t.VY[v], yw = t.VY[w];
+      if ((yv > y) !== (yw > y) && x < ((t.VX[w] - t.VX[v]) * (y - yv)) / (yw - yv) + t.VX[v]) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+function nearest(sx, sy, px = 10) {
+  const t = mp.types[mp.sel?.type]; if (!t) return null;
+  const bx = (sx - mp.tx) / mp.k, by = (sy - mp.ty) / mp.k, rad = px / mp.k;
+  // A polygon under the cursor wins: the smallest one (a small one over a larger).
+  if (t.kind) {
+    let best = null, size = Infinity;
+    visit(t, bx, by, bx, by, (i) => {
+      if (mp.cls[i] === 254 || !mp.show[mp.cls[i]] || t.kind[i] !== 2 || t.R[i] * mp.k < 3 || t.R[i] >= size) return;
+      if (Math.abs(t.X[i] - bx) > t.R[i] || Math.abs(t.Y[i] - by) > t.R[i]) return;
+      if (insideShape(t, i, bx, by)) { best = i; size = t.R[i]; }
+    });
+    if (best != null) return best;
+  }
+  let best = null, bd = rad * rad;
+  visit(t, bx - rad, by - rad, bx + rad, by + rad, (i) => {
+    if (mp.cls[i] === 254 || !mp.show[mp.cls[i]]) return;
+    const d = (t.X[i] - bx) ** 2 + (t.Y[i] - by) ** 2; if (d <= bd) { bd = d; best = i; }
+  });
+  return best;
+}
+function zoomAt(f, sx, sy) {
+  const k = Math.max(mp.k0 * 0.08, Math.min(mp.k0 * 600, mp.k * f)); f = k / mp.k;
+  mp.tx = sx - (sx - mp.tx) * f; mp.ty = sy - (sy - mp.ty) * f; mp.k = k; viewMoved();
+}
+function showInfo() {
+  const info = $("#map-info");
+  if (!mp.picked || !mp.types[mp.picked.type]) { info.classList.add("hidden"); return; }
+  const { type, i } = mp.picked, t = mp.types[type];
+  const dl = h("dl");
+  const selKey = mp.sel && `${mp.sel.r.scope}|${mp.sel.r.key}`;
+  for (const [id, v] of Object.entries(t.vars).sort((a, b) => (b[0] === selKey) - (a[0] === selKey) || a[0].localeCompare(b[0]))) {
+    const val = valueOf(v, i);
+    dl.append(h("dt", { class: id === selKey ? "on" : null, text: `${v.key}${v.scope === "attribute" ? " ·attr" : ""}` }), h("dd", { text: typeof val === "number" ? fmt(val) : (val ?? "—") }));
+  }
+  let before = null;
+  if (cmp.v && mp.sel && mp.sel.type === type) {
+    const te = cmp.types[type], dv = te && te.vars.get(selKey), label = cmp.v.label;
+    if (dv && dv.new_variable) before = `not in ${label}`;
+    else if (te && bsearch(te.added, i) >= 0) before = `added since ${label}`;
+    else if (dv && dv.idx) {
+      const k = bsearch(dv.idx, i);
+      before = k < 0 ? `unchanged since ${label}` : dv.oldValues ? `was ${Number.isNaN(dv.oldValues[k]) ? "no value" : fmt(+dv.oldValues[k].toPrecision(6))} in ${label}` : `changed since ${label}`;
+    } else if (dv) before = `unchanged since ${label}`;
+  }
+  info.replaceChildren(
+    h("div", { style: "display:flex;justify-content:space-between;gap:8px;align-items:start" },
+      h("div", {}, h("span", { class: "eyebrow", text: type }),
+        h("div", { class: "caption", text: "values on the map are rounded to 1/65535 of their range" }),
+        before ? h("div", { class: "caption", style: "color:var(--ink)", text: `${mp.sel.r.key}: ${before}` }) : null),
+      h("button", { class: "btn icon", type: "button", "aria-label": "Close", text: "×", onclick: () => { mp.picked = null; showInfo(); schedulePresent(); } })),
+    dl);
+  info.classList.remove("hidden");
+}
+function wireMap() {
+  const box = $("#map-box"), tip = $("#map-tip"), pointers = new Map();
+  let drag = null, moved = 0, pinch = null;
+  const local = (e) => { const b = box.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  box.addEventListener("wheel", (e) => { e.preventDefault(); const [x, y] = local(e); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), x, y); }, { passive: false });
+  box.addEventListener("dblclick", (e) => { const [x, y] = local(e); zoomAt(2, x, y); });
+  box.addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".map-zoom, .map-info, .map-layers")) return;
+    box.setPointerCapture(e.pointerId); pointers.set(e.pointerId, local(e)); moved = 0;
+    if (pointers.size === 1) { drag = local(e); box.classList.add("dragging"); }
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; drag = null; }
+  });
+  box.addEventListener("pointermove", (e) => {
+    const p = local(e);
+    if (pointers.has(e.pointerId)) {
+      const prev = pointers.get(e.pointerId); pointers.set(e.pointerId, p);
+      if (pointers.size === 2 && pinch) {
+        const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        zoomAt(d / pinch.d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch.d = d; moved += 10; return;
+      }
+      if (drag) { mp.tx += p[0] - prev[0]; mp.ty += p[1] - prev[1]; moved += Math.abs(p[0] - prev[0]) + Math.abs(p[1] - prev[1]); viewMoved(); }
+      tip.classList.add("hidden"); return;
+    }
+    if (!mp.sel || e.target.closest(".map-zoom, .map-info, .map-layers")) { tip.classList.add("hidden"); return; }
+    const i = nearest(p[0], p[1]);
+    if (i !== mp.hover) { mp.hover = i; schedulePresent(); }
+    if (i == null) { tip.classList.add("hidden"); return; }
+    const v = mp.sel.v, val = v ? valueOf(v, i) : null;
+    tip.textContent = `${mp.sel.r.key}: ${typeof val === "number" ? fmt(val) : (val ?? "—")}`; tip.classList.remove("hidden");
+    tip.style.left = `${Math.min(p[0] + 14, box.clientWidth - tip.offsetWidth - 6)}px`; tip.style.top = `${Math.max(4, p[1] - 34)}px`;
+  });
+  const end = (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    const p = local(e); pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (!pointers.size) {
+      box.classList.remove("dragging");
+      if (drag && moved < 4) { const i = nearest(p[0], p[1]); mp.picked = i == null ? null : { type: mp.sel.type, i }; showInfo(); schedulePresent(); }
+      drag = null;
+    }
+  };
+  box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
+  box.addEventListener("pointerleave", () => { tip.classList.add("hidden"); if (mp.hover != null) { mp.hover = null; schedulePresent(); } });
+  $("#zoom-in").onclick = () => zoomAt(1.6, box.clientWidth / 2, box.clientHeight / 2);
+  $("#zoom-out").onclick = () => zoomAt(1 / 1.6, box.clientWidth / 2, box.clientHeight / 2);
+  $("#zoom-reset").onclick = () => { mp.fitted = false; drawMap(); };
+  chipGroup("mmode", mp, "mode", () => { if (mp.sel) setMapVar(mp.sel.r); });
+  const toggle = $("#basemap-toggle");
+  toggle.onclick = () => {
+    mp.satellite = !mp.satellite;
+    toggle.textContent = mp.satellite ? "Map" : "Satellite"; toggle.setAttribute("aria-pressed", String(mp.satellite));
+    schedulePresent();
+  };
+  $("#dl-map-png").onclick = () => $("#map-canvas").toBlob((b) => { const url = URL.createObjectURL(b); const a = h("a", { href: url, download: `${slug()}_${mp.sel?.r.key || "map"}_map.png` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); });
+  new ResizeObserver(() => drawMap()).observe(box);
+}
+
+/* ---------- summary table ---------- */
+const tb = { kind: "all", element: "", q: "", sort: null, dir: 1 };
+function renderTable() {
+  elementSelect($("#tbl-element"), V.summary, tb, () => tb.redraw());
+  $("#tbl-search").oninput = (e) => { tb.q = norm(e.target.value.trim()); tb.redraw(); };
+  chipGroup("tkind", tb, "kind", () => tb.redraw());
+  tb.redraw = () => {
+    const rows = V.summary.filter((r) => (tb.kind === "all" || r.scope === tb.kind) && (!tb.element || r.element_type === tb.element) && variableMatches(r, tb.q));
+    tb.rows = sortTable($("#sum-table"), [
+      { key: "key", label: "Variable", align: "l", render: (r) => h("span", { class: "mono", text: r.key, title: meta(r).description || "" }) },
+      { key: "scope", label: "Kind", align: "l", render: (r) => kindBadge(r.scope) },
+      { key: "element_type", label: "Element", align: "l" },
+      { key: "with_value", label: "Values", render: (r) => fmt(r.with_value) },
+      { key: "missing_pct", label: "Missing", render: (r) => pct(r.missing_pct) },
+      ...["min", "p05", "median", "mean", "p95", "max"].map((k) => ({ key: k, label: k === "p05" ? "P5" : k === "p95" ? "P95" : k[0].toUpperCase() + k.slice(1), render: (r) => fmt(r[k]) })),
+      { key: "distinct", label: "Distinct", render: (r) => r.distinct == null ? "—" : distinctOf(r) },
+    ], rows, tb, (r) => selectVariable(vid(r), true));
+    $("#tbl-count").textContent = `${rows.length} of ${V.summary.length}`;
+  };
+  tb.redraw();
+}
+
+/* ---------- boot ---------- */
+function renderAll() {
+  document.body.classList.toggle("empty", !D);
+  if (!D) { $("#title").textContent = "No report open"; $("#meta").textContent = ""; return; }
+  const cfg = D.config || null;
+  MAPBOX_TOKEN = cfg ? cfg.token : null;
+  // "mapbox://styles/<user>/<id>" becomes "<user>/<id>"
+  CUSTOM_STYLE = cfg && cfg.style ? cfg.style.split("styles/").pop().split("?")[0] : null;
+  $("#basemap-toggle").classList.toggle("hidden", !MAPBOX_TOKEN);
+  D.meta ||= {}; D.areas ||= [{ id: "all", name: "All" }];
+  cur.area = "all"; setAreaViews(); renderAreas();
+  renderHeader(); renderElements(); renderExplorer(); renderTable();
+  D.versions ||= []; renderCompareSelect();
+  if (D.versions.length) setComparison(D.versions[0].id);
+  setupMap().catch((err) => { $("#map-note").textContent = `Map not loaded (${err.message}).`; $("#map-note").classList.remove("hidden"); });
+}
+$("#dl-all").onclick = () => download(`${slug()}_report_data.json`, JSON.stringify(D), "application/json");
+async function openReport(next, base = null) {
+  if (!next.summary || !next.elements || !next.points) throw new Error("not a report data file");
+  next.base = base;
+  if (!base) next.versions = (next.versions || []).filter((v) => !v.file);  // its files are not reachable
+  D = next; cmp.v = null; cmp.types = {}; renderAll(); window.scrollTo(0, 0);
+}
+async function readData(blob, name) {  // plain or gzipped JSON
+  const gz = /\.gz$/i.test(name || "");
+  return JSON.parse(gz ? await new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).text() : await blob.text());
+}
+const fail = (err) => { $("#start-msg").textContent = `Could not open that file (${err.message}).`; };
+$("#open-file").onchange = async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  try { await openReport(await readData(file, file.name)); } catch (err) { fail(err); }
+  e.target.value = "";
+};
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", async (e) => {
+  e.preventDefault(); const file = e.dataTransfer.files[0]; if (!file) return;
+  try { await openReport(await readData(file, file.name)); } catch (err) { fail(err); }
+});
+async function loadUrl(url) {
+  const res = await fetch(url); if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  await openReport(await readData(await res.blob(), url), res.url);
+}
+async function boot() {
+  wireMap(); renderAll();
+  const want = new URLSearchParams(location.search).get("data");
+  if (want) { try { await loadUrl(want); } catch (err) { fail(err); } return; }
+  try {  // the reports published beside this page, if there is a list
+    const list = await (await fetch("reports.json")).json();
+    $("#start-list").replaceChildren(...list.map((r) => h("a", { class: "btn", href: `?data=${encodeURIComponent(r.file)}`, text: r.name })));
+  } catch (_) { /* opened from a file: use the buttons */ }
+}
+boot();
+</script>
+</body>
+</html>

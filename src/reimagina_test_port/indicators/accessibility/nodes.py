@@ -6,17 +6,17 @@ from typing import Any
 
 import geopandas as gpd
 import pandas as pd
-from lyra.sdk import (
-    Dependency,
-    MetricParameters,
-    RunContext,
+import pandera.pandas as pa
+from lyra.sdk import Dependency, MetricParameters, RunContext, metric
+
+from reimagina_test_port.common.nodes import (
+    PRODUCERS,
     TableColumn,
     TableOutput,
     Unit,
-    metric,
+    column,
+    timed,
 )
-
-from reimagina_test_port.common.nodes import column, timed
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.common.vocabulary import DESTINATION_TYPES
 
@@ -27,7 +27,7 @@ DISTANCE_KEYS = [f"distance_to_{poi_type}" for poi_type in DESTINATION_TYPES]
 ACCESSIBILITY_KEYS = ["minutes", "farthest_amenity", *SCORE_KEYS, *DISTANCE_KEYS]
 
 
-def accessibility_declaration() -> TableOutput:
+def accessibility_declaration() -> pa.DataFrameSchema:
     """Identity, accessibility keys (as indicator_catalog) and geometry."""
     identity = identity_columns()
     # Minutes as indicator_catalog ("min"); Lyra has no minute unit.
@@ -60,19 +60,25 @@ def accessibility_declaration() -> TableOutput:
     return TableOutput(columns=columns, geometry="geometry")
 
 
-POIS_DECLARATION = TableOutput(
-    columns=[
-        TableColumn(name="id", type="string", unit=None, description="Element ID."),
-        column(
-            "poi_type",
-            "string",
-            None,
-            "poi_catalog type whose rule the element meets; one row per type.",
-        ),
-        column("capacity", "number", Unit.COUNT, "Capacity; missing counts as one."),
-    ],
-    geometry="geometry",
-)
+def pois_declaration() -> pa.DataFrameSchema:
+    return TableOutput(
+        columns=[
+            TableColumn(name="id", type="string", unit=None, description="Element ID."),
+            column(
+                "poi_type",
+                "string",
+                None,
+                "poi_catalog type whose rule the element meets; one row per type.",
+            ),
+            column(
+                "capacity", "number", Unit.COUNT, "Capacity; missing counts as one."
+            ),
+        ],
+        geometry="geometry",
+    )
+
+
+POIS_DECLARATION = pois_declaration()
 NODES_DECLARATION = TableOutput(
     columns=[
         TableColumn(name="id", type="integer", unit=None, description="Node ID."),
@@ -173,11 +179,15 @@ def accessibility_metric(
             "4.8 km/h. Null means none is reachable."
         ),
         inputs={
-            "lots": Dependency("reimagina_built_form_lots"),
-            "blocks": Dependency("reimagina_built_form_blocks"),
-            "pois": Dependency(pois_output),
-            "nodes": Dependency(nodes_output),
-            "edges": Dependency(edges_output),
+            "lots": Dependency(
+                "reimagina_built_form_lots", producer="reimagina_built_form"
+            ),
+            "blocks": Dependency(
+                "reimagina_built_form_blocks", producer="reimagina_built_form"
+            ),
+            "pois": Dependency(pois_output, producer=PRODUCERS[pois_output]),
+            "nodes": Dependency(nodes_output, producer=PRODUCERS[nodes_output]),
+            "edges": Dependency(edges_output, producer=PRODUCERS[edges_output]),
         },
         outputs={
             "reimagina_accessibility_lots": accessibility_declaration(),
