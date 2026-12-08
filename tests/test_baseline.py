@@ -458,6 +458,8 @@ def city(tmp_path, monkeypatch):
     sources = tmp_path / "sources"
     sources.mkdir()
     preset = replace(CITIES["mexicali"], **write_sources(sources))
+    # Polygons as street_fit draws them (osm2streets: test_street_geometry.py).
+    preset = replace(preset, streets=replace(preset.streets, geometry="polygon"))
     local = {
         preset.census_uri: sources / "census.parquet",
         preset.blocks_uri: sources / "blocks.parquet",
@@ -779,8 +781,8 @@ def test_refined_streets(refined_city, tmp_path):
     assert table.crs.to_epsg() == 4326
     # Only the four attributes: nothing of width, lanes or name is written.
     assert list(table.columns) == [
-        "id", "parent_id", "source_record_ref", "bands.use", "bands.share",
-        "streetlights", "tree_coverage", "geometry",
+        "id", "parent_id", "source_record_ref", "bands.use", "bands.share", "bands.dir",
+        "streetlights", "tree_coverage", "axis", "width_m", "corridor", "geometry",
     ]  # fmt: skip
 
 
@@ -790,9 +792,11 @@ def test_streets_are_polygons_with_their_attributes(city, refined_city, tmp_path
         assert set(table.geom_type) == {"Polygon"}
         assert table.geometry.is_valid.all() and not table.geometry.is_empty.any()
         assert list(table.columns) == [
-            "id", "parent_id", "source_record_ref", "bands.use", "bands.share",
-            "streetlights", "tree_coverage", "geometry",
+            "id", "parent_id", "source_record_ref", "bands.use", "bands.share", "bands.dir",
+            "streetlights", "tree_coverage", "axis", "width_m", "corridor", "geometry",
         ]  # fmt: skip
+        # Without osm2streets, neither axis nor width.
+        assert table["axis"].isna().all() and table["width_m"].isna().all()
         assert set(table.attrs["footprints"]) == {"inside", "simplified"}
 
 

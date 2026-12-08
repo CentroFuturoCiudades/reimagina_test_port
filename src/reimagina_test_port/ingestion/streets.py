@@ -43,10 +43,31 @@ fitted one its axis ± ``width_m / 2`` (``street_fit.footprints``), any other a 
 of its class's default width (``2 × default_half_width_m``; ``residential`` without
 ``highway``) cut where it overlaps a fitted one. Junctions are cut out and belong to
 no street. The axes stay in memory for the matches above.
+
+With ``sources.streets.params.geometry: osm2streets_native`` (no ``refine``; ``build_native``) osm2streets
+draws the section as well, over the network's own edges: each street's bands are its
+lanes (``lane``, ``bike_lane``, ``parking``, ``sidewalk``, ``median``, one band per
+lane, 3 m and 1.5 m as it draws them), ``bands.dir`` says the direction of each, and
+``axis``, ``width_m`` and the ``junction`` elements (with their ``kind``) come with
+it. The network's ``oneway`` tag shapes the lanes and ``street_geometry.
+sidewalk_rules`` keeps complex junctions from filling with sidewalks; a street
+osm2streets draws nothing for keeps its class's default strip. The city's bike lanes
+still apply: a shared one turns the nearest lane of its side into ``bike_lane``, a
+protected one takes ``protected_width_m`` from it as ``protected_bike_lane``. The
+sections are not measured against the lots: an intervention changes ``bands.*``, which
+share ``width_m``.
+
+``corridor`` (native only; ``corridors``): the streets of one name that meet at a
+junction, one after the other, are one corridor (all of Lázaro Cárdenas across
+Condesa): each of them has its corridor's ``id`` (``corridor_id``, the same for all
+of them) and ``name``, so the app can select the whole of it from any one among the
+streets it has loaded.
 """
 
+import hashlib
 import json
 import logging
+from collections import Counter
 from pathlib import Path
 
 import geopandas as gpd
@@ -56,7 +77,12 @@ import shapely
 import shapely.ops
 
 from reimagina_test_port.common import lake
-from reimagina_test_port.ingestion import canopy, street_fit
+from reimagina_test_port.ingestion import (
+    canopy,
+    divided_roads,
+    street_fit,
+    street_geometry,
+)
 from reimagina_test_port.ingestion.cadastral import stable_element_uuid
 from reimagina_test_port.ingestion.cities import (
     BikeLanes,
@@ -70,8 +96,14 @@ logger = logging.getLogger(__name__)
 ATTRIBUTES = {
     "bands.use": "json",
     "bands.share": "json",
+    "bands.dir": "json",
     "streetlights": "number",
     "tree_coverage": "number",
+    # Only with ``sources.streets.params.geometry: osm2streets_native``.
+    "axis": "json",
+    "width_m": "number",
+    # Only with ``geometry: osm2streets_native``.
+    "corridor": "json",
 }
 PROFILES = {
     None: (["sidewalk", "lanes", "sidewalk"], [20, 60, 20]),
@@ -177,13 +209,13 @@ def lane_bands(
 
 
 def roads_from_network(
-    nodes: pd.DataFrame, edges: pd.DataFrame, crs: str
+    nodes: pd.DataFrame, edges: pd.DataFrame, crs: str, *, vehicular: bool = True
 ) -> gpd.GeoDataFrame:
     """The vehicular streets of the network as ``street_fit``'s roads
     (``street_fit.ROAD_COLUMNS``) in ``crs``: one per pair of nodes (the network
     holds each way both ways), keyed ``<lower id>-<higher id>`` as ``network_streets``.
 
-    Vehicular: every class but ``pedestrian``. An edge without ``highway`` (the
+    Vehicular: every class but ``pedestrian`` (with ``vehicular=False``, those too). An edge without ``highway`` (the
     network's own, from merged streets) is ``residential``; a tag ``street_fit`` does
     not know (``track``...) is not vehicular. Each line starts at its ``from_node``.
     """
@@ -204,11 +236,14 @@ def roads_from_network(
     road_type = highway.map(street_fit.ROAD_CLASS_BY_HIGHWAY).where(
         highway.notna(), "residential"
     )
-    vehicular = (road_type.notna() & (road_type != "pedestrian")).to_numpy()
-    pairs, own, road_type = pairs[vehicular], own[vehicular], road_type[vehicular]
+    keep = road_type.notna()
+    if vehicular:
+        keep &= road_type != "pedestrian"
+    keep = keep.to_numpy()
+    pairs, own, road_type = pairs[keep], own[keep], road_type[keep]
     if pairs.empty:
         return gpd.GeoDataFrame(
-            {column: [] for column in street_fit.ROAD_COLUMNS},
+            {column: [] for column in [*street_fit.ROAD_COLUMNS, "oneway"]},
             geometry=[],
             crs=crs,
         )
@@ -240,6 +275,13 @@ def roads_from_network(
             ],
             "lanes_tagged": lanes_tagged.notna().to_numpy(),
             "lane_width_m": road_type.map(street_fit.LANE_WIDTH_M).to_numpy(),
+            # osmnx's tag; the line is already in the sense of travel (the network
+            # keeps a one-way street's edge as drawn).
+            "oneway": tag("oneway")
+            .astype("string")
+            .str.lower()
+            .isin(["true", "yes", "1"])
+            .to_numpy(dtype=bool),
         },
         geometry=shapely.force_2d(lines),
         crs=crs,
@@ -456,6 +498,8 @@ def build(
     With ``city.streets.refine``, the vehicular streets are fitted to the lots and
     the rest are as ever (see the module's docstring); ``table.attrs["fit"]`` says
     how many of each."""
+    if city.streets is not None and city.streets.geometry == "osm2streets_native":  # ty: ignore
+        return build_native(city, nodes, edges, workdir)
     streets = network_streets(nodes, edges, city.target_crs)
     classes = classes_of(edges, streets.index)
     fitted, roads = None, None
@@ -515,6 +559,7 @@ def build(
             "source_record_ref": streets.index.to_numpy(),
             "bands.use": [json.dumps(use) for use, _ in bands],
             "bands.share": [json.dumps(share) for _, share in bands],
+            "bands.dir": None,
             "streetlights": lit.to_numpy(),
         }
     )
@@ -526,18 +571,24 @@ def build(
         params,
         nodes,
     )
+    # No axis, width or corridor, and no junctions (only ``osm2streets_native`` has
+    # them): the columns of the declaration, empty (the writer leaves them out).
+    frame["axis"] = None
+    frame["width_m"] = np.nan
+    frame["corridor"] = None
+    junctions = None
     # Over the polygons: the axes have no area. Same index as ``streets``.
     frame["tree_coverage"] = (
         canopy.tree_coverage(polygons, city.tree_canopy, workdir).to_numpy()
         if city.tree_canopy is not None
         else np.nan
     )
-    table = gpd.GeoDataFrame(
-        frame,
-        geometry=shapely.force_2d(polygons.to_crs(4326).to_numpy()),
-        crs=4326,
-    )
+    # As the declaration: axis, width_m and corridor last.
+    last = ["axis", "width_m", "corridor"]
+    frame = frame[[*frame.columns.drop(last), *last]]
+    table = gpd.GeoDataFrame(frame, geometry=in_4326(polygons), crs=4326)
     table.attrs["footprints"] = report
+    table.attrs["junctions"] = junctions
     table.attrs["fit"] = {
         "fitted": n,
         "both_sides": 0
@@ -545,4 +596,367 @@ def build(
         else int((fitted["measured_sides"] == 2).sum()),
         "unfitted": len(streets) - n,
     }
+    return table
+
+
+def in_4326(polygons: gpd.GeoSeries) -> np.ndarray:
+    """``polygons`` in EPSG:4326, 2D and valid (reprojecting may leave one slightly
+    invalid)."""
+    shapes = shapely.force_2d(polygons.to_crs(4326).to_numpy())
+    bad = ~shapely.is_valid(shapes)
+    shapes[bad] = [street_geometry.areas_only(g) for g in shapes[bad]]
+    return shapes
+
+
+def junction_table(
+    city: CityPreset, junctions: gpd.GeoDataFrame, streets: set[str]
+) -> gpd.GeoDataFrame:
+    """``junction`` elements (EPSG:4326) from ``street_geometry``'s junctions: keyed
+    by their network nodes (``source_record_ref``), ``arms`` the ids of the
+    ``right_of_way`` elements meeting there (those among ``streets``), as JSON."""
+    keys = junctions["key"].astype(str).to_numpy() if len(junctions) else []
+    return gpd.GeoDataFrame(
+        {
+            "id": [stable_element_uuid(city.key, "junction", k) for k in keys],
+            "parent_id": None,
+            "source_record_ref": list(keys),
+            "arms": [
+                json.dumps(
+                    [
+                        stable_element_uuid(city.key, "right_of_way", a)
+                        for a in arms
+                        if a in streets
+                    ]
+                )
+                for arms in junctions["arms"]
+            ],
+            "kind": list(junctions["kind"]) if "kind" in junctions else None,
+        },
+        geometry=in_4326(junctions.geometry) if len(junctions) else [],
+        crs=4326,
+    )
+
+
+def corridor_id(city: str, members: list[str]) -> str:
+    """A corridor's id: short (every street carries it), the same while its streets
+    are."""
+    text = city + ":" + "|".join(sorted(members))
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+CORRIDOR_BRIDGE_M = 30.0  # a street without a name this short doesn't end a corridor
+
+
+def streets_at_nodes(roads: gpd.GeoDataFrame, keys: pd.Index) -> list[list[str]]:
+    """The streets (among ``keys``; a merged divided road for its carriageways) at
+    each of the network's nodes, a street without a name shorter than
+    ``CORRIDOR_BRIDGE_M`` taken as a node (a link inside a crossing)."""
+    owner = {
+        part: key
+        for key in keys
+        if key.startswith("dual:")
+        for part in key.removeprefix("dual:").split("|")
+    }
+    known = set(keys)
+    up: dict[int, int] = {}
+
+    def node(x: int) -> int:
+        up.setdefault(x, x)
+        while up[x] != x:
+            up[x] = up[up[x]]
+            x = up[x]
+        return x
+
+    names = roads["name"] if "name" in roads else pd.Series(None, index=roads.index)
+    short = (names.isna() & (roads.geometry.length < CORRIDOR_BRIDGE_M)).to_numpy()
+    ends = list(zip(roads["from_node"].astype(int), roads["to_node"].astype(int)))
+    for (a, b), bridge in zip(ends, short, strict=True):
+        if bridge:
+            up[node(a)] = node(b)
+    at: dict[int, set[str]] = {}
+    for key, (a, b) in zip(roads["road_key"], ends, strict=True):
+        street = owner.get(key, key)
+        if street in known:
+            at.setdefault(node(a), set()).add(street)
+            at.setdefault(node(b), set()).add(street)
+    return [sorted(v) for v in at.values() if len(v) > 1]
+
+
+def corridors(
+    keys: list[str], names: dict[str, str | None], arms: list[list[str]]
+) -> dict[str, tuple[str, list[str]]]:
+    """Per street of a corridor: its name (the most common spelling) and its
+    streets' keys. A corridor is two or more streets of one name (compared as
+    ``divided_roads.street_name``) that meet where ``arms`` say (the streets at each
+    node). A merged divided road's (``dual:``) name is its carriageways'. Streets
+    without a name, or with one that names nothing (``Calle``, ``X``), are in none."""
+    own: dict[str, str | None] = {}
+    for key in keys:
+        parts = (
+            key.removeprefix("dual:").split("|") if key.startswith("dual:") else [key]
+        )
+        found = Counter(n for n in (names.get(k) for k in parts) if n)
+        own[key] = found.most_common(1)[0][0] if found else None
+    norm = {k: divided_roads.street_name(n) for k, n in own.items()}
+    for k, n in norm.items():
+        if n is not None and (len(n) < 2 or n in divided_roads.STREET_WORDS):
+            norm[k] = None
+    up = {k: k for k in keys}
+
+    def root(x: str) -> str:
+        while up[x] != x:
+            up[x] = up[up[x]]
+            x = up[x]
+        return x
+
+    for at in arms:
+        by_name: dict[str, str] = {}
+        for k in at:
+            if k not in up or not norm[k]:
+                continue
+            first = by_name.setdefault(norm[k], k)
+            up[root(k)] = root(first)
+    groups: dict[str, list[str]] = {}
+    for k in keys:
+        if norm[k]:
+            groups.setdefault(root(k), []).append(k)
+    out = {}
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        name = Counter(own[k] for k in members).most_common(1)[0][0]
+        for k in members:
+            out[k] = (name, sorted(members))
+    return out
+
+
+def empty_junctions() -> gpd.GeoDataFrame:
+    """No junctions: a city whose streets osm2streets doesn't draw."""
+    return gpd.GeoDataFrame(
+        {"id": [], "parent_id": [], "source_record_ref": [], "arms": [], "kind": []},
+        geometry=[],
+        crs=4326,
+    )
+
+
+def native_bike_lane(
+    use: list[str],
+    share: list[float],
+    direction: list[str],
+    kind: str | None,
+    side: str | None,
+    width_m: float,
+    protected_width_m: float,
+) -> tuple[list[str], list[float], list[str]]:
+    """A street's bands (left to right) with its bike lane on ``side`` (left or right
+    of its axis): the outermost ``lane`` of that side becomes ``bike_lane`` (a shared
+    lane), or gives ``protected_width_m`` (at most half of it) to a
+    ``protected_bike_lane`` between it and the sidewalk. The shares still sum 100."""
+    use, share, direction = list(use), list(share), list(direction)
+    if not isinstance(kind, str) or "lane" not in use:  # None, or pandas' NaN
+        return use, share, direction
+    at = use.index("lane") if side == "left" else len(use) - 1 - use[::-1].index("lane")
+    if kind == "shared_lanes":
+        use[at] = "bike_lane"
+        return use, share, direction
+    wanted = 100 * protected_width_m / width_m if width_m > 0 else share[at]
+    lane = round(min(wanted, share[at] / 2), 2)
+    share[at] = round(share[at] - lane, 2)
+    where = at if side == "left" else at + 1
+    use.insert(where, "protected_bike_lane")
+    share.insert(where, lane)
+    direction.insert(where, "")
+    return use, share, direction
+
+
+def link_keys(edges: pd.DataFrame) -> set[str]:
+    """The street keys (``<lower id>-<higher id>``) of OSM's ``*_link`` roads."""
+    if "highway" not in edges:
+        return set()
+    return keys_where(edges, edges["highway"].astype("string").str.endswith("_link"))
+
+
+def service_keys(edges: pd.DataFrame) -> set[str]:
+    """The street keys of OSM's ``service`` roads (parking aisles, private streets)."""
+    if "highway" not in edges:
+        return set()
+    return keys_where(edges, edges["highway"].astype("string") == "service")
+
+
+def keys_where(edges: pd.DataFrame, which: pd.Series) -> set[str]:
+    which = which.fillna(False).to_numpy(bool)
+    a = edges["from"].astype("int64")[which]
+    b = edges["to"].astype("int64")[which]
+    return set(np.minimum(a, b).astype(str) + "-" + np.maximum(a, b).astype(str))
+
+
+def merge_divided(
+    drawn: street_geometry.NativeStreets,
+    roads: gpd.GeoDataFrame,
+    edges: pd.DataFrame,
+    lots: gpd.GeoSeries | None,
+    streets: gpd.GeoSeries,
+    classes: pd.Series,
+    polygons: gpd.GeoSeries,
+) -> tuple[
+    street_geometry.NativeStreets, gpd.GeoSeries, pd.Series, gpd.GeoSeries, dict
+]:
+    """``merge_divided``: each simple divided road's carriageways become one street
+    (``divided_roads.merge``), in osm2streets' drawing and in ``streets`` (its axis),
+    ``classes`` (its first carriageway's) and ``polygons`` (its contour); and the
+    report."""
+    result = divided_roads.merge(
+        drawn, roads, lots, link_keys(edges), service_keys(edges)
+    )
+    if not result.members:
+        return result.streets, streets, classes, polygons, result.report
+    gone = [k for keys in result.members.values() for k in keys]
+    new = list(result.members)
+    streets = pd.concat(
+        [
+            streets.drop(gone),
+            gpd.GeoSeries(
+                [result.streets.axes[k] for k in new],
+                index=pd.Index(new, name=streets.index.name),
+                crs=streets.crs,
+            ),
+        ]
+    )
+    classes = pd.concat(
+        [
+            classes.drop(gone, errors="ignore"),
+            pd.Series(
+                [classes.get(keys[0]) for keys in result.members.values()], index=new
+            ),
+        ]
+    )
+    polygons = pd.concat(
+        [
+            polygons.drop(gone),
+            gpd.GeoSeries(
+                [result.streets.contours[k] for k in new],
+                index=pd.Index(new, name=polygons.index.name),
+                crs=polygons.crs,
+            ),
+        ]
+    )
+    return result.streets, streets, classes, polygons, result.report
+
+
+def build_native(
+    city: CityPreset, nodes: pd.DataFrame, edges: pd.DataFrame, workdir: Path
+) -> gpd.GeoDataFrame:
+    """``build`` with ``geometry: osm2streets_native`` (see the module's docstring):
+    every street of the network, drawn and sectioned by osm2streets."""
+    streets = network_streets(nodes, edges, city.target_crs)
+    classes = classes_of(edges, streets.index)
+    params = dict(city.streets.fit) if city.streets is not None else {}  # ty: ignore
+    p = street_fit.params_of(params)
+    roads = roads_from_network(nodes, edges, city.target_crs, vehicular=False)
+    lots = lot_shapes(city, workdir)
+    drawn = street_geometry.build_native(roads, lots)
+
+    # Streets osm2streets draws nothing for (it trims a few short stretches into
+    # nothing, and the classes street_fit doesn't know are not roads) keep their
+    # class's default strip, axis and bands.
+    polygons, report = footprints(streets, classes, None, None, params, nodes)
+    if city.streets is not None and city.streets.merge_divided:  # ty: ignore
+        drawn, streets, classes, polygons, report["divided"] = merge_divided(
+            drawn, roads, edges, lots, streets, classes, polygons
+        )
+    got = polygons.index.isin(list(drawn.contours))
+    polygons = polygons.copy()
+    polygons.loc[got] = [drawn.contours[k] for k in polygons.index[got]]
+    report["osm2streets"] = int(got.sum())
+    report["lost"] = len(polygons) - int(got.sum())
+    if report["lost"]:
+        logger.warning(
+            "Streets: osm2streets drew no polygon for %d (kept their own): %s",
+            report["lost"],
+            ", ".join(polygons.index[~got][:10]),
+        )
+    default = np.array(
+        [
+            2 * street_fit.half_width(kind if isinstance(kind, str) else "", p)
+            for kind in classes.reindex(streets.index)
+        ]
+    )
+    widths = np.array([drawn.widths.get(k, w) for k, w in zip(streets.index, default)])
+    measured = np.array([k in drawn.widths for k in streets.index])
+    axes = gpd.GeoSeries(
+        [drawn.axes.get(k, line) for k, line in streets.items()],
+        index=streets.index,
+        crs=city.target_crs,
+    )
+    fallback = street_geometry.default_native_bands(2, False)
+    bands = [
+        drawn.bands.get(k, fallback) for k in streets.index
+    ]  # (use, share, dir) left to right
+
+    road_names = (
+        {
+            k: (None if pd.isna(n) else str(n))
+            for k, n in zip(roads["road_key"], roads["name"], strict=True)
+        }
+        if "name" in roads
+        else {}
+    )
+    along = corridors(
+        list(streets.index), road_names, streets_at_nodes(roads, streets.index)
+    )
+    lit = pd.Series(np.nan, index=streets.index)
+    if (lighting := city.street_lighting) is not None:
+        columns = [lighting.column, *lighting.where]
+        faces = read(lighting.source, workdir / "street_lighting", columns)
+        lit = streetlights(streets, faces, lighting, np.where(measured, widths, np.nan))
+    if (bike := city.bike_lanes) is not None:
+        lines = read(bike.source, workdir / "bike_lanes", [bike.type_column])
+        found = refined_lane_bands(axes, widths, lines, bike)
+        bands = [
+            native_bike_lane(
+                use, share, direction, kind, side, width, bike.protected_width_m
+            )
+            for (use, share, direction), kind, side, width in zip(
+                bands, found["kind"], found["side"], widths, strict=True
+            )
+        ]
+    frame = pd.DataFrame(
+        {
+            "id": [
+                stable_element_uuid(city.key, "right_of_way", k) for k in streets.index
+            ],
+            "parent_id": None,
+            "source_record_ref": streets.index.to_numpy(),
+            "bands.use": [json.dumps(use) for use, _, _ in bands],
+            "bands.share": [json.dumps(share) for _, share, _ in bands],
+            "bands.dir": [json.dumps(direction) for _, _, direction in bands],
+            "streetlights": lit.to_numpy(),
+            "tree_coverage": canopy.tree_coverage(
+                polygons, city.tree_canopy, workdir
+            ).to_numpy()
+            if city.tree_canopy is not None
+            else np.nan,
+            "axis": [
+                json.dumps(shapely.geometry.mapping(g))
+                for g in shapely.set_precision(
+                    shapely.force_2d(axes.to_crs(4326).to_numpy()), 1e-7
+                )
+            ],
+            "width_m": np.round(widths, 2),
+            "corridor": [
+                json.dumps(
+                    {"id": corridor_id(city.key, along[k][1]), "name": along[k][0]},
+                    ensure_ascii=False,
+                )
+                if k in along
+                else None
+                for k in streets.index
+            ],
+        }
+    )
+    table = gpd.GeoDataFrame(frame, geometry=in_4326(polygons), crs=4326)
+    table.attrs["footprints"] = report
+    table.attrs["corridors"] = len({tuple(m) for _, m in along.values()})
+    table.attrs["junctions"] = junction_table(city, drawn.junctions, set(streets.index))
+    table.attrs["fit"] = {"fitted": 0, "both_sides": 0, "unfitted": len(streets)}
     return table

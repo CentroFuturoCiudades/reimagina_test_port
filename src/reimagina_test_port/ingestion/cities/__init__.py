@@ -58,6 +58,17 @@ class NetworkParams:
     # (ingestion/street_fit.py). ``fit`` overrides street_fit.DEFAULTS.
     refine: bool = False
     fit: dict[str, Any] = field(default_factory=dict)
+    # reimagina_baseline_streets: how a right_of_way's polygon is drawn. ``polygon``:
+    # its axis ± width_m / 2, junctions cut out (street_fit.footprints).
+    # ``osm2streets_native``: osm2streets draws the street and its section (its
+    # lanes, one band each; no ``refine`` or measured widths) and the junctions
+    # (ingestion/street_geometry.py); writes ``axis``, ``width_m``, ``bands.dir``,
+    # ``corridor`` and ``junction`` elements (with their ``kind``).
+    geometry: str = "polygon"
+    # Only with ``osm2streets_native``: the two carriageways of a simple divided road
+    # (two one-way roads with a median, between two crossings) become one
+    # right_of_way with a ``median`` band (ingestion/divided_roads.py).
+    merge_divided: bool = False
 
 
 @dataclass(frozen=True)
@@ -237,6 +248,19 @@ class _Section:
             raise CityConfigError(msg)
 
 
+GEOMETRIES = ("polygon", "osm2streets_native")
+
+
+def _geometry_of(value: object, name: str) -> str:
+    if value not in GEOMETRIES:
+        msg = (
+            f"{name}: sources.streets.params.geometry: polygon or "
+            f"osm2streets_native, not {value!r}"
+        )
+        raise CityConfigError(msg)
+    return str(value)
+
+
 def _fit_params(value: Any, name: str) -> dict[str, Any]:
     """``sources.streets.params.fit``: overrides of ``street_fit.DEFAULTS``; an
     unknown key is an error."""
@@ -290,15 +314,18 @@ def from_yaml(path: Path) -> CityPreset:
     if streets_uri not in (None, OSM_STREETS_URI):
         msg = f"{path.name}: sources.streets: uri must be {OSM_STREETS_URI}"
         raise CityConfigError(msg)
+    refine = bool(streets.optional("refine", False))
     network = (
         NetworkParams(
             network_type=str(streets.optional("network_type", "walk")),
             custom_filter=streets.optional("custom_filter", None),
             retain_all=bool(streets.optional("retain_all", True)),
             output_prefix=str(streets.required("output_prefix")).rstrip("/"),
-            refine=bool(streets.optional("refine", False)),
+            refine=refine,
             fit=_fit_params(streets.optional("fit", None), path.name),
+            geometry=_geometry_of(streets.optional("geometry", "polygon"), path.name),
             boundary_uri=streets.optional("boundary_uri", None),
+            merge_divided=bool(streets.optional("merge_divided", False)),
             **{
                 name: float(
                     streets.optional(

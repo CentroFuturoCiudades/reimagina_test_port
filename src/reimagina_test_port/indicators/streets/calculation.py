@@ -9,7 +9,7 @@ length within a block's neighbourhood is ``street_fit.strip_length`` of its poly
 clipped to it (a line's, its length):
 
 - ``bike_lane_coverage``: share of street length with a bike lane band
-  (``bands.use`` has ``shared_lanes`` or ``protected_bike_lane``);
+  (``bands.use`` has ``shared_lanes``, ``bike_lane`` or ``protected_bike_lane``);
   ``protected_bike_lane_coverage`` counts the protected ones alone.
 - ``street_lighting_coverage``: share of street length that is lit, each street's
   ``streetlights`` (0-100, share of its length lit) weighted by its length. Streets
@@ -43,7 +43,9 @@ if TYPE_CHECKING:
     import pandana as pdna
 
 NEIGHBOURHOOD_M = 500.0
-BIKE_BANDS = ("shared_lanes", "protected_bike_lane")
+# ``bike_lane``: the app's (osm2streets_native baselines and edits); ``shared_lanes``:
+# the pipeline's own.
+BIKE_BANDS = ("shared_lanes", "bike_lane", "protected_bike_lane")
 LANE_KEYS = ["bike_lane_coverage", "protected_bike_lane_coverage"]
 COVERAGE_KEYS = [*LANE_KEYS, "street_lighting_coverage"]
 KEYS = [*COVERAGE_KEYS, "intersection_density"]

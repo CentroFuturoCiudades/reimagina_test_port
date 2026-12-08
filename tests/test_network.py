@@ -442,3 +442,68 @@ def test_street_network_dataset(offline, tmp_path):
     # Every edge has a shape: the grid's are straight lines between their nodes.
     assert edges.geometry.notna().all()
     assert edges["two_way"].all()
+
+
+def network_file(path: Path) -> Path:
+    """A network file as ``read_network`` expects it: three
+    streets around nodes 1, 2, 3; 1→2 one-way, 2–3 without ``highway`` or lanes,
+    1→2 again (longer, so dropped), and a loop 3→3."""
+    gpd.GeoDataFrame(
+        {
+            "from": [1, 2, 1, 3],
+            "to": [2, 3, 2, 3],
+            "highway": ["primary", None, "primary", "service"],
+            "name": ["Uno", None, "Uno", None],
+            "lanes": ["2", None, None, None],
+            "oneway": ["yes", "no", "yes", "no"],
+        },
+        geometry=[
+            LineString([(0, 0), (100, 0)]),
+            LineString([(100, 0), (100, 100)]),
+            LineString([(0, 0), (50, 30), (100, 0)]),
+            LineString([(100, 100), (120, 120), (100, 100)]),
+        ],
+        crs=CRS,
+    ).to_crs(4326).to_parquet(path)
+    return path
+
+
+def test_network_file_reads_as_osm(tmp_path):
+    nodes, edges = network.read_network(network_file(tmp_path / "n.parquet"), CRS)
+    assert sorted(nodes.index) == [1, 2, 3]
+    assert nodes.loc[2, "x"] == pytest.approx(100, abs=0.01)
+    assert nodes.loc[3, "y"] == pytest.approx(100, abs=0.01)
+    assert list(zip(edges["from"], edges["to"])) == [(1, 2), (2, 3)]
+    assert edges["length"].tolist() == pytest.approx([100, 100], abs=0.01)
+    assert edges["oneway"].tolist() == ["yes", "no"]
+    assert edges["lanes"].tolist() == ["2", None]
+    assert edges["highway"].tolist() == ["primary", None]
+
+
+def test_network_file_lacks_columns(tmp_path):
+    path = tmp_path / "n.parquet"
+    gpd.GeoDataFrame(
+        {"from": [1], "to": [2]}, geometry=[LineString([(0, 0), (1, 0)])], crs=CRS
+    ).to_parquet(path)
+    with pytest.raises(ValueError, match="lacks the network columns"):
+        network.read_network(path, CRS)
+
+
+def test_network_uri_replaces_osm(offline, monkeypatch, tmp_path):
+    def no_osm(*_, **__):
+        raise AssertionError("OpenStreetMap was read")
+
+    monkeypatch.setattr(network, "osm_network", no_osm)
+    runner = LocalRunner.from_definitions(
+        {"reimagina-test-port": plugin.create_plugin()}
+    )
+    tables = runner.run(
+        "reimagina_street_network_tables",
+        parameters={
+            "city": "mexicali",
+            "network_uri": str(network_file(tmp_path / "n.parquet")),
+        },
+    ).tables
+    edges = tables["reimagina_street_network_tables_edges"]
+    pairs = {tuple(sorted(p)) for p in zip(edges["from"], edges["to"])}
+    assert pairs == {(1, 2), (2, 3)}
