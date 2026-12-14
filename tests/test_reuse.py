@@ -1,0 +1,141 @@
+"""Lyra reuses a metric's result when nothing it declares has changed. A metric that
+reads live data or writes the database must never be reused: a job that "finishes" from
+the cache would not have written anything (task1.2, H0)."""
+
+import os
+import subprocess
+import sys
+
+import pytest
+from lyra.contracts.plugins import PluginInfo
+from lyra.runtime.local import LocalRunner
+from lyra.sdk import MetricParameters, Origin, PluginDefinition, metric
+
+from reimagina_test_port import plugin
+from reimagina_test_port.common.nodes import TableOutput, column
+from reimagina_test_port.common.revision import CODE_REVISION
+
+# Nodes that write the database (or the lake) from inside the metric.
+WRITERS = {
+    "reimagina_baseline_write",
+    "reimagina_baseline_append",
+    "reimagina_street_network_write",
+    "reimagina_scenario_write",
+    "reimagina_scenario_composite_calibration_write",
+}
+# Nodes that read live data: Postgres, the lake or local files.
+SOURCES = {
+    "reimagina_scenario",
+    "reimagina_scenario_pois",
+    "reimagina_road_network",
+    "reimagina_scenario_rights_of_way",
+    "reimagina_baseline",
+    "reimagina_baseline_streets",
+    "reimagina_baseline_transit_stops",
+    "reimagina_street_network",
+    "reimagina_prepared_snapshot",
+    "reimagina_prepared_accessibility",
+}
+
+
+def manifest_nodes(definition: PluginDefinition) -> dict[str, dict]:
+    manifest = definition.manifest(
+        plugin=PluginInfo(name="reimagina-test-port", version="0.1.0"),
+        factory="reimagina_test_port.plugin:create_plugin",
+    ).model_dump(mode="json")
+    return {node["name"]: node for node in manifest["nodes"]}
+
+
+@pytest.fixture(
+    scope="module",
+    params=["production", "snapshot"],
+)
+def nodes(request):
+    make = {
+        "production": plugin.create_plugin,
+        "snapshot": plugin.create_snapshot_plugin,
+    }[request.param]
+    return manifest_nodes(make())
+
+
+def test_every_metric_declares_its_code_revision(nodes):
+    assert nodes
+    assert {n for n, node in nodes.items() if node["code_revision"] is None} == set()
+    assert {node["code_revision"] for node in nodes.values()} == {CODE_REVISION}
+
+
+def test_live_sources_and_writers_are_never_reused(nodes):
+    for name in (WRITERS | SOURCES) & set(nodes):
+        origins = nodes[name]["origins"]
+        assert origins, f"{name} declares no origin: Lyra would reuse its result"
+        assert any(origin["revision"] is None for origin in origins), name
+
+
+def test_only_an_unversioned_origin_makes_a_metric_run_every_time():
+    """The mechanism the declarations above rely on: run twice, a metric whose origin
+    has no revision writes both times; one with a revision, or with no origins, is
+    reused the second time."""
+    written = []
+
+    class Parameters(MetricParameters):
+        pass
+
+    def writer(name, origins):
+        @metric(
+            name=name,
+            code_revision="1",
+            origins=origins,
+            description="Appends to a list, as a metric that writes a database does.",
+            outputs={
+                f"{name}_out": TableOutput(
+                    columns=[column("n", "integer", None, "Calls so far.")]
+                )
+            },
+        )
+        def handler(parameters: Parameters):
+            import pandas as pd
+
+            written.append(name)
+            return pd.DataFrame({"n": [len(written)]})
+
+        return handler
+
+    definition = PluginDefinition(
+        metrics=[
+            writer("unversioned_write", (Origin(id="db"),)),
+            writer("versioned_write", (Origin(id="db", revision="1"),)),
+            writer("no_origins_write", ()),
+        ]
+    )
+    runner = LocalRunner.from_definitions({"reuse": definition})
+    for _ in range(2):
+        for name in ("unversioned_write", "versioned_write", "no_origins_write"):
+            runner.run(name, parameters={})
+    # The unversioned origin writes both times; the others are reused the second.
+    assert written.count("unversioned_write") == 2
+    assert written.count("versioned_write") == 1
+    assert written.count("no_origins_write") == 1
+
+
+def test_the_manifest_does_not_depend_on_the_hash_seed():
+    """Lyra keeps a node's origins in a set: with two the manifest came out in another
+    order on each run and its freshness test failed at random."""
+    code = (
+        "import json;"
+        "from lyra.contracts.plugins import PluginInfo;"
+        "from reimagina_test_port import plugin;"
+        "m=plugin.create_plugin().manifest(plugin=PluginInfo(name='x',version='0'),"
+        "factory='a:b').model_dump(mode='json');"
+        "print(json.dumps(m))"
+    )
+    outputs = {
+        subprocess.run(
+            [sys.executable, "-c", code],
+            env={**os.environ, "PYTHONHASHSEED": seed},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for seed in ("1", "2", "3", "4")
+    }
+    assert len(outputs) == 1

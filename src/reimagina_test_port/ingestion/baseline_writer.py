@@ -55,6 +55,19 @@ _INSERT_ELEMENTS = sql.SQL(
     """
 ).format(schema=sql.Identifier(SCHEMA), **_TABLES)
 
+# Elements of the write that another project already owns (it created them).
+_FOREIGN_IDS = sql.SQL(
+    """
+    SELECT count(*), (array_agg(b.id::text ORDER BY b.id))[1:5]
+    FROM baseline_elements b
+    JOIN {elements} e ON e.id = b.id
+    JOIN {scenarios} s ON s.id = e.origin_scenario_id
+    WHERE s.project_id <> (
+        SELECT project_id FROM {scenarios} WHERE id = %(scenario)s::uuid
+    )
+    """
+).format(**_TABLES)
+
 _TYPE_CONFLICTS = sql.SQL(
     """
     SELECT count(*) FROM baseline_elements b JOIN {elements} e ON e.id = b.id
@@ -244,8 +257,13 @@ def write_baseline(
     attributes: dict[str, dict[str, str]],
     *,
     dry_run: bool = False,
+    isolate_ids: bool = False,
 ) -> dict[str, int]:
     """Write ``tables`` (``{element_type: table}``) into the baseline.
+
+    By default an element id that another project created is reused (the blocks of
+    a city read from the lake are shared by CVEGEO). With ``isolate_ids`` it is an
+    error instead: a package's ids are the project's own (``catalogs.ids``).
 
     ``attributes`` maps each element type to ``{column: kind}``, the columns
     written as attribute values; types not in ``tables`` are ignored. A dry run
@@ -276,9 +294,18 @@ def write_baseline(
         added = catalogs.upsert(cur, attributes)
         ids = contract.check(cur, "attribute_catalog", required, enums)
         _copy_elements(cur, "baseline_elements", tables)
+        params = {"scenario": scenario_id}
+        if isolate_ids:
+            cur.execute(_FOREIGN_IDS, params)
+            foreign, examples = cur.fetchone()
+            if foreign:
+                msg = (
+                    f"{foreign} element ids already belong to another project "
+                    f"(e.g. {examples})."
+                )
+                raise BaselineScenarioError(msg)
         values = _copy_attributes(cur, "baseline_attributes", tables, attributes, ids)
         cur.execute("ANALYZE baseline_elements")
-        params = {"scenario": scenario_id}
         cur.execute(_INSERT_ELEMENTS, params)
         created = cur.rowcount
         cur.execute(_TYPE_CONFLICTS)

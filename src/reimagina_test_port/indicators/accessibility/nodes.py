@@ -17,6 +17,7 @@ from reimagina_test_port.common.nodes import (
     column,
     timed,
 )
+from reimagina_test_port.common.revision import CODE_REVISION
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.common.vocabulary import DESTINATION_TYPES
 
@@ -170,6 +171,7 @@ def accessibility_metric(
     handler.__annotations__["parameters"] = parameters_type
     return metric(
         name="reimagina_accessibility",
+        code_revision=CODE_REVISION,
         description=(
             "Walking accessibility per block, inherited by its lots (exe_reimagina "
             "model job). Blocks are origins weighted by the scenario's modelled "

@@ -22,9 +22,14 @@ from lyra.contracts.errors import MetricInputError
 from lyra.runtime.execution import GraphExecutionError
 from lyra.runtime.local import LocalRunner
 from psycopg import conninfo, sql
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, Point, box
+from test_catalogs import build as build_package
 
 from reimagina_test_port import plugin
+from reimagina_test_port.catalogs.changes import ChangeError
+from reimagina_test_port.catalogs.contracts import CATALOGS
+from reimagina_test_port.catalogs.ids import element_uuid
+from reimagina_test_port.catalogs.package import read_package
 from reimagina_test_port.common import lake, schema
 from reimagina_test_port.indicators.accessibility import model as accessibility
 from reimagina_test_port.indicators.accessibility import nodes as accessibility_nodes
@@ -36,7 +41,7 @@ from reimagina_test_port.indicators.population_access import (
     nodes as population_access_nodes,
 )
 from reimagina_test_port.indicators.streets import calculation as streets_calculation
-from reimagina_test_port.ingestion import baseline_writer, catalogs
+from reimagina_test_port.ingestion import baseline_writer, catalogs, child_writer
 from reimagina_test_port.ingestion import nodes as ingestion_nodes
 from reimagina_test_port.scenario import contract, writer
 from reimagina_test_port.scenario import nodes as scenario_nodes
@@ -1312,6 +1317,35 @@ def test_write_new_baseline(new_baseline, dsn):
     assert not any(e == NEW_LOTS[3] for e, _ in stored(dsn, NEW_BASELINE))
 
 
+def test_isolated_ids_never_belong_to_another_project(new_baseline, dsn):
+    """A package's elements are its project's own (task1.2): with ``isolate_ids`` the
+    write fails when another project created one of them; by default it reuses it."""
+    write_new_baseline()
+    other_project = "50000000-0000-0000-0000-000000000000"
+    other = "50000000-0000-0000-0000-000000000001"
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.projects (id) VALUES (%s)", (other_project,)
+        )
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, NULL, NULL)",
+            (other, other_project),
+        )
+    attributes = ingestion_nodes.BASELINE_ATTRIBUTES
+    with pytest.raises(
+        baseline_writer.BaselineScenarioError, match="belong to another project"
+    ):
+        baseline_writer.write_baseline(
+            other_project, other, new_tables(4), attributes, isolate_ids=True
+        )
+    assert counts(dsn, other) == (0, 0)
+    # The project that created them may write them again with isolate_ids.
+    write_new_baseline(isolate_ids=True)
+    # By default the elements are shared, as the lake's blocks are.
+    baseline_writer.write_baseline(other_project, other, new_tables(4), attributes)
+    assert counts(dsn, other)[0] > 0
+
+
 def test_baseline_with_forks_is_refused(new_baseline, dsn):
     with psycopg.connect(dsn) as conn:
         conn.execute(
@@ -1440,6 +1474,17 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
         "stations",
     )  # fmt: skip
     assert [row[c] for c in columns] == [2, 4, 1, 1, 1, 1, 0]
+    # Run again over an emptied scenario: the metric writes every time. A result Lyra
+    # reused would leave it empty while the job "finished" (task1.2, H0).
+    with psycopg.connect(dsn) as conn:
+        for table in ("element_state_attribute_value", "element_state"):
+            conn.execute(
+                f"DELETE FROM reimagina_urbano.{table} WHERE scenario_id = %s",
+                (NEW_BASELINE,),
+            )
+    assert counts(dsn, NEW_BASELINE) == (0, 0)
+    runner.run("reimagina_baseline_write", parameters=parameters)
+    assert counts(dsn, NEW_BASELINE)[0] == 10
     # The stop has no parent; its source and name are stored as text.
     with psycopg.connect(dsn) as conn:
         parent, source = conn.execute(
@@ -1803,3 +1848,218 @@ def test_street_network_write_unknown_project(dsn, offline_network):
     with pytest.raises(GraphExecutionError) as failure:
         write_network(str(uuid4()), dry_run=True)
     assert isinstance(failure.value.__cause__, MetricInputError)
+
+
+# ------------------------------------------------- a child from files (task1.2, H2)
+
+CHILD = "60000000-0000-0000-0000-000000000000"
+SEPARATE = "70000000-0000-0000-0000-000000000000"
+TYPES = ("block", "lot", "amenity", "establishment")
+
+
+def uid(element_type: str, name: str) -> str:
+    return element_uuid(PROJECT, element_type, name)
+
+
+def package_after(tmp_path, name: str, edit):
+    """A package, and its tables with ``edit`` applied, as the project's writer tables."""
+    package = read_package(build_package(tmp_path / name))
+    package.report.raise_for_errors()
+    base = package.to_writer_tables(PROJECT)
+    edit(package.tables)
+    return base, package.to_writer_tables(PROJECT)
+
+
+def plan(tables: dict) -> None:
+    """A child's changes: edits, a removal with its amenity, an addition."""
+    lots = tables["lot"]
+    lots.loc[lots["id"] == "l1", ["land_use", "cos"]] = ["commerce", 0.7]
+    tables["lot"] = lots[lots["id"] != "l2"]
+    tables["amenity"] = tables["amenity"][tables["amenity"]["id"] != "a1"]
+    new_lot = tables["lot"].iloc[[0]].copy()
+    new_lot[["id", "parent_id", "land_use", "area", "num_levels"]] = [
+        "l4", "b2", "multifamily", 200.0, 3.0,
+    ]  # fmt: skip
+    new_lot["geometry"] = [box(2.5, 0, 3, 0.5)]
+    tables["lot"] = gpd.GeoDataFrame(pd.concat([tables["lot"], new_lot]), crs=4326)
+    shop = tables["establishment"].iloc[[0]].copy()
+    shop[["id", "parent_id", "num_workers"]] = ["e3", "l4", 4.0]
+    shop["geometry"] = [Point(2.7, 0.2)]
+    est = tables["establishment"]
+    est.loc[est["id"] == "e2", "num_workers"] = None  # emptied
+    tables["establishment"] = gpd.GeoDataFrame(pd.concat([est, shop]), crs=4326)
+    blocks = tables["block"]
+    blocks.loc[blocks["id"] == "b2", "geometry"] = box(2, 0, 3, 1.1)
+
+
+@pytest.fixture
+def pair(new_baseline, dsn, tmp_path):
+    """A baseline loaded from a package, a child of it and a separate baseline."""
+    base, target = package_after(tmp_path, "p", plan)
+    baseline_writer.write_baseline(
+        PROJECT,
+        NEW_BASELINE,
+        base,
+        ingestion_nodes.BASELINE_ATTRIBUTES,
+        isolate_ids=True,
+    )
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, %s, NULL), "
+            "(%s, %s, NULL, NULL)",
+            (CHILD, PROJECT, NEW_BASELINE, SEPARATE, PROJECT),
+        )
+    return base, target
+
+
+def own_rows(dsn: str, scenario_id: str) -> dict:
+    """The scenario's own rows: state (live or removed) and attribute values."""
+    with psycopg.connect(dsn) as conn:
+        states = dict(
+            conn.execute(
+                "SELECT element_id::text, deleted_at IS NOT NULL "
+                "FROM reimagina_urbano.element_state WHERE scenario_id = %s",
+                (scenario_id,),
+            ).fetchall()
+        )
+        values = conn.execute(
+            "SELECT v.element_id::text, c.key, v.value_num IS NULL "
+            "AND v.value_text IS NULL AND v.value_json IS NULL "
+            "FROM reimagina_urbano.element_state_attribute_value v "
+            "JOIN reimagina_urbano.attribute_catalog c ON c.id = v.attribute_id "
+            "WHERE v.scenario_id = %s ORDER BY 1, 2",
+            (scenario_id,),
+        ).fetchall()
+        own = {
+            row[0]
+            for row in conn.execute(
+                "SELECT id::text FROM reimagina_urbano.elements "
+                "WHERE origin_scenario_id = %s",
+                (scenario_id,),
+            )
+        }
+    return {"states": states, "values": values, "elements": own}
+
+
+def effective(scenario_id: str) -> dict[str, pd.DataFrame]:
+    """The scenario's present elements, by id: type, parent, geometry, attributes."""
+    keys = sorted({k for t in TYPES for k in CATALOGS[t].attributes})
+    tables = scenario.read_scenario(scenario_id, keys)
+    tables = {"lot": tables["lot"], "block": tables["block"]}
+    for element_type in ("amenity", "establishment"):
+        tables[element_type] = scenario.read_elements(scenario_id, [element_type], keys)
+    out = {}
+    for element_type, table in tables.items():
+        frame = table.set_index("id").sort_index()
+        frame["geometry"] = frame.geometry.normalize().to_wkt(rounding_precision=9)
+        if "parent_id" not in frame:
+            frame["parent_id"] = None
+        columns = [c for c in ("parent_id", "geometry", *keys) if c in frame]
+        frame = frame[columns].astype(object).where(frame[columns].notna(), None)
+        out[element_type] = frame
+    return out
+
+
+def test_write_child_stores_only_the_differences(pair, dsn):
+    _, target = pair
+    result = child_writer.write_child(PROJECT, CHILD, target)
+    assert result.changes.summary() == {
+        "block": {"add": 0, "update": 1, "remove": 0},
+        "lot": {"add": 1, "update": 1, "remove": 1},
+        "amenity": {"add": 0, "update": 0, "remove": 1},
+        "establishment": {"add": 1, "update": 1, "remove": 0},
+    }
+    own = own_rows(dsn, CHILD)
+    removed = {uid("lot", "l2"), uid("amenity", "a1")}
+    live = {uid("block", "b2"), uid("lot", "l1"), uid("lot", "l4")} | {
+        uid("establishment", "e2"),
+        uid("establishment", "e3"),
+    }
+    assert {i for i, gone in own["states"].items() if gone} == removed
+    assert {i for i, gone in own["states"].items() if not gone} == live
+    # Only the elements it created are its own.
+    assert own["elements"] == {uid("lot", "l4"), uid("establishment", "e3")}
+    by_element = {}
+    for element, key, empty in own["values"]:
+        by_element.setdefault(element, {})[key] = empty
+    # An edited element: only what changed; an emptied value is an all-NULL row.
+    assert by_element[uid("lot", "l1")] == {"land_use": False, "cos": False}
+    assert by_element[uid("establishment", "e2")] == {"num_workers": True}
+    # Moved only: a state row and no values; nothing for the untouched ones.
+    assert uid("block", "b2") not in by_element
+    assert uid("lot", "l3") not in own["states"]
+    assert {"land_use", "area", "num_levels"} <= set(by_element[uid("lot", "l4")])
+    assert result.attribute_values == len(own["values"])
+
+
+def test_a_child_equals_a_baseline_loaded_with_the_package(pair, dsn):
+    _, target = pair
+    child_writer.write_child(PROJECT, CHILD, target)
+    baseline_writer.write_baseline(
+        PROJECT, SEPARATE, target, ingestion_nodes.BASELINE_ATTRIBUTES, isolate_ids=True
+    )
+    child, separate = effective(CHILD), effective(SEPARATE)
+    for element_type in TYPES:
+        pd.testing.assert_frame_equal(
+            child[element_type], separate[element_type], check_dtype=False
+        )
+    assert uid("lot", "l2") not in child["lot"].index
+    assert child["lot"].loc[uid("lot", "l1"), "land_use"] == "commerce"
+    assert child["establishment"].loc[uid("establishment", "e2"), "num_workers"] is None
+    # The child does not touch its baseline.
+    base = effective(NEW_BASELINE)
+    assert uid("lot", "l2") in base["lot"].index
+    assert base["lot"].loc[uid("lot", "l1"), "land_use"] == "single_family"
+
+
+def test_loading_the_same_package_again_changes_nothing(pair, dsn):
+    _, target = pair
+    child_writer.write_child(PROJECT, CHILD, target)
+    first, first_view = own_rows(dsn, CHILD), effective(CHILD)
+    child_writer.write_child(PROJECT, CHILD, target)
+    assert own_rows(dsn, CHILD) == first
+    for element_type, frame in effective(CHILD).items():
+        pd.testing.assert_frame_equal(frame, first_view[element_type])
+
+
+def test_a_new_load_replaces_the_previous_one(pair, dsn, tmp_path):
+    base, target = pair
+    child_writer.write_child(PROJECT, CHILD, target)
+    # Loading the base itself leaves the child with nothing of its own.
+    result = child_writer.write_child(PROJECT, CHILD, base)
+    assert result.changes.is_empty
+    own = own_rows(dsn, CHILD)
+    assert own["states"] == {} and own["values"] == [] and own["elements"] == set()
+
+
+def test_a_dry_run_writes_nothing(pair, dsn):
+    _, target = pair
+    result = child_writer.write_child(PROJECT, CHILD, target, dry_run=True)
+    assert not result.changes.is_empty and result.dry_run
+    assert own_rows(dsn, CHILD) == {"states": {}, "values": [], "elements": set()}
+
+
+def test_a_child_needs_a_childless_fork(pair, dsn):
+    _, target = pair
+    with pytest.raises(child_writer.ChildScenarioError, match="baseline"):
+        child_writer.write_child(PROJECT, NEW_BASELINE, target)
+    with pytest.raises(child_writer.ChildScenarioError, match="does not exist"):
+        child_writer.write_child(PROJECT, str(uuid4()), target)
+    with pytest.raises(child_writer.ChildScenarioError, match="belongs to project"):
+        child_writer.write_child(str(uuid4()), CHILD, target)
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, %s, NULL)",
+            (str(uuid4()), PROJECT, CHILD),
+        )
+    with pytest.raises(child_writer.ChildScenarioError, match="has forks"):
+        child_writer.write_child(PROJECT, CHILD, target)
+
+
+def test_a_target_without_parents_is_refused(pair, dsn):
+    _, target = pair
+    target = dict(target)
+    target["block"] = target["block"][target["block"]["id"] != uid("block", "b2")]
+    with pytest.raises(ChangeError, match="have no block"):
+        child_writer.write_child(PROJECT, CHILD, target)
+    assert own_rows(dsn, CHILD) == {"states": {}, "values": [], "elements": set()}

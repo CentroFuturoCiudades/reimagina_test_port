@@ -5,6 +5,7 @@ import geopandas as gpd
 from lyra.sdk import Dependency, RunContext, metric
 
 from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
+from reimagina_test_port.common.revision import CODE_REVISION
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.land_use.calculation import (
     KEYS,
@@ -17,6 +18,7 @@ OUTPUT = "reimagina_land_use_blocks"
 
 @metric(
     name="reimagina_land_use",
+    code_revision=CODE_REVISION,
     description=(
         "Walkability components per block from what its lots are (ULI 'Net "
         "residential density', 'Commercial land use proportion' and 'Land use "

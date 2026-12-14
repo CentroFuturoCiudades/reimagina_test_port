@@ -11,6 +11,7 @@ from lyra.sdk import MetricParameters, metric
 from pydantic import Field
 
 from reimagina_test_port.common.nodes import geometry_crs
+from reimagina_test_port.common.revision import CODE_REVISION, SNAPSHOTS
 from reimagina_test_port.common.schema import (
     ATTRIBUTES,
     IDENTITY,
@@ -99,6 +100,8 @@ def read_snapshot(name: str) -> dict[str, gpd.GeoDataFrame]:
 @metric(
     private=True,
     name="reimagina_prepared_snapshot",
+    code_revision=CODE_REVISION,
+    origins=(SNAPSHOTS,),
     description="Acquire prepared lot and block GeoParquet tables.",
     outputs={
         "reimagina_prepared_lots": LOTS_DECLARATION,
@@ -133,6 +136,8 @@ def read_snapshot_accessibility(name: str) -> dict[str, pd.DataFrame]:
 @metric(
     private=True,
     name="reimagina_prepared_accessibility",
+    code_revision=CODE_REVISION,
+    origins=(SNAPSHOTS,),
     description="Acquire a prepared snapshot's POIs and road network tables.",
     outputs={
         "reimagina_prepared_pois": POIS_DECLARATION,

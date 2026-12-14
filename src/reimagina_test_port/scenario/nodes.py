@@ -30,6 +30,11 @@ from reimagina_test_port.common.nodes import (
     column,
     timed,
 )
+from reimagina_test_port.common.revision import (
+    CODE_REVISION,
+    DATABASE,
+    DATABASE_AND_LAKE,
+)
 from reimagina_test_port.common.schema import (
     ATTRIBUTES,
     NUMERIC_ATTRIBUTES,
@@ -122,6 +127,8 @@ def read_scenario(scenario_id: str) -> dict[str, gpd.GeoDataFrame]:
 @metric(
     private=True,
     name="reimagina_scenario",
+    code_revision=CODE_REVISION,
+    origins=(DATABASE,),
     description="Acquire a scenario's effective lots and blocks from Reimagina.",
     outputs={
         "reimagina_scenario_lots": source_declaration(),
@@ -139,6 +146,8 @@ def scenario_dataset(
 @metric(
     private=True,
     name="reimagina_scenario_pois",
+    code_revision=CODE_REVISION,
+    origins=(DATABASE,),
     description=(
         "Acquire a scenario's present amenities and establishments, one row per "
         "active poi_catalog type whose rule they meet."
@@ -163,6 +172,8 @@ def scenario_pois(
 @metric(
     private=True,
     name="reimagina_road_network",
+    code_revision=CODE_REVISION,
+    origins=(DATABASE_AND_LAKE,),
     description=(
         "Acquire the road network H5 of the scenario's project "
         "(projects.road_network_uri) as node and edge tables."
@@ -237,6 +248,8 @@ def read_elements(
 @metric(
     private=True,
     name="reimagina_scenario_rights_of_way",
+    code_revision=CODE_REVISION,
+    origins=(DATABASE,),
     description=(
         "Acquire a scenario's present streets (right_of_way): whether their "
         "bands.use has a bike lane and a protected one, and their streetlights."
@@ -392,6 +405,7 @@ def write_group(
 
 @metric(
     name="reimagina_scenario_indicators",
+    code_revision=CODE_REVISION,
     description=(
         "Compute a scenario's built-form indicators and write them to Reimagina's "
         "element_state_indicator_value. Only keys active in indicator_catalog are "
@@ -427,6 +441,7 @@ def scenario_indicators(
 
 @metric(
     name="reimagina_scenario_accessibility",
+    code_revision=CODE_REVISION,
     description=(
         "Compute a scenario's accessibility and write it to Reimagina's "
         "element_state_indicator_value, under the same rules as "
@@ -468,6 +483,7 @@ class PopulationAccessWriteParameters(WriteParameters):
 
 @metric(
     name="reimagina_scenario_population_access",
+    code_revision=CODE_REVISION,
     description=(
         "Compute a scenario's population access and write it to Reimagina's "
         "element_state_indicator_value, under the same rules as "
@@ -515,6 +531,7 @@ def block_description(what: str) -> str:
 
 @metric(
     name="reimagina_scenario_land_use",
+    code_revision=CODE_REVISION,
     description=block_description(
         "net residential density, commercial land share and land use mix"
     ),
@@ -537,6 +554,7 @@ def scenario_land_use(
 
 @metric(
     name="reimagina_scenario_streets",
+    code_revision=CODE_REVISION,
     description=block_description(
         "bike lane and street lighting coverage and street connectivity"
     ),
@@ -638,6 +656,8 @@ def composite_calibration():
     handler.__annotations__ = {"parameters": ScenarioParameters, "context": RunContext}
     return metric(
         name=CALIBRATION,
+        code_revision=CODE_REVISION,
+        origins=(DATABASE_AND_LAKE,),
         description=(
             "The composites' calibration of a scenario's project: on a baseline, "
             "each leaf's AMPI reference (its transformed average), compress stats "
@@ -696,6 +716,8 @@ def composite_calibration_write():
 
     @metric(
         name=node,
+        code_revision=CODE_REVISION,
+        origins=(DATABASE_AND_LAKE,),
         description=(
             "Save a baseline's composite calibration (reimagina_composite_"
             "calibration) as its project's JSON in the lake, overwriting it, and "
@@ -797,6 +819,7 @@ def composites_write():
     handler.__annotations__ = {"parameters": WriteParameters, "context": RunContext}
     return metric(
         name="reimagina_scenario_composites",
+        code_revision=CODE_REVISION,
         description=(
             "Compute a scenario's composite indicators and write each one's index "
             f"to Reimagina's element_state_indicator_value as composite_<name> "
@@ -814,6 +837,7 @@ def composites_write():
 
 @metric(
     name="reimagina_scenario_poi_diversity",
+    code_revision=CODE_REVISION,
     description=(
         "Compute a scenario's diversity of each set of destinations and write it "
         "and its reachable jobs to Reimagina's element_state_indicator_value as "
@@ -844,6 +868,8 @@ def scenario_poi_diversity(
 
 @metric(
     name="reimagina_scenario_write",
+    code_revision=CODE_REVISION,
+    origins=(DATABASE,),
     description=(
         "Compute and write a scenario's built-form indicators, accessibility, "
         "population access, POI diversity, land use, streets and composites: "

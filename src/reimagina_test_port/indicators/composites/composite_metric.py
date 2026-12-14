@@ -24,6 +24,7 @@ from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 
 from reimagina_test_port.common import lake
 from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
+from reimagina_test_port.common.revision import CODE_REVISION, LAKE
 from reimagina_test_port.common.schema import IDENTITY, UNITS, identity_columns
 from reimagina_test_port.indicators.accessibility.nodes import ACCESSIBILITY_KEYS
 from reimagina_test_port.indicators.composites import calibration as calibrations
@@ -453,6 +454,7 @@ def composite_metric(
     names = ", ".join(child_name(child) for child in node["children"])
     return metric(
         name=f"reimagina_composite_{node['name']}",
+        code_revision=CODE_REVISION,
         description=(
             f"Composite indicator {node['name']} per {element[:-1]}: the weighted "
             f"Mazziotta-Pareto index ({node.get('phenomenon', 'positive')}) of "
@@ -482,6 +484,8 @@ def boundary_dataset(uri: str, parameters_type: type[MetricParameters]):
     return metric(
         private=True,
         name=BOUNDARY,
+        code_revision=CODE_REVISION,
+        origins=(LAKE,),
         description=f"The area composite indicators are read over: {uri}.",
         outputs={BOUNDARY: TableOutput(
             columns=[column("name", "string", None, "The boundary's URL.")],

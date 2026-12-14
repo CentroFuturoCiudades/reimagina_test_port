@@ -2,9 +2,9 @@
   "factory": "reimagina_test_port.plugin:create_plugin",
   "nodes": [
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Walking accessibility per block, inherited by its lots (exe_reimagina model job). Blocks are origins weighted by the scenario's modelled population; destinations are amenities and establishments, by the poi_catalog rules they meet. Up to five nearest destinations per type within 10 km on the road network at 4.8 km/h. Null means none is reachable.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -851,14 +851,20 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Build a city's baseline elements from the CFC data lake with exe_reimagina's rules: INEGI blocks and census, cadastral lots, normativa, Open Buildings heights, Meta's canopy height (each lot's tree_coverage), the city's amenity layers (normalized into the amenities file) and the DENUE. Blocks are keyed by CVEGEO; lots by their cadastral key. Each DENUE record is an amenity or an establishment by the SCIAN crosswalk; with the amenities file's, they go to the nearest lot within 50 m as a point at its center, and each lot's land use follows from what it holds.",
+      "granularity": "full",
       "inputs": {},
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_baseline",
-      "origins": [],
+      "origins": [
+        {
+          "description": "The CFC data lake and its caches.",
+          "id": "cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_baseline_amenities": {
           "checks": [],
@@ -1459,9 +1465,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Add to an existing baseline scenario, with forks or not, from the same build as reimagina_baseline_write (reimagina_baseline and reimagina_baseline_transit_stops; not the streets): insert the elements of element_types (amenities and establishments of categories, if given) it lacks, with their state and attributes, and add or update update_attributes on the elements it has. Nothing else is changed; forks see the new elements through the baseline. Elements whose lot the baseline lacks are left out. One row per element type, attribute and outcome. Compute indicators afterwards with reimagina_scenario_write, the baseline first.",
+      "granularity": "full",
       "inputs": {
         "amenities": {
           "locations": {},
@@ -1497,7 +1503,13 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_baseline_append",
-      "origins": [],
+      "origins": [
+        {
+          "description": "Reimagina's PostgreSQL and the CFC data lake.",
+          "id": "reimagina_database+cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_baseline_append": {
           "checks": [],
@@ -1679,9 +1691,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Return a city's baseline lots, blocks, amenities, establishments, streets, junctions and transit stops as built from the data lake (reimagina_baseline, reimagina_baseline_streets, reimagina_baseline_transit_stops). Nothing is written to Reimagina's database.",
+      "granularity": "full",
       "inputs": {
         "amenities": {
           "locations": {},
@@ -1729,7 +1741,13 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_baseline_elements",
-      "origins": [],
+      "origins": [
+        {
+          "description": "The CFC data lake and its caches.",
+          "id": "cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_baseline_elements_amenities": {
           "checks": [],
@@ -2690,9 +2708,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "A city's streets as right_of_way elements, one per street of its street network (reimagina_street_network), with streetlights from the block faces near each street and a bike lane band where the street's midpoint lies near one of the city's bike lanes (sources.street_lighting, sources.bike_lanes). With sources.streets.params.refine, the vehicular streets are fitted to the cadastre's lots instead: one right of way per stretch from intersection to intersection, centred between the lot fronts, with bands of the measured width and the lighting and bike lane matches scaled to it; pedestrian streets stay as above. With sources.streets.params.geometry: osm2streets_native, osm2streets draws every street of the network, its section and the junctions between them (junction elements; empty otherwise), and each street has its axis, width and the direction of each band.",
+      "granularity": "full",
       "inputs": {
         "edges": {
           "locations": {},
@@ -2710,7 +2728,13 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_baseline_streets",
-      "origins": [],
+      "origins": [
+        {
+          "description": "The CFC data lake and its caches.",
+          "id": "cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_baseline_junctions": {
           "checks": [],
@@ -3007,14 +3031,20 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "A city's public transport stops as bus_stop and station elements, as the ULI's pt_any: its own layer (sources.transit_stops; Mexicali: IMIP's equipment category transp without the freight terminals) pooled with OpenStreetMap's stops by GHSCI's tags (sources.osm_transit_stops, extracted by scripts/osm_transit.py), each at its own point. Empty without either source.",
+      "granularity": "full",
       "inputs": {},
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_baseline_transit_stops",
-      "origins": [],
+      "origins": [
+        {
+          "description": "The CFC data lake and its caches.",
+          "id": "cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_baseline_transit_stops": {
           "checks": [],
@@ -3163,9 +3193,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Build a city's baseline from the data lake (reimagina_baseline) and write it into an existing baseline scenario of a project: elements, state and attribute values of blocks, lots, amenities, establishments, streets (right_of_way, from reimagina_baseline_streets; left out when the city has none), junctions (junction, from reimagina_baseline_streets; left out when it has none) and transit stops (bus_stop and station, from reimagina_baseline_transit_stops; left out when the city has none), in one transaction. Existing elements are reused unchanged; running it again replaces the scenario's rows. Missing attribute_catalog and indicator_catalog rows are added first; existing ones are left as they are and must be active. Compute indicators afterwards with reimagina_scenario_write.",
+      "granularity": "full",
       "inputs": {
         "amenities": {
           "locations": {},
@@ -3213,7 +3243,13 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_baseline_write",
-      "origins": [],
+      "origins": [
+        {
+          "description": "Reimagina's PostgreSQL and the CFC data lake.",
+          "id": "reimagina_database+cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_baseline_write": {
           "checks": [],
@@ -3437,9 +3473,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Return lot indicators and their block aggregates.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -3784,9 +3820,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator ambient_environment per block: the weighted Mazziotta-Pareto index (positive) of parks, large_public_green_space, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -3967,9 +4003,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator built_environment per block: the weighted Mazziotta-Pareto index (positive) of parks, large_public_green_space, walkability, cycling_infrastructure, street_lighting, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -4198,9 +4234,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "The composites' calibration of a scenario's project: on a baseline, each leaf's AMPI reference (its transformed average), compress stats and, for counts, goalposts, over its blocks; on a fork, the baseline's, read from the JSON its scenario_file row (kind composite_calibration) points to; a fork whose project has none fails.",
+      "granularity": "full",
       "inputs": {
         "diversity": {
           "locations": {},
@@ -4230,7 +4266,13 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_composite_calibration",
-      "origins": [],
+      "origins": [
+        {
+          "description": "Reimagina's PostgreSQL and the CFC data lake.",
+          "id": "reimagina_database+cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_composite_calibration": {
           "checks": [],
@@ -4362,9 +4404,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator community_culture_recreation per block: the weighted Mazziotta-Pareto index (positive) of ccr_any, ccr_any_pct, ccr_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -4555,9 +4597,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator cycling_infrastructure per block: the weighted Mazziotta-Pareto index (positive) of bike_lane_coverage, protected_bike_lane_coverage, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -4732,9 +4774,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator daily_services per block: the weighted Mazziotta-Pareto index (positive) of fresh_food, fresh_food_pct, convenience, convenience_pct, petrol_250m, petrol_250m_pct, fresh_food_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -4965,9 +5007,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator economic_development per block: the weighted Mazziotta-Pareto index (positive) of daily_services, employment, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -5148,9 +5190,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator employment per block: the weighted Mazziotta-Pareto index (positive) of manufacturing_1000m, manufacturing_1000m_pct, reachable_jobs, job_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -5351,9 +5393,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator health_education_care per block: the weighted Mazziotta-Pareto index (positive) of education, education_pct, primary_healthcare, primary_healthcare_pct, care_support, care_support_pct, education_diversity, health_diversity, care_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -5604,9 +5646,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator index per block: the weighted Mazziotta-Pareto index (positive) of social_infrastructure, mobility_transport, economic_development, ambient_environment, built_environment, safety, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "ambient_environment": {
           "locations": {},
@@ -5851,9 +5893,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator large_public_green_space per block: the weighted Mazziotta-Pareto index (positive) of lpugs_500m, lpugs_500m_pct, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -6028,9 +6070,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator mobility_transport per block: the weighted Mazziotta-Pareto index (positive) of daily_services, walkability, cycling_infrastructure, street_lighting, public_transport, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -6259,9 +6301,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator parks per block: the weighted Mazziotta-Pareto index (positive) of public_open_space, public_open_space_pct, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -6436,9 +6478,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator public_transport per block: the weighted Mazziotta-Pareto index (positive) of pt_any_300m, pt_any_300m_pct, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -6613,9 +6655,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator safety per block: the weighted Mazziotta-Pareto index (positive) of cycling_infrastructure, street_lighting, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -6796,9 +6838,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator social_infrastructure per block: the weighted Mazziotta-Pareto index (positive) of daily_services, health_education_care, community_culture_recreation, walkability, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -7011,9 +7053,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator street_lighting per block: the weighted Mazziotta-Pareto index (positive) of street_lighting_coverage, police_2km, fire_3km, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -7204,9 +7246,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Composite indicator walkability per block: the weighted Mazziotta-Pareto index (positive) of net_residential_density, commercial_land_share, land_use_mix, intersection_density, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -7407,9 +7449,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Walkability components per block from what its lots are (ULI 'Net residential density', 'Commercial land use proportion' and 'Land use mix'): homes per hectare of the lots that hold homes (built form's num_housing_units, as density and population), the share of lot area in commerce or office, and the normalised entropy of land uses by area.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -7560,9 +7602,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Calculate built-form indicators for every lot.",
+      "granularity": "full",
       "inputs": {
         "lots": {
           "locations": {},
@@ -7751,9 +7793,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Where each lot joins the road network, as GHSCI: points are their own entry and polygons are entered anywhere along their outline (a point every 20 m within 30 m of a street), each joining the street at its projection on the nearest segment. Shared by the nearest POI distances and the diversity.",
+      "granularity": "full",
       "inputs": {
         "edges": {
           "locations": {},
@@ -7867,9 +7909,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Walking distance over the road network from each lot to the nearest POI of each poi_catalog type, as GHSCI: points are their own entry and polygons are entered anywhere along their outline (a point every 20 m within 30 m of a street); entries join the street at their projection on the nearest segment, every street two-way.",
+      "granularity": "full",
       "inputs": {
         "edges": {
           "locations": {},
@@ -8162,9 +8204,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Diversity of each set of destinations within walking distance: the Shannon entropy of its subcategories, by category, among the POIs within 500 m over the road network, over ln k, k being how many subcategories the set has; and the workers of the establishments within 500 m (reachable jobs). Lots count the POIs their entries reach, walked as in reimagina_nearest_poi_distance; blocks average their lots weighted by population. Job diversity is the ULI's instead: the entropy of the categories of the establishments of each lot, and of each block's lots, over ln of the categories there.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -8513,9 +8555,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Residents with a POI of each poi_catalog type within its coverage distance over the road network, and the average distance to the nearest one (ULI 'Percentage of population with access to <poi> within X meters' and 'Average distance to closest <poi>'). Lots within the distance count their built-form population; blocks add up their lots and average their distances weighted by population.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -9639,14 +9681,20 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Acquire the road network H5 of the scenario's project (projects.road_network_uri) as node and edge tables.",
+      "granularity": "full",
       "inputs": {},
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_road_network",
-      "origins": [],
+      "origins": [
+        {
+          "description": "Reimagina's PostgreSQL and the CFC data lake.",
+          "id": "reimagina_database+cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_road_network_edges": {
           "checks": [],
@@ -9765,14 +9813,20 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Acquire a scenario's effective lots and blocks from Reimagina.",
+      "granularity": "full",
       "inputs": {},
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_scenario",
-      "origins": [],
+      "origins": [
+        {
+          "description": "Reimagina's PostgreSQL.",
+          "id": "reimagina_database",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_scenario_blocks": {
           "checks": [],
@@ -10021,9 +10075,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Compute a scenario's accessibility and write it to Reimagina's element_state_indicator_value, under the same rules as reimagina_scenario_indicators. Only blocks are written: a lot's accessibility is its block's. A fork keeps the baseline's accessibility_<type> where its own differs by less than 0.001. Built-form values are not touched.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -10138,9 +10192,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Save a baseline's composite calibration (reimagina_composite_calibration) as its project's JSON in the lake, overwriting it, and point the baseline's scenario_file row (kind composite_calibration) at it. A fork saves nothing: it reads its project's. A dry run saves nothing either.",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -10152,7 +10206,13 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_scenario_composite_calibration",
-      "origins": [],
+      "origins": [
+        {
+          "description": "Reimagina's PostgreSQL and the CFC data lake.",
+          "id": "reimagina_database+cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_scenario_composite_calibration": {
           "checks": [],
@@ -10257,9 +10317,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Compute a scenario's composite indicators and write each one's index to Reimagina's element_state_indicator_value as composite_<name> (composite_ambient_environment, composite_built_environment, composite_community_culture_recreation, composite_cycling_infrastructure, composite_daily_services, composite_economic_development, composite_employment, composite_health_education_care, composite_index, composite_large_public_green_space, composite_mobility_transport, composite_parks, composite_public_transport, composite_safety, composite_social_infrastructure, composite_street_lighting, composite_walkability), on blocks, under the same rules as reimagina_scenario_indicators. Elements outside the composites' boundary get none. Other indicators are not touched. Their indicator_catalog and indicator_input rows are registered from the tree first, in the same transaction. Runs after the project's calibration is saved (reimagina_scenario_composite_calibration).",
+      "granularity": "full",
       "inputs": {
         "calibration": {
           "locations": {},
@@ -10476,9 +10536,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Compute a scenario's built-form indicators and write them to Reimagina's element_state_indicator_value. Only keys active in indicator_catalog are written; a fork stores only values that differ from its baseline; unchanged values are not rewritten, so repeating it changes nothing. Accessibility values are not touched.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -10599,9 +10659,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Compute a scenario's net residential density, commercial land share and land use mix and write it to Reimagina's element_state_indicator_value, under the same rules as reimagina_scenario_indicators. Only blocks are written; other indicators are not touched.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -10716,9 +10776,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Compute a scenario's diversity of each set of destinations and write it and its reachable jobs to Reimagina's element_state_indicator_value as diversity_<set> and reachable_jobs, under the same rules as reimagina_scenario_indicators. Only blocks are written.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -10833,14 +10893,20 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Acquire a scenario's present amenities and establishments, one row per active poi_catalog type whose rule they meet.",
+      "granularity": "full",
       "inputs": {},
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_scenario_pois",
-      "origins": [],
+      "origins": [
+        {
+          "description": "Reimagina's PostgreSQL.",
+          "id": "reimagina_database",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_scenario_pois": {
           "checks": [],
@@ -10981,9 +11047,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Compute a scenario's population access and write it to Reimagina's element_state_indicator_value, under the same rules as reimagina_scenario_indicators. Only blocks are written, and only the keys of poi_types, so a partial run keeps the stored values of the other types.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -11131,14 +11197,20 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Acquire a scenario's present streets (right_of_way): whether their bands.use has a bike lane and a protected one, and their streetlights.",
+      "granularity": "full",
       "inputs": {},
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_scenario_rights_of_way",
-      "origins": [],
+      "origins": [
+        {
+          "description": "Reimagina's PostgreSQL.",
+          "id": "reimagina_database",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_scenario_rights_of_way": {
           "checks": [],
@@ -11241,9 +11313,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Compute a scenario's bike lane and street lighting coverage and street connectivity and write it to Reimagina's element_state_indicator_value, under the same rules as reimagina_scenario_indicators. Only blocks are written; other indicators are not touched.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},
@@ -11358,9 +11430,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Compute and write a scenario's built-form indicators, accessibility, population access, POI diversity, land use, streets and composites: reimagina_scenario_indicators, reimagina_scenario_accessibility, reimagina_scenario_population_access, reimagina_scenario_poi_diversity, reimagina_scenario_land_use, reimagina_scenario_streets and reimagina_scenario_composites, each in its own transaction. The result adds up all of them.",
+      "granularity": "full",
       "inputs": {
         "accessibility": {
           "locations": {},
@@ -11408,7 +11480,13 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_scenario_write",
-      "origins": [],
+      "origins": [
+        {
+          "description": "Reimagina's PostgreSQL.",
+          "id": "reimagina_database",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_scenario_write": {
           "checks": [],
@@ -11511,14 +11589,20 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Build a city's street network from scratch: OpenStreetMap's ways over the convex hull of the city's blocks plus a margin, within its municipality (sources.streets.boundary_uri), with the city's filter (Mexicali: the ULI's pedestrian network), in its metric CRS. With streets_uri, those streets replace the network inside their zone (zone_uri, or their convex hull) and are sewn to it, as exe_reimagina's Condesa network. The OpenStreetMap download is saved in the lake beside the H5s and read from there by later runs (refresh_osm downloads it again). With network_uri, a file of street lines is the network instead (no download).",
+      "granularity": "full",
       "inputs": {},
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_street_network",
-      "origins": [],
+      "origins": [
+        {
+          "description": "The CFC data lake and its caches.",
+          "id": "cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_street_network_edges": {
           "checks": [],
@@ -11768,9 +11852,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Return a city's street network as built (reimagina_street_network), to inspect it. Nothing is uploaded or written to Reimagina's database.",
+      "granularity": "full",
       "inputs": {
         "edges": {
           "locations": {},
@@ -11788,7 +11872,13 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_street_network_tables",
-      "origins": [],
+      "origins": [
+        {
+          "description": "The CFC data lake and its caches.",
+          "id": "cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_street_network_tables_edges": {
           "checks": [],
@@ -12038,9 +12128,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "Save a city's street network (reimagina_street_network) as the pandana H5 the indicators read, upload it to the city's output_prefix in the lake, named by its contents (an existing file is never overwritten), and set the project's road_network_uri to it. Recompute indicators afterwards with reimagina_scenario_write.",
+      "granularity": "full",
       "inputs": {
         "edges": {
           "locations": {},
@@ -12058,7 +12148,13 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_street_network_write",
-      "origins": [],
+      "origins": [
+        {
+          "description": "Reimagina's PostgreSQL and the CFC data lake.",
+          "id": "reimagina_database+cfc_data_lake",
+          "revision": null
+        }
+      ],
       "outputs": {
         "reimagina_street_network_write": {
           "checks": [],
@@ -12211,9 +12307,9 @@
       "scope": "unpartitioned"
     },
     {
-      "cache": "off",
-      "code_revision": null,
+      "code_revision": "0.1.0",
       "description": "What the streets around each block are like (ULI 'Bicycle lanes coverage', 'Protected bicycle lanes coverage' and 'Presence of street lighting'): of the length of the streets (right_of_way) within 500 m of the block, the share whose bands include a bike lane, of any kind and protected only, and the share that is lit; and how connected they are ('Street connectivity'): intersections per km\u00b2 within 1 km over the road network, from the node nearest the block.",
+      "granularity": "full",
       "inputs": {
         "blocks": {
           "locations": {},

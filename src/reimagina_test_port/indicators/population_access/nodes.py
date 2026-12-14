@@ -25,6 +25,7 @@ from reimagina_test_port.common.nodes import (
     column,
     timed,
 )
+from reimagina_test_port.common.revision import CODE_REVISION
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.common.vocabulary import (
     DESTINATION_COVERAGE_M,
@@ -225,6 +226,7 @@ def population_access_metrics(
     return [
         metric(
             name="reimagina_lot_entries",
+            code_revision=CODE_REVISION,
             description=(
                 "Where each lot joins the road network, as GHSCI: points are their "
                 "own entry and polygons are entered anywhere along their outline (a "
@@ -241,6 +243,7 @@ def population_access_metrics(
         )(entries_handler),
         metric(
             name="reimagina_nearest_poi_distance",
+            code_revision=CODE_REVISION,
             description=(
                 "Walking distance over the road network from each lot to the "
                 "nearest POI of each poi_catalog type, as GHSCI: points are their "
@@ -263,6 +266,7 @@ def population_access_metrics(
         )(distance_handler),
         metric(
             name="reimagina_population_access",
+            code_revision=CODE_REVISION,
             description=(
                 "Residents with a POI of each poi_catalog type within its coverage "
                 "distance over the road network, and the average distance to the "
@@ -468,6 +472,7 @@ def poi_diversity_metric(
     )
     return metric(
         name="reimagina_poi_diversity",
+        code_revision=CODE_REVISION,
         description=(
             "Diversity of each set of destinations within walking distance: the "
             "Shannon entropy of its subcategories, by category, among the POIs "

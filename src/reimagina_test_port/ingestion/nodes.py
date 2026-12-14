@@ -25,6 +25,11 @@ from reimagina_test_port.common.nodes import (
     column,
     timed,
 )
+from reimagina_test_port.common.revision import (
+    CODE_REVISION,
+    DATABASE_AND_LAKE,
+    LAKE,
+)
 from reimagina_test_port.common.schema import UNITS, identity_columns
 from reimagina_test_port.indicators.accessibility.nodes import (
     EDGES_DECLARATION,
@@ -238,6 +243,8 @@ BASELINE_LOT_ATTRIBUTES = [
 @metric(
     private=True,
     name="reimagina_baseline",
+    code_revision=CODE_REVISION,
+    origins=(LAKE,),
     description=(
         "Build a city's baseline elements from the CFC data lake with "
         "exe_reimagina's rules: INEGI blocks and census, cadastral lots, "
@@ -286,6 +293,8 @@ def baseline_dataset(
 
 @metric(
     name="reimagina_baseline_streets",
+    code_revision=CODE_REVISION,
+    origins=(LAKE,),
     description=(
         "A city's streets as right_of_way elements, one per street of its street "
         "network (reimagina_street_network), with streetlights from the block faces "
@@ -378,6 +387,8 @@ def baseline_streets(
 @metric(
     private=True,
     name="reimagina_baseline_transit_stops",
+    code_revision=CODE_REVISION,
+    origins=(LAKE,),
     description=(
         "A city's public transport stops as bus_stop and station elements, as the "
         "ULI's pt_any: its own layer (sources.transit_stops; Mexicali: IMIP's "
@@ -425,6 +436,8 @@ BASELINE_INPUTS = {
 
 @metric(
     name="reimagina_baseline_elements",
+    code_revision=CODE_REVISION,
+    origins=(LAKE,),
     description=(
         "Return a city's baseline lots, blocks, amenities, establishments, "
         "streets, junctions and transit stops as built from the data lake "
@@ -583,6 +596,8 @@ BASELINE_WRITE_DECLARATION = TableOutput(
 
 @metric(
     name="reimagina_baseline_write",
+    code_revision=CODE_REVISION,
+    origins=(DATABASE_AND_LAKE,),
     description=(
         "Build a city's baseline from the data lake (reimagina_baseline) and write "
         "it into an existing baseline scenario of a project: elements, state and "
@@ -750,6 +765,8 @@ def _of_categories(
 
 @metric(
     name="reimagina_baseline_append",
+    code_revision=CODE_REVISION,
+    origins=(DATABASE_AND_LAKE,),
     description=(
         "Add to an existing baseline scenario, with forks or not, from the same "
         "build as reimagina_baseline_write (reimagina_baseline and "
@@ -932,6 +949,8 @@ def _network_input_error(field: str, message: str) -> MetricInputError:
 @metric(
     private=True,
     name="reimagina_street_network",
+    code_revision=CODE_REVISION,
+    origins=(LAKE,),
     description=(
         "Build a city's street network from scratch: OpenStreetMap's ways over "
         "the convex hull of the city's blocks plus a margin, within its "
@@ -1038,6 +1057,8 @@ NETWORK_INPUTS = {
 
 @metric(
     name="reimagina_street_network_tables",
+    code_revision=CODE_REVISION,
+    origins=(LAKE,),
     description=(
         "Return a city's street network as built (reimagina_street_network), to "
         "inspect it. Nothing is uploaded or written to Reimagina's database."
@@ -1103,6 +1124,8 @@ NETWORK_WRITE_DECLARATION = TableOutput(
 
 @metric(
     name="reimagina_street_network_write",
+    code_revision=CODE_REVISION,
+    origins=(DATABASE_AND_LAKE,),
     description=(
         "Save a city's street network (reimagina_street_network) as the pandana "
         "H5 the indicators read, upload it to the city's output_prefix in the "

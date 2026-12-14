@@ -14,6 +14,7 @@ from reimagina_test_port.common.nodes import (
     TableOutput,
     timed,
 )
+from reimagina_test_port.common.revision import CODE_REVISION
 from reimagina_test_port.common.schema import (
     ATTRIBUTES,
     IDENTITY,
@@ -113,12 +114,14 @@ def built_form_metrics(
     return [
         metric(
             name="reimagina_lot_built_form",
+            code_revision=CODE_REVISION,
             description="Calculate built-form indicators for every lot.",
             inputs={"lots": Dependency(lots_output, producer=PRODUCERS[lots_output])},
             outputs={"reimagina_lot_indicators": built_form_declaration()},
         )(lot_handler),
         metric(
             name="reimagina_built_form",
+            code_revision=CODE_REVISION,
             description="Return lot indicators and their block aggregates.",
             inputs={
                 "lots": Dependency(

@@ -7,6 +7,7 @@ import pandas as pd
 from lyra.sdk import Dependency, RunContext, metric
 
 from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
+from reimagina_test_port.common.revision import CODE_REVISION
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.accessibility.model import resolve_access_crs
 from reimagina_test_port.indicators.streets.calculation import (
@@ -21,6 +22,7 @@ OUTPUT = "reimagina_streets_blocks"
 
 @metric(
     name="reimagina_streets",
+    code_revision=CODE_REVISION,
     description=(
         "What the streets around each block are like (ULI 'Bicycle lanes "
         "coverage', 'Protected bicycle lanes coverage' and 'Presence of street "
