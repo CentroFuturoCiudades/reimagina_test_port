@@ -233,6 +233,30 @@ def scenario_package(scenario_id: str) -> tuple[str, str | None] | None:
     return None if row is None else (row[0], row[1])
 
 
+_RECORD_HASH = sql.SQL(
+    "UPDATE {scenario_file} SET content_hash = %s, updated_at = now() "
+    "WHERE kind = %s AND scenario_id = %s::uuid AND content_hash IS NULL"
+).format(scenario_file=sql.Identifier(SCHEMA, "scenario_file"))
+
+
+def package_of(scenario_id: str, cache_dir: Path | None = None) -> CachedPackage | None:
+    """The scenario's own load package, in the cache; None when it has none. A
+    package registered without a hash (the API does not read the files) gets its
+    hash recorded in scenario_file, so any worker can find it by hash."""
+    registered = scenario_package(scenario_id)
+    if registered is None:
+        return None
+    uri, content_hash = registered
+    package = materialize(uri, content_hash, cache_dir=cache_dir)
+    if content_hash is None:
+        with psycopg.connect(resolve_dsn()) as conn:
+            conn.execute(
+                _RECORD_HASH,
+                (package.content_hash, LOAD_PACKAGE_KIND, scenario_id),
+            )
+    return package
+
+
 def resolve(content_hash: str, cache_dir: Path | None = None) -> CachedPackage:
     """The package with that hash: from the cache, else fetched from where
     scenario_file registers it.

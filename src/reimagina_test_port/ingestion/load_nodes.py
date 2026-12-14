@@ -11,7 +11,10 @@ These nodes are in ``create_loading_plugin`` (they need the providers' resources
 in the production graph yet.
 """
 
+import json
+
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 import psycopg
 from lyra.contracts.errors import MetricInputError
@@ -21,7 +24,7 @@ from pydantic import Field
 from reimagina_test_port.catalogs import lyra_adapter, package_cache
 from reimagina_test_port.catalogs.changes import ChangeError
 from reimagina_test_port.catalogs.contracts import ORDER
-from reimagina_test_port.common.nodes import TableOutput, Unit, column
+from reimagina_test_port.common.nodes import TableOutput, Unit, as_declared, column
 from reimagina_test_port.common.revision import CODE_REVISION, DATABASE
 from reimagina_test_port.ingestion import baseline_writer, child_writer
 from reimagina_test_port.ingestion.nodes import (
@@ -187,12 +190,12 @@ def child_packages(
         )
     found = []
     for owner, what in ((row[0], "its base"), (scenario_id, "the child")):
-        registered = package_cache.scenario_package(owner)
-        if registered is None:
+        package = package_cache.package_of(owner)
+        if package is None:
             raise MetricInputError(
                 "reimagina_child_diff", name, f"{what} has no load package."
             )
-        found.append(package_cache.materialize(*registered))
+        found.append(package)
     return row[0], found[0], found[1]
 
 
@@ -275,4 +278,180 @@ def child_load(
     return pd.DataFrame(rows).astype({"dry_run": "boolean"})
 
 
-LOAD_METRICS = [baseline_load, child_diff, child_load]
+# ---------------------------------------------------------------------- plan
+
+PLAN_SUMMARY_DECLARATION = TableOutput(
+    [
+        column("input", "string", None, "Argument of the load metric."),
+        column("provider", "string", None, "Provider to ask the ids from."),
+        column("element_type", "string", None, "Catalog."),
+        column("present", "boolean", None, "Whether the package has the catalog."),
+        column("elements", "integer", Unit.COUNT, "Elements the load asks for."),
+        column("added", "integer", Unit.COUNT, "Elements the child adds."),
+        column("updated", "integer", Unit.COUNT, "Elements the child edits."),
+        column("removed", "integer", Unit.COUNT, "Elements the child removes."),
+    ]
+)
+PLAN_IDS_DECLARATION = TableOutput(
+    [
+        column("input", "string", None, "Argument of the load metric."),
+        column("provider", "string", None, "Provider of the ids."),
+        column("record_id", "string", None, "Provider id (Lyra reserves location_id)."),
+    ]
+)
+PLAN_INTERVENTIONS_DECLARATION = TableOutput(
+    [
+        column("catalog", "string", None, "Provider the intervention applies to."),
+        column("intervention_id", "string", None, "Intervention id."),
+        column("revision", "string", None, "Intervention revision."),
+        column("action", "string", None, "``add`` or ``remove``."),
+        column("record_id", "string", None, "Added or removed provider id."),
+        column("row", "string", None, "JSON record of an addition (geometry as WKT)."),
+    ]
+)
+
+
+def _json_cell(value):
+    if value is None or (isinstance(value, float) and np.isnan(value)):
+        return None
+    if isinstance(value, np.generic):
+        value = value.item()
+    return None if value is pd.NA else value
+
+
+def addition_rows(frame: gpd.GeoDataFrame) -> list[dict]:
+    """The records of an intervention's additions as Lyra takes them in JSON:
+    geometry as WKT, missing values as null."""
+    wkt = frame.geometry.to_wkt(rounding_precision=-1)
+    rows = []
+    for position, record in enumerate(
+        frame.drop(columns="geometry").to_dict("records")
+    ):
+        row = {key: _json_cell(value) for key, value in record.items()}
+        row["geometry"] = wkt.iloc[position]
+        rows.append(row)
+    return rows
+
+
+def load_plan_for(scenario_id: str) -> tuple[lyra_adapter.LoadPlan, str]:
+    """``(plan, "baseline" | "child")`` of the scenario's load package.
+
+    Raises:
+        MetricInputError: no scenario, no package, or an invalid child.
+    """
+    name = "parameters.scenario_id"
+    with psycopg.connect(resolve_dsn()) as conn:
+        row = conn.execute(_PARENT, (scenario_id,)).fetchone()
+    if row is None:
+        raise MetricInputError(
+            "reimagina_load_plan", name, "The scenario does not exist."
+        )
+    if row[0] is None:
+        package = package_cache.package_of(scenario_id)
+        if package is None:
+            raise MetricInputError(
+                "reimagina_load_plan", name, "The scenario has no load package."
+            )
+        return lyra_adapter.baseline_plan(package), "baseline"
+    try:
+        _, base, child = child_packages(scenario_id)
+        return lyra_adapter.child_plan(base, child), "child"
+    except ChangeError as exc:
+        raise MetricInputError("reimagina_load_plan", name, str(exc)) from exc
+
+
+@metric(
+    name="reimagina_load_plan",
+    code_revision=CODE_REVISION,
+    origins=(DATABASE,),
+    description=(
+        "What loading a scenario from its load package asks of Lyra: per catalog, "
+        "the ids to request from the package providers and, for a child, the "
+        "interventions over its base's package, plus the counts. The caller starts "
+        "reimagina_baseline_load or reimagina_child_load with them (Lyra takes the "
+        "ids and interventions in the job)."
+    ),
+    outputs={
+        "reimagina_load_plan_summary": PLAN_SUMMARY_DECLARATION,
+        "reimagina_load_plan_ids": PLAN_IDS_DECLARATION,
+        "reimagina_load_plan_interventions": PLAN_INTERVENTIONS_DECLARATION,
+    },
+)
+def load_plan(parameters: DiffParameters) -> dict[str, pd.DataFrame]:
+    plan, _ = load_plan_for(parameters.scenario_id)
+    summary, ids, interventions = [], [], []
+    for element_type in ORDER:
+        input_name = lyra_adapter.INPUT_NAMES[element_type]
+        provider = lyra_adapter.provider_id(element_type)
+        counts = (
+            plan.changes.catalogs[element_type].counts()
+            if plan.changes and element_type in plan.changes.catalogs
+            else {"add": 0, "update": 0, "remove": 0}
+        )
+        wanted = plan.ids.get(element_type, [])
+        summary.append(
+            {
+                "input": input_name,
+                "provider": provider,
+                "element_type": element_type,
+                "present": element_type in plan.ids,
+                "elements": len(wanted),
+                "added": counts["add"],
+                "updated": counts["update"],
+                "removed": counts["remove"],
+            }
+        )
+        ids.extend(
+            {"input": input_name, "provider": provider, "record_id": i} for i in wanted
+        )
+    for intervention in plan.interventions:
+        base = {
+            "catalog": intervention.catalog,
+            "intervention_id": intervention.id,
+            "revision": intervention.revision,
+        }
+        interventions.extend(
+            {**base, "action": "remove", "record_id": i, "row": None}
+            for i in intervention.remove or []
+        )
+        if intervention.add is not None:
+            for record in addition_rows(intervention.add):
+                interventions.append(
+                    {
+                        **base,
+                        "action": "add",
+                        "record_id": record["location_id"],
+                        "row": json.dumps(record),
+                    }
+                )
+    tables = {
+        "reimagina_load_plan_summary": (
+            pd.DataFrame(summary),
+            PLAN_SUMMARY_DECLARATION,
+        ),
+        "reimagina_load_plan_ids": (
+            pd.DataFrame(ids, columns=["input", "provider", "record_id"]),
+            PLAN_IDS_DECLARATION,
+        ),
+        "reimagina_load_plan_interventions": (
+            pd.DataFrame(
+                interventions,
+                columns=[
+                    "catalog",
+                    "intervention_id",
+                    "revision",
+                    "action",
+                    "record_id",
+                    "row",
+                ],
+            ),
+            PLAN_INTERVENTIONS_DECLARATION,
+        ),
+    }
+    return {
+        name: as_declared(frame, declaration)
+        for name, (frame, declaration) in tables.items()
+    }
+
+
+LOAD_METRICS = [load_plan, baseline_load, child_diff, child_load]

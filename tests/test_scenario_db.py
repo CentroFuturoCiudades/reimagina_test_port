@@ -2096,12 +2096,19 @@ def packages(tmp_path, monkeypatch):
     return base, child
 
 
-def register(dsn: str, scenario_id: str, package, uri: str) -> None:
+def register(
+    dsn: str, scenario_id: str, package, uri: str, *, with_hash: bool = True
+) -> None:
     with psycopg.connect(dsn) as conn:
         conn.execute(
             "INSERT INTO reimagina_urbano.scenario_file "
             "(scenario_id, kind, uri, content_hash) VALUES (%s, %s, %s, %s)",
-            (scenario_id, package_cache.LOAD_PACKAGE_KIND, uri, package.content_hash),
+            (
+                scenario_id,
+                package_cache.LOAD_PACKAGE_KIND,
+                uri,
+                package.content_hash if with_hash else None,
+            ),
         )
 
 
@@ -2276,3 +2283,135 @@ def test_child_diff_refuses_a_baseline_and_a_missing_package(
         )
     assert "no load package" in str(failure.value.__cause__)
     assert base  # (the cache holds the base; the scenario simply has no row)
+
+
+def plan_tables(scenario_id: str) -> dict[str, pd.DataFrame]:
+    result = loading_runner().run(
+        targets={
+            "t": {
+                "metric": "reimagina_load_plan",
+                "parameters": {"scenario_id": scenario_id},
+            }
+        }
+    )
+    return result.targets["t"].tables
+
+
+def plan_from_tables(tables: dict[str, pd.DataFrame]) -> lyra_adapter.LoadPlan:
+    """What the API does with the plan job's result: ids per input, interventions
+    from their records (WKT geometry), and the catalogs the package has."""
+    from lyra.contracts.interventions import InterventionSpec
+    from lyra.data.interventions import Intervention
+
+    summary = tables["reimagina_load_plan_summary"]
+    by_type = dict(zip(summary["input"], summary["element_type"], strict=True))
+    types = {v: k for k, v in lyra_adapter.INPUT_NAMES.items()}
+    ids = {t: [] for t in summary.loc[summary["present"], "element_type"]}
+    for row in tables["reimagina_load_plan_ids"].itertuples():
+        ids[by_type[row.input]].append(row.record_id)
+    plan_ = lyra_adapter.LoadPlan(ids)
+    records = tables["reimagina_load_plan_interventions"]
+    for (catalog, identifier, revision), group in records.groupby(
+        ["catalog", "intervention_id", "revision"]
+    ):
+        added = [json.loads(r) for r in group.loc[group["action"] == "add", "row"]]
+        removed = group.loc[group["action"] == "remove", "record_id"].tolist()
+        InterventionSpec(  # what Lyra's HTTP job takes: strict JSON
+            id=identifier, catalog=catalog, revision=revision, add=added, remove=removed
+        )
+        frame = None
+        if added:
+            frame = pd.DataFrame(added).drop(columns="geometry")
+            schema = lyra_adapter.PROVIDERS[
+                catalog.removeprefix(lyra_adapter.PROVIDER_PREFIX)
+            ].schema
+            for name, column in schema.columns.items():
+                if name in frame and column.dtype.type == "float64":
+                    frame[name] = pd.to_numeric(frame[name]).astype("float64")
+            frame = gpd.GeoDataFrame(frame)
+            frame = frame.set_geometry(
+                gpd.GeoSeries.from_wkt([r["geometry"] for r in added], crs=4326),
+                crs=4326,
+            )
+        plan_.interventions.append(
+            Intervention(
+                catalog=catalog,
+                id=identifier,
+                revision=revision,
+                add=frame,
+                remove=removed or None,
+            )
+        )
+    assert set(types) == set(lyra_adapter.INPUT_NAMES.values())
+    return plan_
+
+
+def test_the_load_plan_job_gives_what_the_load_job_needs(new_baseline, packages, dsn):
+    base, child = packages
+    # A baseline: every element of its package, nothing else.
+    register(dsn, NEW_BASELINE, base, str(base.path))
+    tables = plan_tables(NEW_BASELINE)
+    baseline = plan_from_tables(tables)
+    assert baseline.ids == lyra_adapter.baseline_plan(base).ids
+    assert baseline.interventions == []
+    summary = tables["reimagina_load_plan_summary"].set_index("element_type")
+    assert (
+        summary.loc["lot", "elements"] == 3 and not summary.loc["junction", "present"]
+    )
+
+    run_load("reimagina_baseline_load", baseline, NEW_BASELINE)
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, %s, NULL)",
+            (CHILD, PROJECT, NEW_BASELINE),
+        )
+    register(dsn, CHILD, child, str(child.path))
+
+    # A child: the plan the job returns loads the child like the adapter's own plan.
+    tables = plan_tables(CHILD)
+    summary = tables["reimagina_load_plan_summary"].set_index("element_type")
+    assert summary.loc["lot", ["added", "updated", "removed"]].tolist() == [1, 1, 1]
+    assert summary.loc["amenity", "present"] and summary.loc["amenity", "elements"] == 0
+    from_job = plan_from_tables(tables)
+    direct = lyra_adapter.child_plan(base, child)
+    assert from_job.ids == direct.ids and from_job.catalogs == direct.catalogs
+    assert {(i.catalog, i.revision) for i in from_job.interventions} == {
+        (i.catalog, i.revision) for i in direct.interventions
+    }
+    run_load("reimagina_child_load", from_job, CHILD)
+    own = own_rows(dsn, CHILD)
+    assert {i for i, gone in own["states"].items() if gone} == {
+        uid("lot", "l2"),
+        uid("amenity", "a1"),
+    }
+    assert own["elements"] == {uid("lot", "l4"), uid("establishment", "e3")}
+
+
+def test_the_load_plan_job_refuses_a_scenario_without_package(new_baseline, dsn):
+    with pytest.raises(GraphExecutionError) as failure:
+        plan_tables(NEW_BASELINE)
+    assert "no load package" in str(failure.value.__cause__)
+
+
+def test_the_plan_job_records_the_hash_of_a_package_registered_without_it(
+    new_baseline, packages, dsn
+):
+    base, _ = packages
+    # The API registers the folder without reading it: no hash yet.
+    folder = base.path.parent.parent / "base"  # the uploaded folder, not the cache
+    register(dsn, NEW_BASELINE, base, str(folder), with_hash=False)
+    tables = plan_tables(NEW_BASELINE)
+    with psycopg.connect(dsn) as conn:
+        recorded = conn.execute(
+            "SELECT content_hash FROM reimagina_urbano.scenario_file "
+            "WHERE scenario_id = %s",
+            (NEW_BASELINE,),
+        ).fetchone()[0]
+    assert recorded == base.content_hash
+    assert (
+        tables["reimagina_load_plan_ids"]["record_id"]
+        .str.startswith(base.content_hash + ":")
+        .all()
+    )
+    # Any other worker finds the package by that hash.
+    assert package_cache.registered_uri(base.content_hash) == str(folder)
