@@ -15,6 +15,7 @@ Production (``create_plugin``) runs over Reimagina scenarios; the snapshot graph
 from lyra.sdk import PluginDefinition
 
 from reimagina_test_port import snapshot
+from reimagina_test_port.catalogs import lyra_adapter
 from reimagina_test_port.common.nodes import geometry_crs
 from reimagina_test_port.common.vocabulary import DESTINATION_COVERAGE_M
 from reimagina_test_port.indicators.accessibility.nodes import accessibility_metric
@@ -26,6 +27,7 @@ from reimagina_test_port.indicators.population_access.nodes import (
     population_access_metrics,
 )
 from reimagina_test_port.indicators.streets import nodes as streets_nodes
+from reimagina_test_port.ingestion import load_nodes
 from reimagina_test_port.ingestion import nodes as ingestion_nodes
 from reimagina_test_port.scenario import nodes as scenario_nodes
 from reimagina_test_port.scenario import source as scenario_source
@@ -87,6 +89,16 @@ def create_plugin() -> PluginDefinition:
             ingestion_nodes.street_network_tables,
             ingestion_nodes.street_network_write,
         ]
+    )
+
+
+def create_loading_plugin() -> PluginDefinition:
+    """Load a project from a package: the package providers and the load metrics.
+
+    Apart from ``create_plugin`` while the providers' resources (the cache directory)
+    are not configured in the deployment."""
+    return PluginDefinition(
+        metrics=load_nodes.LOAD_METRICS, resources=lyra_adapter.resources()
     )
 
 

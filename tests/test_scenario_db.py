@@ -26,10 +26,11 @@ from shapely.geometry import LineString, Point, box
 from test_catalogs import build as build_package
 
 from reimagina_test_port import plugin
+from reimagina_test_port.catalogs import lyra_adapter, package_cache
 from reimagina_test_port.catalogs.changes import ChangeError
 from reimagina_test_port.catalogs.contracts import CATALOGS
 from reimagina_test_port.catalogs.ids import element_uuid
-from reimagina_test_port.catalogs.package import read_package
+from reimagina_test_port.catalogs.package import read_package, write_manifest
 from reimagina_test_port.common import lake, schema
 from reimagina_test_port.indicators.accessibility import model as accessibility
 from reimagina_test_port.indicators.accessibility import nodes as accessibility_nodes
@@ -2063,3 +2064,215 @@ def test_a_target_without_parents_is_refused(pair, dsn):
     with pytest.raises(ChangeError, match="have no block"):
         child_writer.write_child(PROJECT, CHILD, target)
     assert own_rows(dsn, CHILD) == {"states": {}, "values": [], "elements": set()}
+
+
+# ------------------------------------------- loading through Lyra (task1.2, H3)
+
+
+def write_folder(tables: dict, folder, name: str):
+    """A package folder holding ``tables`` (as ``read_package(...).tables``)."""
+    folder.mkdir(parents=True)
+    for element_type, table in tables.items():
+        table.reset_index(drop=True).to_parquet(
+            folder / CATALOGS[element_type].filename
+        )
+    write_manifest(folder, name)
+    return folder
+
+
+@pytest.fixture
+def packages(tmp_path, monkeypatch):
+    """A base package, a child package that edits it, and the cache they live in."""
+    monkeypatch.setenv(package_cache.CACHE_ENV_VAR, str(tmp_path / "cache"))
+    source = read_package(build_package(tmp_path / "src"))
+    base_tables = {t: table.copy() for t, table in source.tables.items()}
+    plan(source.tables)
+    base = package_cache.materialize(
+        write_folder(base_tables, tmp_path / "base", "ciudad")
+    )
+    child = package_cache.materialize(
+        write_folder(source.tables, tmp_path / "child", "ciudad-plan")
+    )
+    return base, child
+
+
+def register(dsn: str, scenario_id: str, package, uri: str) -> None:
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenario_file "
+            "(scenario_id, kind, uri, content_hash) VALUES (%s, %s, %s, %s)",
+            (scenario_id, package_cache.LOAD_PACKAGE_KIND, uri, package.content_hash),
+        )
+
+
+def loading_runner() -> LocalRunner:
+    return LocalRunner.from_definitions(
+        {"reimagina-test-port": plugin.create_loading_plugin()}
+    )
+
+
+def run_load(metric: str, plan_: lyra_adapter.LoadPlan, scenario_id: str, **extra):
+    result = loading_runner().run(
+        targets={
+            "t": {
+                "metric": metric,
+                "inputs": plan_.targets_inputs(),
+                "parameters": {
+                    "project_id": PROJECT,
+                    "scenario_id": scenario_id,
+                    **plan_.parameters(),
+                    **extra,
+                },
+            }
+        },
+        interventions=plan_.interventions,
+    )
+    return result.targets["t"].tables[metric]
+
+
+def test_baseline_load_through_lyra_equals_the_direct_load(new_baseline, packages, dsn):
+    base, _ = packages
+    summary = run_load(
+        "reimagina_baseline_load", lyra_adapter.baseline_plan(base), NEW_BASELINE
+    )
+    assert summary.iloc[0][["blocks", "lots", "amenities", "establishments"]].tolist() == [
+        2, 3, 1, 2,
+    ]  # fmt: skip
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, NULL, NULL)",
+            (SEPARATE, PROJECT),
+        )
+    direct = read_package(base.path.parent.parent / "base")
+    baseline_writer.write_baseline(
+        PROJECT,
+        SEPARATE,
+        direct.to_writer_tables(PROJECT),
+        ingestion_nodes.BASELINE_ATTRIBUTES,
+        isolate_ids=True,
+    )
+    loaded, separate = effective(NEW_BASELINE), effective(SEPARATE)
+    for element_type in TYPES:
+        pd.testing.assert_frame_equal(
+            loaded[element_type], separate[element_type], check_dtype=False
+        )
+    # The package's prefix never reaches the database; the file's id is the reference.
+    with psycopg.connect(dsn) as conn:
+        refs = {
+            row[0]
+            for row in conn.execute(
+                "SELECT source_record_ref FROM reimagina_urbano.elements "
+                "WHERE type = 'lot' AND origin_scenario_id IS NULL "
+                "OR origin_scenario_id = %s",
+                (NEW_BASELINE,),
+            )
+        }
+    assert {"ciudad:l1", "ciudad:l2", "ciudad:l3"} <= refs
+    assert not any(base.content_hash in (r or "") for r in refs)
+    # A second run writes again (the node reads the database: Lyra does not reuse it).
+    again = run_load(
+        "reimagina_baseline_load", lyra_adapter.baseline_plan(base), NEW_BASELINE
+    )
+    assert again.iloc[0]["elements"] == summary.iloc[0]["elements"]
+
+
+def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
+    new_baseline, packages, dsn
+):
+    base, child = packages
+    run_load("reimagina_baseline_load", lyra_adapter.baseline_plan(base), NEW_BASELINE)
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, %s, NULL), "
+            "(%s, %s, NULL, NULL)",
+            (CHILD, PROJECT, NEW_BASELINE, SEPARATE, PROJECT),
+        )
+    register(dsn, NEW_BASELINE, base, str(base.path))
+    register(dsn, CHILD, child, str(child.path))
+
+    diff_result = loading_runner().run(
+        targets={
+            "t": {
+                "metric": "reimagina_child_diff",
+                "parameters": {"scenario_id": CHILD},
+            }
+        }
+    )
+    counts_by_type = (
+        diff_result.targets["t"]
+        .tables["reimagina_child_diff"]
+        .set_index("element_type")
+    )
+    assert counts_by_type.loc["lot", ["added", "updated", "removed"]].tolist() == [
+        1,
+        1,
+        1,
+    ]
+    assert counts_by_type.loc["amenity", "removed"] == 1
+
+    child_plan = lyra_adapter.child_plan(base, child)
+    summary = run_load("reimagina_child_load", child_plan, CHILD).set_index(
+        "element_type"
+    )
+    assert summary.loc["lot", ["added", "updated", "removed"]].tolist() == [1, 1, 1]
+
+    # The same rows as the direct writer (H2): only the differences.
+    own = own_rows(dsn, CHILD)
+    assert {i for i, gone in own["states"].items() if gone} == {
+        uid("lot", "l2"),
+        uid("amenity", "a1"),
+    }
+    assert own["elements"] == {uid("lot", "l4"), uid("establishment", "e3")}
+    assert uid("lot", "l3") not in own["states"]
+
+    # And the same again: the child is replaced by identical rows.
+    first = own_rows(dsn, CHILD)
+    run_load("reimagina_child_load", child_plan, CHILD)
+    assert own_rows(dsn, CHILD) == first
+
+    direct = read_package(child.path.parent.parent / "child")
+    baseline_writer.write_baseline(
+        PROJECT,
+        SEPARATE,
+        direct.to_writer_tables(PROJECT),
+        ingestion_nodes.BASELINE_ATTRIBUTES,
+        isolate_ids=True,
+    )
+    loaded, separate = effective(CHILD), effective(SEPARATE)
+    for element_type in TYPES:
+        pd.testing.assert_frame_equal(
+            loaded[element_type], separate[element_type], check_dtype=False
+        )
+
+
+def test_child_diff_refuses_a_baseline_and_a_missing_package(
+    new_baseline, packages, dsn
+):
+    base, _ = packages
+    with pytest.raises(GraphExecutionError) as failure:
+        loading_runner().run(
+            targets={
+                "t": {
+                    "metric": "reimagina_child_diff",
+                    "parameters": {"scenario_id": NEW_BASELINE},
+                }
+            }
+        )
+    assert isinstance(failure.value.__cause__, MetricInputError)
+    assert "baseline" in str(failure.value.__cause__)
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, %s, NULL)",
+            (CHILD, PROJECT, NEW_BASELINE),
+        )
+    with pytest.raises(GraphExecutionError) as failure:
+        loading_runner().run(
+            targets={
+                "t": {
+                    "metric": "reimagina_child_diff",
+                    "parameters": {"scenario_id": CHILD},
+                }
+            }
+        )
+    assert "no load package" in str(failure.value.__cause__)
+    assert base  # (the cache holds the base; the scenario simply has no row)
