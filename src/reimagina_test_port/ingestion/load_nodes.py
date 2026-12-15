@@ -7,8 +7,8 @@ caller asks for them with a ``LoadPlan``: a baseline loads its whole package, a 
 loads its base's package plus the interventions of its own. The database sees only
 the project's ids (``uuid5``), never the package prefix.
 
-These nodes are in ``create_loading_plugin`` (they need the providers' resources), not
-in the production graph yet.
+These nodes are in the production graph (``create_plugin``), with the providers as its
+resources.
 """
 
 import json

@@ -34,8 +34,14 @@ from reimagina_test_port.scenario import source as scenario_source
 
 
 def create_plugin() -> PluginDefinition:
-    """Production graph over Reimagina scenarios; registers without connecting."""
+    """Production graph over Reimagina scenarios; registers without connecting.
+
+    Includes the load metrics and their package providers (one resource per
+    catalog): their only setting, the cache directory, is optional
+    (``REIMAGINA_PACKAGE_CACHE``), so the deployment's ``lyra.toml`` needs no
+    ``[resources]``."""
     return PluginDefinition(
+        resources=lyra_adapter.resources(),
         metrics=[
             scenario_nodes.scenario_dataset,
             scenario_nodes.scenario_pois,
@@ -88,17 +94,8 @@ def create_plugin() -> PluginDefinition:
             ingestion_nodes.street_network,
             ingestion_nodes.street_network_tables,
             ingestion_nodes.street_network_write,
-        ]
-    )
-
-
-def create_loading_plugin() -> PluginDefinition:
-    """Load a project from a package: the package providers and the load metrics.
-
-    Apart from ``create_plugin`` while the providers' resources (the cache directory)
-    are not configured in the deployment."""
-    return PluginDefinition(
-        metrics=load_nodes.LOAD_METRICS, resources=lyra_adapter.resources()
+            *load_nodes.LOAD_METRICS,
+        ],
     )
 
 

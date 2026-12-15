@@ -2154,9 +2154,7 @@ def register(
 
 
 def loading_runner() -> LocalRunner:
-    return LocalRunner.from_definitions(
-        {"reimagina-test-port": plugin.create_loading_plugin()}
-    )
+    return LocalRunner.from_definitions({"reimagina-test-port": plugin.create_plugin()})
 
 
 def run_load(metric: str, plan_: lyra_adapter.LoadPlan, scenario_id: str, **extra):

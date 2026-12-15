@@ -142,7 +142,7 @@ the image's entrypoint (`docker/entrypoint.sh`) writes to
 
 ## Load packages (task1.2)
 
-The load metrics (`create_loading_plugin`) read each scenario's package from the
+The load metrics (in `create_plugin`) read each scenario's package from the
 folder registered in `scenario_file` (`kind = load_package`), a local path or an
 `az://<container>/<path>` URI, and keep a validated copy in a local cache by content
 hash. The worker needs:
