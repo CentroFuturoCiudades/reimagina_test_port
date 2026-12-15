@@ -6,9 +6,10 @@ Lots and POIs are reached through their entries. A point is its own entry; a pol
 can be entered anywhere along its outline: a point every ``ENTRY_SPACING_M`` metres,
 keeping those within ``ENTRY_TOLERANCE_M`` of a street (the closest one when none
 is). Each entry joins the street at its projection on the nearest segment. The
-distance from a lot to the nearest POI is the shortest walk from one of its entries to
-one of the POIs' entries: straight to the street, along the network (every street
-two-way) and straight from the street. Null beyond ``max_distance``.
+distance from a lot to the nearest POI is the shortest walk from where one of its
+entries joins the street to one of the POIs' entries: along the network (every street
+two-way) and straight from the street. As GHSCI's sample points, the walk starts on
+the street: the lot's own way to it does not count. Null beyond ``max_distance``.
 
 ``population_access`` counts the built-form population of lots within each type's
 coverage distance as having access. A block adds up its lots and averages their
@@ -228,11 +229,7 @@ def _to_nearest(
     walk = np.fmin(
         walk, direct.groupby(same["index"]).min().reindex(origins.index).to_numpy()
     )
-    distance = (
-        pd.Series(walk + origins["offset"].to_numpy())
-        .groupby(origins["owner"].to_numpy())
-        .min()
-    )
+    distance = pd.Series(walk).groupby(origins["owner"].to_numpy()).min()
     distance = distance.where(distance <= max_distance)
     result[distance.index.to_numpy()] = distance.to_numpy()
     return result

@@ -35,7 +35,7 @@ from reimagina_test_port.indicators.population_access.access_calculation import 
 )
 from reimagina_test_port.indicators.population_access.diversity_calculation import (
     diversity,
-    entropy,
+    poi_diversity,
     reached,
     within_lots,
 )
@@ -462,30 +462,33 @@ def poi_diversity_metric(
                 is_job = element_types.loc[subcategory.index] == JOBS_ELEMENT
                 subcategory = subcategory[is_job.to_numpy()]
             rows = subcategory.index
+            walk = (
+                lots,
+                places.geometry.loc[rows],
+                subcategory,
+                network,
+                crs,
+                DIVERSITY_M,
+            )
             with timed(f"{name} diversity", context.logger):
-                counts, totals, measured = reached(
-                    lots,
-                    places.geometry.loc[rows],
-                    subcategory,
-                    network,
-                    crs,
-                    DIVERSITY_M,
-                    origins,
-                    workers.loc[rows] if name == JOBS_SET else None,
-                )
-                values[f"diversity_{name}"] = diversity(
-                    lots, blocks, entropy(counts, measured, len(subcategories))
-                )
-            if name == JOBS_SET:
-                values[REACHABLE_JOBS_KEY] = diversity(
-                    lots, blocks, np.where(measured, totals, np.nan)
-                )
+                if name != JOBS_SET:
+                    values[f"diversity_{name}"] = diversity(
+                        lots,
+                        blocks,
+                        poi_diversity(*walk, len(subcategories), origins),
+                    )
+                    continue
                 # Its diversity is the ULI's: within the lots, not the walk's.
                 jobs = (element_types == JOBS_ELEMENT) & categories.isin(
                     list(subcategories)
                 )
                 values[JOBS_KEY] = within_lots(
                     lots, blocks, parents[jobs], categories[jobs]
+                )
+                # The walk from the lots' entries adds up the workers.
+                _, totals, measured = reached(*walk, origins, workers.loc[rows])
+                values[REACHABLE_JOBS_KEY] = diversity(
+                    lots, blocks, np.where(measured, totals, np.nan)
                 )
         return {
             f"reimagina_poi_diversity_{name}": source[IDENTITY + ["geometry"]].assign(
@@ -507,9 +510,11 @@ def poi_diversity_metric(
             "Shannon entropy of its subcategories, by category, among the POIs "
             "within 500 m over the road network, over ln k, k being how many "
             "subcategories the set has; and the workers of the establishments "
-            "within 500 m (reachable jobs). Lots count the POIs their entries "
-            "reach, walked as in reimagina_nearest_poi_distance; blocks average "
-            "their lots weighted by population. Job diversity is the ULI's "
+            "within 500 m (reachable jobs). As GHSCI, the POIs are counted at the "
+            "network's nodes: a lot's entry takes the counts of its segment's two "
+            "nodes, the nearer the more, and the lot averages its entries; blocks "
+            "average their lots weighted by population. Reachable jobs are walked "
+            "from the lots' entries. Job diversity is the ULI's "
             "instead: the entropy of the categories of the establishments of each "
             "lot, and of each block's lots, over ln of the categories there."
         ),

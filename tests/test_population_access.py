@@ -102,22 +102,24 @@ POINT = gpd.GeoSeries([Point(120, 8)], crs=CRS)
 
 def test_same_segment_walks_along_it():
     distance = nearest_distances(LOTS, {"x": POINT}, street(), CRS, 10_000)["x"]
-    # 5 m to the street, along it, 8 m to the point; the third lot has no entry
-    # within 30 m of a street, so its closest one (80 m from x=400) is used.
-    np.testing.assert_allclose(distance, [73, 43, 80 + 200 + 280 + 8])
+    # From where the lot joins the street (its 5 m to it do not count), along it,
+    # 8 m to the point; the third lot has no entry within 30 m of a street, so its
+    # closest one (80 m from x=400) is used.
+    np.testing.assert_allclose(distance, [68, 38, 200 + 280 + 8])
 
 
 def test_beyond_the_search_limit_is_null():
     distance = nearest_distances(LOTS, {"x": POINT}, street(), CRS, 100)["x"]
-    np.testing.assert_allclose(distance, [73, 43, np.nan])
+    np.testing.assert_allclose(distance, [68, 38, np.nan])
 
 
 def test_polygons_are_entered_by_their_nearest_side():
     park = gpd.GeoSeries([box(405, 50, 605, 350)], crs=CRS)
     distance = nearest_distances(LOTS, {"x": park}, street(), CRS, 10_000)["x"]
     # To x=400, up the side street to the park's corner (y=50), 5 m in; the third
-    # lot reaches the west side at y=210, its nearest outline point every 20 m.
-    np.testing.assert_allclose(distance, [5 + 340 + 50 + 5, 5 + 230 + 50 + 5, 95])
+    # lot joins the side street 10 m along it from the west side's outline point
+    # at y=210 (one every 20 m).
+    np.testing.assert_allclose(distance, [340 + 50 + 5, 230 + 50 + 5, 10 + 5])
 
 
 def test_shared_entries_follow_the_lot_ids():
