@@ -9,6 +9,7 @@ import importlib.util
 import json
 import logging
 import os
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from uuid import uuid4
@@ -2032,6 +2033,52 @@ def test_write_child_stores_only_the_differences(pair, dsn):
     assert uid("lot", "l3") not in own["states"]
     assert {"land_use", "area", "num_levels"} <= set(by_element[uid("lot", "l4")])
     assert result.attribute_values == len(own["values"])
+
+
+STATISTICS_TABLES = ("elements", "element_state", "element_state_attribute_value")
+
+
+def analyze_counts(dsn: str) -> dict[str, int]:
+    """How many times each element table was analyzed by hand (ANALYZE)."""
+    with psycopg.connect(dsn) as conn:
+        return dict(
+            conn.execute(
+                "SELECT relname, analyze_count FROM pg_stat_user_tables "
+                "WHERE schemaname = 'reimagina_urbano' AND relname = ANY(%s)",
+                (list(STATISTICS_TABLES),),
+            ).fetchall()
+        )
+
+
+def analyzed_since(dsn: str, before: dict[str, int]) -> bool:
+    # The statistics view may show the ANALYZE a moment later.
+    for _ in range(50):
+        now = analyze_counts(dsn)
+        if all(now[t] > before.get(t, 0) for t in STATISTICS_TABLES):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def test_writers_refresh_the_element_statistics(new_baseline, dsn, tmp_path):
+    base, target = package_after(tmp_path, "p", plan)
+    before = analyze_counts(dsn)
+    baseline_writer.write_baseline(
+        PROJECT, NEW_BASELINE, base, ingestion_nodes.BASELINE_ATTRIBUTES, dry_run=True
+    )
+    assert not analyzed_since(dsn, before)  # a dry run writes nothing
+    baseline_writer.write_baseline(
+        PROJECT, NEW_BASELINE, base, ingestion_nodes.BASELINE_ATTRIBUTES
+    )
+    assert analyzed_since(dsn, before)
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, %s, NULL)",
+            (CHILD, PROJECT, NEW_BASELINE),
+        )
+    before = analyze_counts(dsn)
+    child_writer.write_child(PROJECT, CHILD, target)
+    assert analyzed_since(dsn, before)
 
 
 def test_a_child_equals_a_baseline_loaded_with_the_package(pair, dsn):

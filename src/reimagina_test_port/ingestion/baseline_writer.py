@@ -19,6 +19,7 @@ touching nothing else; forks see the new elements through the baseline.
 """
 
 import json
+import logging
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -33,6 +34,8 @@ from reimagina_test_port.ingestion import catalogs
 from reimagina_test_port.scenario import contract
 from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn
 
+logger = logging.getLogger(__name__)
+
 _TABLES = {
     name: sql.Identifier(SCHEMA, name)
     for name in (
@@ -44,6 +47,30 @@ _TABLES = {
         "attribute_catalog",
     )
 }
+
+# The API reads a scenario's elements by joining these tables. If their statistics
+# do not know the rows just written (a new project adds too few for autovacuum's
+# threshold), the planner takes the scenario for ~1 row and the API's geometry query
+# crawls. ANALYZE samples each table (seconds even with tens of millions of rows); a
+# lock it cannot get in time only skips it, as the scenario writer does.
+_ANALYZE_LOCK_TIMEOUT = "5s"
+_STATISTICS_TABLES = ("elements", "element_state", "element_state_attribute_value")
+
+
+def refresh_element_statistics(conn: psycopg.Connection) -> None:
+    """ANALYZE the element tables after a write, so the API plans it right."""
+    try:
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
+                sql.SQL("SET LOCAL lock_timeout = {}").format(
+                    sql.Literal(_ANALYZE_LOCK_TIMEOUT)
+                )
+            )
+            for name in _STATISTICS_TABLES:
+                cur.execute(sql.SQL("ANALYZE {}").format(_TABLES[name]))
+    except psycopg.Error as error:
+        logger.warning("ANALYZE of the element tables failed: %s", error)
+
 
 _INSERT_ELEMENTS = sql.SQL(
     """
@@ -324,6 +351,7 @@ def write_baseline(
             conn.rollback()
         else:
             conn.commit()
+            refresh_element_statistics(conn)
     return {
         "elements": sum(len(table) for table in tables.values()),
         "elements_created": created,

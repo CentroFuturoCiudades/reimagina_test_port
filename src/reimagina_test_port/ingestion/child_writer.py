@@ -29,7 +29,10 @@ from reimagina_test_port.catalogs.contracts import CATALOGS
 from reimagina_test_port.ingestion.baseline_writer import (
     _TABLES as _BASELINE_TABLES,
 )
-from reimagina_test_port.ingestion.baseline_writer import _encode
+from reimagina_test_port.ingestion.baseline_writer import (
+    _encode,
+    refresh_element_statistics,
+)
 from reimagina_test_port.scenario import contract
 from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn
 
@@ -373,4 +376,5 @@ def write_child(
             conn.rollback()
         else:
             conn.commit()
+            refresh_element_statistics(conn)
     return ChildResult(changes, len(values), dry_run)
