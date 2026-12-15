@@ -139,3 +139,17 @@ deploy identities are Terraform in reimagina_urbano_api (`infra/modules/lyra`,
 `infra/envs/dev`, `infra/envs/stg`, `infra/envs/prod`). There `lyra.toml` arrives as the `LYRA_TOML` secret, which
 the image's entrypoint (`docker/entrypoint.sh`) writes to
 `/lyra_data/config/lyra.toml`; Compose mounts the file instead.
+
+## Load packages (task1.2)
+
+The load metrics (`create_loading_plugin`) read each scenario's package from the
+folder registered in `scenario_file` (`kind = load_package`), a local path or an
+`az://<container>/<path>` URI, and keep a validated copy in a local cache by content
+hash. The worker needs:
+
+| Variable | Meaning |
+|---|---|
+| `REIMAGINA_PACKAGE_CACHE` | Cache directory (ephemeral disk; least recently used packages are pruned) |
+| `REIMAGINA_PACKAGE_ACCOUNT` | Storage account of the uploads. Not set: the data lake's account (`cfcetlsadls`) |
+| `REIMAGINA_PACKAGE_SAS_TOKEN` | Optional SAS token for that account (read and list). Not set: the managed identity (`DefaultAzureCredential`), which needs *Storage Blob Data Reader* on the container |
+| `REIMAGINA_PACKAGE_CONNECTION_STRING` | Local runs only (Azurite or a key); wins over the others |

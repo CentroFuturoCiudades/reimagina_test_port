@@ -18,9 +18,10 @@ import logging
 import os
 import shutil
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import geopandas as gpd
 import psycopg
@@ -33,6 +34,12 @@ from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn
 logger = logging.getLogger(__name__)
 
 CACHE_ENV_VAR = "REIMAGINA_PACKAGE_CACHE"
+# Where ``az://`` packages are read from. Not the data lake's account: the uploads
+# live in their own (``az://<container>/<path>``). Without any of these the lake's
+# account and credential are used.
+ACCOUNT_ENV_VAR = "REIMAGINA_PACKAGE_ACCOUNT"
+SAS_ENV_VAR = "REIMAGINA_PACKAGE_SAS_TOKEN"
+CONNECTION_STRING_ENV_VAR = "REIMAGINA_PACKAGE_CONNECTION_STRING"
 LOAD_PACKAGE_KIND = "load_package"
 # Cached packages beyond this size are removed, least recently used first.
 DEFAULT_MAX_BYTES = 8 * 1024**3
@@ -95,10 +102,35 @@ def _locked(cache_dir: Path, content_hash: str) -> Iterator[None]:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def _fetch_azure(uri: str, directory: Path) -> Path:
-    from reimagina_test_port.common import lake
+def storage_options(env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """``adlfs`` options to read the packages' storage account.
 
-    lake.filesystem().get(uri.rstrip("/") + "/", str(directory), recursive=True)
+    In order: a connection string (Azurite or a key, for local runs), the package
+    account with a SAS token (``?`` optional), the package account with the managed
+    identity / ``az login`` (``DefaultAzureCredential``), or, with none set, the data
+    lake's account and credential.
+    """
+    env = os.environ if env is None else env
+    if connection_string := env.get(CONNECTION_STRING_ENV_VAR):
+        return {"connection_string": connection_string}
+    account = env.get(ACCOUNT_ENV_VAR)
+    if not account:
+        from reimagina_test_port.common import lake
+
+        return lake.storage_options()
+    if sas_token := env.get(SAS_ENV_VAR):
+        return {"account_name": account, "sas_token": sas_token.lstrip("?")}
+    from azure.identity import DefaultAzureCredential
+
+    return {"account_name": account, "credential": DefaultAzureCredential()}
+
+
+def _fetch_azure(uri: str, directory: Path) -> Path:
+    import fsspec
+
+    fsspec.filesystem("az", **storage_options()).get(
+        uri.rstrip("/") + "/", str(directory), recursive=True
+    )
     return directory
 
 

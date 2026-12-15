@@ -59,7 +59,10 @@ extend-exclude = [
 ]
 
 [tool.pytest.ini_options]
-markers = ["postgis: needs REIMAGINA_TEST_DSN (PostGIS in a container, see docs/verification.md)"]
+markers = [
+  "postgis: needs REIMAGINA_TEST_DSN (PostGIS in a container, see docs/verification.md)",
+  "azurite: needs REIMAGINA_TEST_AZURITE (Azure Storage emulator, see docs/verification.md)",
+]
 
 [project.entry-points."lyra.plugins"]
 plugin = "reimagina_test_port.plugin:create_plugin"
