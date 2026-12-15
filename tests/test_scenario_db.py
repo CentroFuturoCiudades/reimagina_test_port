@@ -32,6 +32,7 @@ from reimagina_test_port.catalogs.contracts import CATALOGS
 from reimagina_test_port.catalogs.ids import element_uuid
 from reimagina_test_port.catalogs.package import read_package, write_manifest
 from reimagina_test_port.common import lake, schema
+from reimagina_test_port.common.rules import LAND_USES
 from reimagina_test_port.indicators.accessibility import model as accessibility
 from reimagina_test_port.indicators.accessibility import nodes as accessibility_nodes
 from reimagina_test_port.indicators.composites import calibration as calibrations
@@ -1203,8 +1204,48 @@ def test_baseline_contract(new_baseline, dsn):
     with pytest.raises(contract.ContractError) as failure:
         write_new_baseline()
     assert "missing lot.occupancy_rate (number)" in str(failure.value)
-    assert "lot.land_use enum lacks ['commerce', 'multifamily']" in str(failure.value)
+    # The upsert gives the enum the plugin's values it lacked: not a problem.
+    assert "enum lacks" not in str(failure.value)
     assert counts(dsn, NEW_BASELINE) == (0, 0)
+    with psycopg.connect(dsn) as conn:
+        # Rolled back with the failed write.
+        assert conn.execute(
+            "SELECT enum_values FROM reimagina_urbano.attribute_catalog "
+            "WHERE key = 'land_use'"
+        ).fetchone() == (["single_family"],)
+
+
+def test_write_baseline_extends_an_older_enum(new_baseline, dsn):
+    # As the API's migration: lot.land_use without industrial (here, more missing).
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "UPDATE reimagina_urbano.attribute_catalog "
+            "SET enum_values = ARRAY['office', 'single_family'] WHERE key = 'land_use'"
+        )
+    write_new_baseline()
+    with psycopg.connect(dsn) as conn:
+        values = conn.execute(
+            "SELECT enum_values FROM reimagina_urbano.attribute_catalog "
+            "WHERE key = 'land_use'"
+        ).fetchone()[0]
+    # Existing values first, the missing ones appended in the plugin's order.
+    assert values == ["office", "single_family"] + [
+        v for v in LAND_USES if v not in ("office", "single_family")
+    ]
+
+
+def test_write_baseline_leaves_an_unrestricted_enum(new_baseline, dsn):
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "UPDATE reimagina_urbano.attribute_catalog "
+            "SET enum_values = NULL WHERE key = 'land_use'"
+        )
+    write_new_baseline()
+    with psycopg.connect(dsn) as conn:
+        assert conn.execute(
+            "SELECT enum_values FROM reimagina_urbano.attribute_catalog "
+            "WHERE key = 'land_use'"
+        ).fetchone() == (None,)
 
 
 def test_catalog_upsert_needs_the_element_types(dsn):
