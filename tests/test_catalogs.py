@@ -6,7 +6,7 @@ from pathlib import Path
 
 import geopandas as gpd
 import pytest
-from shapely.geometry import Point, box
+from shapely.geometry import Point, Polygon, box
 
 from reimagina_test_port.catalogs import contracts, package
 from reimagina_test_port.catalogs.ids import element_uuid
@@ -253,6 +253,36 @@ def test_geometries(tmp_path):
     assert "empty_geometry" in errors(build(tmp_path / "q", lots=lots))
 
 
+BOW_TIE = Polygon([(0, 0), (1, 1), (1, 0), (0, 1), (0, 0)])  # self-intersecting
+
+
+def test_invalid_geometries_are_an_error_with_their_ids(tmp_path):
+    source = tables_of(build(tmp_path / "x"))
+    lots = source["lots"].copy()
+    lots.loc[2, "geometry"] = BOW_TIE
+    folder = build(tmp_path / "p", lots=lots)
+    result = read_package(folder)
+    assert result.report.codes() == {"invalid_geometry"}
+    issue = result.report.errors[0]
+    assert issue.catalog == "lot" and issue.count == 1
+    assert issue.examples == ("l3",)
+
+
+def test_invalid_geometries_can_be_repaired(tmp_path):
+    source = tables_of(build(tmp_path / "x"))
+    lots = source["lots"].copy()
+    lots.loc[2, "geometry"] = BOW_TIE
+    folder = build(tmp_path / "p", lots=lots)
+    result = read_package(folder, repair_geometries=True)
+    assert result.report.ok
+    assert result.report.codes("warning") >= {"repaired_geometry"}
+    table = result.tables["lot"]
+    assert table.geometry.is_valid.all()
+    assert table.geom_type.isin(["Polygon", "MultiPolygon"]).all()
+    # What was valid is left as it was.
+    assert table.geometry.iloc[0].equals(source["lots"].geometry.iloc[0])
+
+
 def test_legacy_manufacturing(tmp_path):
     source = tables_of(build(tmp_path / "x"))
     old = edit(
@@ -352,6 +382,11 @@ def test_the_real_folders_validate(name):
     folder = DATA / name
     if not folder.exists():
         pytest.skip(f"{folder} is not here")
-    result = read_package(folder, upgrade_legacy=True)
+    # The real city has a few self-intersecting lots (Lyra refuses them).
+    result = read_package(folder, upgrade_legacy=True, repair_geometries=True)
     assert result.report.ok, result.report.errors
-    assert result.report.codes("warning") <= {"no_manifest", "legacy_upgraded"}
+    assert result.report.codes("warning") <= {
+        "no_manifest",
+        "legacy_upgraded",
+        "repaired_geometry",
+    }

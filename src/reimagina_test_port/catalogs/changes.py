@@ -69,7 +69,11 @@ class ChangeSet:
 
 
 def _canonical_json(value: Any) -> Any:
-    if value is None or (isinstance(value, float) and np.isnan(value)):
+    if (
+        value is None
+        or value is pd.NA
+        or (isinstance(value, float) and np.isnan(value))
+    ):
         return None
     if isinstance(value, str):
         try:

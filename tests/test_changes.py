@@ -114,3 +114,13 @@ def test_a_kept_element_must_have_its_parent(tables):
         __import__("pandas").concat([target["establishment"], added]), crs=4326
     )
     assert "e9" in diff(tables, target).problems[0]
+
+
+def test_json_comparison_treats_pandas_na_as_null():
+    import pandas as pd
+
+    from reimagina_test_port.catalogs.changes import _different
+
+    left = pd.Series([pd.NA, '{"a": 1}', None], dtype=object)
+    right = pd.Series([None, '{"a": 1}', pd.NA], dtype=object)
+    assert not _different("json", left, right).any()

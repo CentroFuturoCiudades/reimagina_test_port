@@ -34,12 +34,18 @@ def main() -> None:
         help="split the old 'manufacturing' category by SCIAN sector",
     )
     parser.add_argument("--drop-orphans", action="store_true")
+    parser.add_argument(
+        "--repair-geometries",
+        action="store_true",
+        help="make invalid geometries valid (otherwise they are an error)",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     package = read_package(
         args.package,
         upgrade_legacy=args.upgrade_legacy,
+        repair_geometries=args.repair_geometries,
         on_orphans="drop" if args.drop_orphans else "error",
     )
     print(json.dumps(package.report.as_dict(), indent=2, default=str))

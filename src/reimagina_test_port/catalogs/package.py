@@ -25,6 +25,7 @@ from typing import Any, Literal
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import shapely
 
 from reimagina_test_port.catalogs.contracts import CATALOGS, ORDER, Catalog
 from reimagina_test_port.catalogs.ids import element_uuid
@@ -279,6 +280,7 @@ def read_package(
     on_orphans: Literal["error", "drop"] = "error",
     clear_unknown_values: bool = False,
     upgrade_legacy: bool = False,
+    repair_geometries: bool = False,
 ) -> Package:
     """Read, normalize and validate the package at ``source`` (folder or zip).
 
@@ -288,6 +290,9 @@ def read_package(
     warning; with ``clear_unknown_values`` a value outside its vocabulary is emptied
     and reported as a warning. ``upgrade_legacy`` fixes what folders made before the
     current vocabularies hold (``manufacturing`` split by SCIAN sector), as a warning.
+    A geometry that is not valid (self-intersections: Lyra refuses it) is an error;
+    with ``repair_geometries`` it is made valid (keeping the polygonal parts) and
+    reported as a warning.
     Errors are in ``package.report``; call ``report.raise_for_errors()`` to stop on
     them.
     """
@@ -300,9 +305,15 @@ def read_package(
                 on_orphans,
                 clear_unknown_values,
                 upgrade_legacy,
+                repair_geometries,
             )
     return _read_folder(
-        path, vocabularies, on_orphans, clear_unknown_values, upgrade_legacy
+        path,
+        vocabularies,
+        on_orphans,
+        clear_unknown_values,
+        upgrade_legacy,
+        repair_geometries,
     )
 
 
@@ -312,6 +323,7 @@ def _read_folder(
     on_orphans: str,
     clear_unknown: bool,
     upgrade_legacy: bool,
+    repair_geometries: bool = False,
 ) -> Package:
     report = Report()
     tables: dict[str, gpd.GeoDataFrame] = {}
@@ -358,7 +370,14 @@ def _read_folder(
             tables[element_type] = table
 
     for element_type, table in list(tables.items()):
-        _check_table(CATALOGS[element_type], table, vocabularies, clear_unknown, report)
+        _check_table(
+            CATALOGS[element_type],
+            table,
+            vocabularies,
+            clear_unknown,
+            report,
+            repair_geometries,
+        )
     _check_relations(tables, on_orphans, report)
     report.counts = {t: len(table) for t, table in tables.items()}
     digest = hashlib.sha256()
@@ -472,12 +491,59 @@ def _normalize(
 # ------------------------------------------------------------------- checking
 
 
+def _polygonal(geometry):
+    """``make_valid`` can return a collection: keep what is a polygon."""
+    if geometry.geom_type in ("Polygon", "MultiPolygon"):
+        return geometry
+    parts = [
+        part
+        for part in getattr(geometry, "geoms", [])
+        if part.geom_type in ("Polygon", "MultiPolygon")
+    ]
+    return shapely.union_all(parts) if parts else geometry
+
+
+def _check_validity(
+    catalog: Catalog,
+    table: gpd.GeoDataFrame,
+    present: pd.Index,
+    repair: bool,
+    report: Report,
+) -> None:
+    """Lyra refuses invalid geometries (``valid_geometry``): report them here, with
+    ids, instead of failing later in the worker."""
+    invalid = present[~table.geometry.loc[present].is_valid.to_numpy()]
+    if not len(invalid):
+        return
+    ids = table["id"]
+    if not repair:
+        report.add(
+            "error",
+            "invalid_geometry",
+            catalog.element_type,
+            "invalid geometries (self-intersections); repair them or read the "
+            "package with repair_geometries",
+            ids[invalid],
+        )
+        return
+    fixed = table.geometry.loc[invalid].make_valid().map(_polygonal)
+    table.loc[invalid, table.geometry.name] = fixed
+    report.add(
+        "warning",
+        "repaired_geometry",
+        catalog.element_type,
+        "invalid geometries made valid",
+        ids[invalid],
+    )
+
+
 def _check_table(
     catalog: Catalog,
     table: gpd.GeoDataFrame,
     vocabularies: Mapping[tuple[str, str], tuple[str, ...]] | None,
     clear_unknown: bool,
     report: Report,
+    repair_geometries: bool = False,
 ) -> None:
     element_type = catalog.element_type
     ids = table["id"]
@@ -511,6 +577,7 @@ def _check_table(
             ids[empty],
         )
     present = table.index.difference(empty)
+    _check_validity(catalog, table, present, repair_geometries, report)
     wrong = present[
         ~geometry.loc[present].geom_type.isin(catalog.geometry_types).to_numpy()
     ]
