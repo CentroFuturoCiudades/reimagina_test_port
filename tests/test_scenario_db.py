@@ -2153,6 +2153,44 @@ def register(
         )
 
 
+def test_upload_registers_the_package_as_the_api(dsn):
+    from reimagina_test_port.catalogs import package_upload
+
+    def row():
+        with psycopg.connect(dsn) as conn:
+            return conn.execute(
+                "SELECT uri, content_hash FROM reimagina_urbano.scenario_file "
+                "WHERE scenario_id = %s AND kind = 'load_package'",
+                (BASELINE,),
+            ).fetchone()
+
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        package_upload.register(cur, PROJECT, BASELINE, "az://projects/a")
+    assert row() == ("az://projects/a", None)
+    # A new package replaces it and clears the hash the last load recorded.
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "UPDATE reimagina_urbano.scenario_file SET content_hash = 'h' "
+            "WHERE scenario_id = %s",
+            (BASELINE,),
+        )
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        package_upload.register(cur, PROJECT, BASELINE, "az://projects/b")
+    assert row() == ("az://projects/b", None)
+    # The same statement by hand.
+    with psycopg.connect(dsn) as conn:
+        conn.execute(package_upload.register_sql(BASELINE, "az://projects/c"))
+    assert row() == ("az://projects/c", None)
+
+    other = "40000000-0000-0000-0000-000000000000"
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        with pytest.raises(package_upload.UploadError, match="not " + other):
+            package_upload.register(cur, other, BASELINE, "az://projects/d")
+        with pytest.raises(package_upload.UploadError, match="does not exist"):
+            package_upload.register(cur, PROJECT, other, "az://projects/d")
+    assert row() == ("az://projects/c", None)
+
+
 def loading_runner() -> LocalRunner:
     return LocalRunner.from_definitions({"reimagina-test-port": plugin.create_plugin()})
 

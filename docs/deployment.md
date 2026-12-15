@@ -153,3 +153,27 @@ hash. The worker needs:
 | `REIMAGINA_PACKAGE_ACCOUNT` | Storage account of the uploads. Not set: the data lake's account (`cfcetlsadls`) |
 | `REIMAGINA_PACKAGE_SAS_TOKEN` | Optional SAS token for that account (read and list). Not set: the managed identity (`DefaultAzureCredential`), which needs *Storage Blob Data Reader* on the container |
 | `REIMAGINA_PACKAGE_CONNECTION_STRING` | Local runs only (Azurite or a key); wins over the others |
+
+### Uploading a package by hand
+
+Until the API uploads to Azure itself, `scripts/upload_package.py` does what its
+upload and confirmation do: it validates the folder, copies the package (its
+catalog files and `manifest.json`) to
+`az://projects/load-packages/<project>/scenarios/<scenario>/uploads/<package>/` and
+points the scenario's `scenario_file` row at it, with no hash (the load job records
+it). Then `POST /jobs/load` with the scenario.
+
+```sh
+# dry run: validation, destination and the SQL
+uv run python scripts/upload_package.py PKG --project P --scenario S
+# upload (az login with Storage Blob Data Contributor), then run the printed SQL
+REIMAGINA_PACKAGE_ACCOUNT=reimaginaurbanostorage \
+  uv run python scripts/upload_package.py PKG --project P --scenario S --apply
+# or upload and register in REIMAGINA_POSTGRES_DSN's database
+  ... --apply --register
+```
+
+The scenario must exist first (a child, once its base is loaded). The script needs
+`REIMAGINA_PACKAGE_ACCOUNT` or `REIMAGINA_PACKAGE_CONNECTION_STRING`: unlike the
+worker, it never falls back to the data lake. Each upload goes to a new package id;
+uploading to one that has files is refused.
