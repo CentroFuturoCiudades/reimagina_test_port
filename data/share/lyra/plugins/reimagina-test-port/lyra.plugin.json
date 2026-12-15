@@ -3786,14 +3786,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator ambient_environment per block: the weighted Mazziotta-Pareto index (positive) of parks, large_public_green_space, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator ambient_environment per block, 0-100: the weighted Mazziotta-Pareto index (positive) of parks, large_public_green_space, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "large_public_green_space": {
           "locations": {},
           "output": "reimagina_composite_large_public_green_space_blocks",
@@ -3853,7 +3847,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of parks, around 100.",
+              "description": "Composite index of parks, 0-100.",
               "dtype": "float64",
               "name": "parks",
               "nullable": true,
@@ -3863,7 +3857,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of large_public_green_space, around 100.",
+              "description": "Composite index of large_public_green_space, 0-100.",
               "dtype": "float64",
               "name": "large_public_green_space",
               "nullable": true,
@@ -3873,7 +3867,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -3893,7 +3887,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -3969,14 +3963,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator built_environment per block: the weighted Mazziotta-Pareto index (positive) of parks, large_public_green_space, walkability, cycling_infrastructure, street_lighting, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator built_environment per block, 0-100: the weighted Mazziotta-Pareto index (positive) of parks, large_public_green_space, walkability, cycling_infrastructure, street_lighting, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "cycling_infrastructure": {
           "locations": {},
           "output": "reimagina_composite_cycling_infrastructure_blocks",
@@ -4054,7 +4042,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of parks, around 100.",
+              "description": "Composite index of parks, 0-100.",
               "dtype": "float64",
               "name": "parks",
               "nullable": true,
@@ -4064,7 +4052,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of large_public_green_space, around 100.",
+              "description": "Composite index of large_public_green_space, 0-100.",
               "dtype": "float64",
               "name": "large_public_green_space",
               "nullable": true,
@@ -4074,7 +4062,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of walkability, around 100.",
+              "description": "Composite index of walkability, 0-100.",
               "dtype": "float64",
               "name": "walkability",
               "nullable": true,
@@ -4084,7 +4072,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of cycling_infrastructure, around 100.",
+              "description": "Composite index of cycling_infrastructure, 0-100.",
               "dtype": "float64",
               "name": "cycling_infrastructure",
               "nullable": true,
@@ -4094,7 +4082,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of street_lighting, around 100.",
+              "description": "Composite index of street_lighting, 0-100.",
               "dtype": "float64",
               "name": "street_lighting",
               "nullable": true,
@@ -4104,7 +4092,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -4124,7 +4112,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -4200,178 +4188,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "The composites' calibration of a scenario's project: on a baseline, each leaf's AMPI reference (its transformed average), compress stats and, for counts, goalposts, over its blocks; on a fork, the baseline's, read from the JSON its scenario_file row (kind composite_calibration) points to; a fork whose project has none fails.",
+      "description": "Composite indicator community_culture_recreation per block, 0-100: the weighted Mazziotta-Pareto index (positive) of ccr_any, ccr_any_pct, ccr_diversity, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "diversity": {
-          "locations": {},
-          "output": "reimagina_poi_diversity_blocks",
-          "parameters": {},
-          "producer": "reimagina_poi_diversity"
-        },
-        "land_use": {
-          "locations": {},
-          "output": "reimagina_land_use_blocks",
-          "parameters": {},
-          "producer": "reimagina_land_use"
-        },
-        "population_access": {
-          "locations": {},
-          "output": "reimagina_population_access_blocks",
-          "parameters": {},
-          "producer": "reimagina_population_access"
-        },
-        "streets": {
-          "locations": {},
-          "output": "reimagina_streets_blocks",
-          "parameters": {},
-          "producer": "reimagina_streets"
-        }
-      },
-      "kind": "metric",
-      "location_inputs": {},
-      "name": "reimagina_composite_calibration",
-      "origins": [],
-      "outputs": {
-        "reimagina_composite_calibration": {
-          "checks": [],
-          "columns": [
-            {
-              "checks": [],
-              "description": "Leaf name.",
-              "dtype": "string[pyarrow]",
-              "name": "leaf",
-              "nullable": false,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "AMPI reference; missing: the YAML's.",
-              "dtype": "float64",
-              "name": "reference",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "compress's mean; missing: the YAML's.",
-              "dtype": "float64",
-              "name": "compress_mean",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "compress's sd; missing: the YAML's.",
-              "dtype": "float64",
-              "name": "compress_sd",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "compress's minimum; missing: the YAML's.",
-              "dtype": "float64",
-              "name": "compress_minimum",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "compress's maximum; missing: the YAML's.",
-              "dtype": "float64",
-              "name": "compress_maximum",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "A count's goalposts: min.",
-              "dtype": "float64",
-              "name": "goalposts_min",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "A count's goalposts: max.",
-              "dtype": "float64",
-              "name": "goalposts_max",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "computed (a baseline, now) or the URI it was read from (a fork).",
-              "dtype": "string[pyarrow]",
-              "name": "origin",
-              "nullable": false,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            }
-          ],
-          "geometry": null,
-          "granularity": null,
-          "kind": "table",
-          "meaning": null,
-          "ordered": false,
-          "unique": null
-        }
-      },
-      "parameters_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
-        "properties": {
-          "scenario_id": {
-            "description": "Reimagina scenario UUID.",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-            "title": "Scenario Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "scenario_id"
-        ],
-        "title": "ScenarioParameters",
-        "type": "object"
-      },
-      "primary_input": null,
-      "private": false,
-      "resources": {},
-      "scope": "unpartitioned"
-    },
-    {
-      "cache": "off",
-      "code_revision": null,
-      "description": "Composite indicator community_culture_recreation per block: the weighted Mazziotta-Pareto index (positive) of ccr_any, ccr_any_pct, ccr_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
-      "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "diversity": {
           "locations": {},
           "output": "reimagina_poi_diversity_blocks",
@@ -4431,7 +4249,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_community_culture_recreation from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_community_culture_recreation from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "ccr_any",
               "nullable": true,
@@ -4441,7 +4259,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_community_culture_recreation from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_community_culture_recreation from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "ccr_any_pct",
               "nullable": true,
@@ -4451,7 +4269,7 @@
             },
             {
               "checks": [],
-              "description": "diversity_community_culture_recreation from diversity, normalised (ampi) around 100.",
+              "description": "diversity_community_culture_recreation from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "ccr_diversity",
               "nullable": true,
@@ -4461,7 +4279,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -4481,7 +4299,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -4557,14 +4375,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator cycling_infrastructure per block: the weighted Mazziotta-Pareto index (positive) of bike_lane_coverage, protected_bike_lane_coverage, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator cycling_infrastructure per block, 0-100: the weighted Mazziotta-Pareto index (positive) of bike_lane_coverage, protected_bike_lane_coverage, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "streets": {
           "locations": {},
           "output": "reimagina_streets_blocks",
@@ -4618,7 +4430,7 @@
             },
             {
               "checks": [],
-              "description": "bike_lane_coverage from streets, normalised (ampi) around 100.",
+              "description": "bike_lane_coverage from streets, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "bike_lane_coverage",
               "nullable": true,
@@ -4628,7 +4440,7 @@
             },
             {
               "checks": [],
-              "description": "protected_bike_lane_coverage from streets, normalised (ampi) around 100.",
+              "description": "protected_bike_lane_coverage from streets, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "protected_bike_lane_coverage",
               "nullable": true,
@@ -4638,7 +4450,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -4658,7 +4470,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -4734,14 +4546,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator daily_services per block: the weighted Mazziotta-Pareto index (positive) of fresh_food, fresh_food_pct, convenience, convenience_pct, petrol_250m, petrol_250m_pct, fresh_food_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator daily_services per block, 0-100: the weighted Mazziotta-Pareto index (positive) of fresh_food, fresh_food_pct, convenience, convenience_pct, petrol_250m, petrol_250m_pct, fresh_food_diversity, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "diversity": {
           "locations": {},
           "output": "reimagina_poi_diversity_blocks",
@@ -4801,7 +4607,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_fresh_food from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_fresh_food from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "fresh_food",
               "nullable": true,
@@ -4811,7 +4617,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_fresh_food from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_fresh_food from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "fresh_food_pct",
               "nullable": true,
@@ -4821,7 +4627,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_convenience_store from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_convenience_store from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "convenience",
               "nullable": true,
@@ -4831,7 +4637,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_convenience_store from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_convenience_store from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "convenience_pct",
               "nullable": true,
@@ -4841,7 +4647,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_petrol_station from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_petrol_station from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "petrol_250m",
               "nullable": true,
@@ -4851,7 +4657,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_petrol_station from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_petrol_station from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "petrol_250m_pct",
               "nullable": true,
@@ -4861,7 +4667,7 @@
             },
             {
               "checks": [],
-              "description": "diversity_fresh_food from diversity, normalised (ampi) around 100.",
+              "description": "diversity_fresh_food from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "fresh_food_diversity",
               "nullable": true,
@@ -4871,7 +4677,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -4891,7 +4697,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -4967,14 +4773,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator economic_development per block: the weighted Mazziotta-Pareto index (positive) of daily_services, employment, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator economic_development per block, 0-100: the weighted Mazziotta-Pareto index (positive) of daily_services, employment, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "daily_services": {
           "locations": {},
           "output": "reimagina_composite_daily_services_blocks",
@@ -5034,7 +4834,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of daily_services, around 100.",
+              "description": "Composite index of daily_services, 0-100.",
               "dtype": "float64",
               "name": "daily_services",
               "nullable": true,
@@ -5044,7 +4844,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of employment, around 100.",
+              "description": "Composite index of employment, 0-100.",
               "dtype": "float64",
               "name": "employment",
               "nullable": true,
@@ -5054,7 +4854,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -5074,7 +4874,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -5150,14 +4950,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator employment per block: the weighted Mazziotta-Pareto index (positive) of manufacturing_1000m, manufacturing_1000m_pct, reachable_jobs, job_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator employment per block, 0-100: the weighted Mazziotta-Pareto index (positive) of manufacturing_1000m, manufacturing_1000m_pct, reachable_jobs, job_diversity, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "diversity": {
           "locations": {},
           "output": "reimagina_poi_diversity_blocks",
@@ -5217,7 +5011,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_manufacturing from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_manufacturing from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "manufacturing_1000m",
               "nullable": true,
@@ -5227,7 +5021,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_manufacturing from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_manufacturing from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "manufacturing_1000m_pct",
               "nullable": true,
@@ -5237,7 +5031,7 @@
             },
             {
               "checks": [],
-              "description": "reachable_jobs from diversity, normalised (ampi) around 100.",
+              "description": "reachable_jobs from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "reachable_jobs",
               "nullable": true,
@@ -5247,7 +5041,7 @@
             },
             {
               "checks": [],
-              "description": "diversity_jobs from diversity, normalised (ampi) around 100.",
+              "description": "diversity_jobs from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "job_diversity",
               "nullable": true,
@@ -5257,7 +5051,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -5277,7 +5071,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -5353,14 +5147,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator health_education_care per block: the weighted Mazziotta-Pareto index (positive) of education, education_pct, primary_healthcare, primary_healthcare_pct, care_support, care_support_pct, education_diversity, health_diversity, care_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator health_education_care per block, 0-100: the weighted Mazziotta-Pareto index (positive) of education, education_pct, primary_healthcare, primary_healthcare_pct, care_support, care_support_pct, education_diversity, health_diversity, care_diversity, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "diversity": {
           "locations": {},
           "output": "reimagina_poi_diversity_blocks",
@@ -5420,7 +5208,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_primary_education from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_primary_education from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "education",
               "nullable": true,
@@ -5430,7 +5218,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_primary_education from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_primary_education from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "education_pct",
               "nullable": true,
@@ -5440,7 +5228,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_health from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_health from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "primary_healthcare",
               "nullable": true,
@@ -5450,7 +5238,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_health from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_health from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "primary_healthcare_pct",
               "nullable": true,
@@ -5460,7 +5248,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_care from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_care from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "care_support",
               "nullable": true,
@@ -5470,7 +5258,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_care from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_care from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "care_support_pct",
               "nullable": true,
@@ -5480,7 +5268,7 @@
             },
             {
               "checks": [],
-              "description": "diversity_education from diversity, normalised (ampi) around 100.",
+              "description": "diversity_education from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "education_diversity",
               "nullable": true,
@@ -5490,7 +5278,7 @@
             },
             {
               "checks": [],
-              "description": "diversity_health from diversity, normalised (ampi) around 100.",
+              "description": "diversity_health from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "health_diversity",
               "nullable": true,
@@ -5500,7 +5288,7 @@
             },
             {
               "checks": [],
-              "description": "diversity_care from diversity, normalised (ampi) around 100.",
+              "description": "diversity_care from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "care_diversity",
               "nullable": true,
@@ -5510,7 +5298,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -5530,7 +5318,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -5606,7 +5394,7 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator index per block: the weighted Mazziotta-Pareto index (positive) of social_infrastructure, mobility_transport, economic_development, ambient_environment, built_environment, safety, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator index per block, 0-100: the weighted Mazziotta-Pareto index (positive) of social_infrastructure, mobility_transport, economic_development, ambient_environment, built_environment, safety, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI), with the user domain_weights.",
       "inputs": {
         "ambient_environment": {
           "locations": {},
@@ -5619,12 +5407,6 @@
           "output": "reimagina_composite_built_environment_blocks",
           "parameters": {},
           "producer": "reimagina_composite_built_environment"
-        },
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
         },
         "economic_development": {
           "locations": {},
@@ -5697,7 +5479,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of social_infrastructure, around 100.",
+              "description": "Composite index of social_infrastructure, 0-100.",
               "dtype": "float64",
               "name": "social_infrastructure",
               "nullable": true,
@@ -5707,7 +5489,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of mobility_transport, around 100.",
+              "description": "Composite index of mobility_transport, 0-100.",
               "dtype": "float64",
               "name": "mobility_transport",
               "nullable": true,
@@ -5717,7 +5499,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of economic_development, around 100.",
+              "description": "Composite index of economic_development, 0-100.",
               "dtype": "float64",
               "name": "economic_development",
               "nullable": true,
@@ -5727,7 +5509,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of ambient_environment, around 100.",
+              "description": "Composite index of ambient_environment, 0-100.",
               "dtype": "float64",
               "name": "ambient_environment",
               "nullable": true,
@@ -5737,7 +5519,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of built_environment, around 100.",
+              "description": "Composite index of built_environment, 0-100.",
               "dtype": "float64",
               "name": "built_environment",
               "nullable": true,
@@ -5747,7 +5529,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of safety, around 100.",
+              "description": "Composite index of safety, 0-100.",
               "dtype": "float64",
               "name": "safety",
               "nullable": true,
@@ -5757,7 +5539,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -5777,7 +5559,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -5828,10 +5610,80 @@
         }
       },
       "parameters_schema": {
+        "$defs": {
+          "IndexDomainWeights": {
+            "additionalProperties": false,
+            "description": "The user's weight of each domain of index.",
+            "properties": {
+              "ambient_environment": {
+                "default": 1.0,
+                "description": "Weight of ambient_environment: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Ambient Environment",
+                "type": "number"
+              },
+              "built_environment": {
+                "default": 1.0,
+                "description": "Weight of built_environment: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Built Environment",
+                "type": "number"
+              },
+              "economic_development": {
+                "default": 1.0,
+                "description": "Weight of economic_development: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Economic Development",
+                "type": "number"
+              },
+              "mobility_transport": {
+                "default": 1.0,
+                "description": "Weight of mobility_transport: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Mobility Transport",
+                "type": "number"
+              },
+              "safety": {
+                "default": 1.0,
+                "description": "Weight of safety: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Safety",
+                "type": "number"
+              },
+              "social_infrastructure": {
+                "default": 1.0,
+                "description": "Weight of social_infrastructure: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Social Infrastructure",
+                "type": "number"
+              }
+            },
+            "title": "IndexDomainWeights",
+            "type": "object"
+          }
+        },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
-        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
+        "description": "The graph's parameters, plus the user's domain weights.",
         "properties": {
+          "domain_weights": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/IndexDomainWeights"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Weight of each domain of index, 0 to 3, 1 if not given; 0 leaves it out and only their ratios matter. Omitted: every domain 1, the published index."
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -5842,7 +5694,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParameters",
+        "title": "IndexParameters",
         "type": "object"
       },
       "primary_input": null,
@@ -5853,14 +5705,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator large_public_green_space per block: the weighted Mazziotta-Pareto index (positive) of lpugs_500m, lpugs_500m_pct, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator large_public_green_space per block, 0-100: the weighted Mazziotta-Pareto index (positive) of lpugs_500m, lpugs_500m_pct, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "population_access": {
           "locations": {},
           "output": "reimagina_population_access_blocks",
@@ -5914,7 +5760,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_lpugs from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_lpugs from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "lpugs_500m",
               "nullable": true,
@@ -5924,7 +5770,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_lpugs from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_lpugs from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "lpugs_500m_pct",
               "nullable": true,
@@ -5934,7 +5780,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -5954,7 +5800,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -6030,14 +5876,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator mobility_transport per block: the weighted Mazziotta-Pareto index (positive) of daily_services, walkability, cycling_infrastructure, street_lighting, public_transport, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator mobility_transport per block, 0-100: the weighted Mazziotta-Pareto index (positive) of daily_services, walkability, cycling_infrastructure, street_lighting, public_transport, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "cycling_infrastructure": {
           "locations": {},
           "output": "reimagina_composite_cycling_infrastructure_blocks",
@@ -6115,7 +5955,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of daily_services, around 100.",
+              "description": "Composite index of daily_services, 0-100.",
               "dtype": "float64",
               "name": "daily_services",
               "nullable": true,
@@ -6125,7 +5965,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of walkability, around 100.",
+              "description": "Composite index of walkability, 0-100.",
               "dtype": "float64",
               "name": "walkability",
               "nullable": true,
@@ -6135,7 +5975,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of cycling_infrastructure, around 100.",
+              "description": "Composite index of cycling_infrastructure, 0-100.",
               "dtype": "float64",
               "name": "cycling_infrastructure",
               "nullable": true,
@@ -6145,7 +5985,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of street_lighting, around 100.",
+              "description": "Composite index of street_lighting, 0-100.",
               "dtype": "float64",
               "name": "street_lighting",
               "nullable": true,
@@ -6155,7 +5995,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of public_transport, around 100.",
+              "description": "Composite index of public_transport, 0-100.",
               "dtype": "float64",
               "name": "public_transport",
               "nullable": true,
@@ -6165,7 +6005,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -6185,7 +6025,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -6261,14 +6101,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator parks per block: the weighted Mazziotta-Pareto index (positive) of public_open_space, public_open_space_pct, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator parks per block, 0-100: the weighted Mazziotta-Pareto index (positive) of public_open_space, public_open_space_pct, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "population_access": {
           "locations": {},
           "output": "reimagina_population_access_blocks",
@@ -6322,7 +6156,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_public_space from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_public_space from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "public_open_space",
               "nullable": true,
@@ -6332,7 +6166,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_public_space from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_public_space from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "public_open_space_pct",
               "nullable": true,
@@ -6342,7 +6176,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -6362,7 +6196,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -6438,14 +6272,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator public_transport per block: the weighted Mazziotta-Pareto index (positive) of pt_any_300m, pt_any_300m_pct, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator public_transport per block, 0-100: the weighted Mazziotta-Pareto index (positive) of pt_any_300m, pt_any_300m_pct, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "population_access": {
           "locations": {},
           "output": "reimagina_population_access_blocks",
@@ -6499,7 +6327,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_transit_stop from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_transit_stop from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "pt_any_300m",
               "nullable": true,
@@ -6509,7 +6337,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_transit_stop from population_access, normalised (ampi) around 100.",
+              "description": "share_with_access_transit_stop from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "pt_any_300m_pct",
               "nullable": true,
@@ -6519,7 +6347,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -6539,7 +6367,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -6615,14 +6443,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator safety per block: the weighted Mazziotta-Pareto index (positive) of cycling_infrastructure, street_lighting, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator safety per block, 0-100: the weighted Mazziotta-Pareto index (positive) of cycling_infrastructure, street_lighting, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "cycling_infrastructure": {
           "locations": {},
           "output": "reimagina_composite_cycling_infrastructure_blocks",
@@ -6682,7 +6504,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of cycling_infrastructure, around 100.",
+              "description": "Composite index of cycling_infrastructure, 0-100.",
               "dtype": "float64",
               "name": "cycling_infrastructure",
               "nullable": true,
@@ -6692,7 +6514,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of street_lighting, around 100.",
+              "description": "Composite index of street_lighting, 0-100.",
               "dtype": "float64",
               "name": "street_lighting",
               "nullable": true,
@@ -6702,7 +6524,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -6722,7 +6544,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -6798,14 +6620,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator social_infrastructure per block: the weighted Mazziotta-Pareto index (positive) of daily_services, health_education_care, community_culture_recreation, walkability, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator social_infrastructure per block, 0-100: the weighted Mazziotta-Pareto index (positive) of daily_services, health_education_care, community_culture_recreation, walkability, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "community_culture_recreation": {
           "locations": {},
           "output": "reimagina_composite_community_culture_recreation_blocks",
@@ -6877,7 +6693,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of daily_services, around 100.",
+              "description": "Composite index of daily_services, 0-100.",
               "dtype": "float64",
               "name": "daily_services",
               "nullable": true,
@@ -6887,7 +6703,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of health_education_care, around 100.",
+              "description": "Composite index of health_education_care, 0-100.",
               "dtype": "float64",
               "name": "health_education_care",
               "nullable": true,
@@ -6897,7 +6713,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of community_culture_recreation, around 100.",
+              "description": "Composite index of community_culture_recreation, 0-100.",
               "dtype": "float64",
               "name": "community_culture_recreation",
               "nullable": true,
@@ -6907,7 +6723,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of walkability, around 100.",
+              "description": "Composite index of walkability, 0-100.",
               "dtype": "float64",
               "name": "walkability",
               "nullable": true,
@@ -6917,7 +6733,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -6937,7 +6753,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -7013,14 +6829,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator street_lighting per block: the weighted Mazziotta-Pareto index (positive) of street_lighting_coverage, police_2km, fire_3km, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator street_lighting per block, 0-100: the weighted Mazziotta-Pareto index (positive) of street_lighting_coverage, police_2km, fire_3km, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "population_access": {
           "locations": {},
           "output": "reimagina_population_access_blocks",
@@ -7080,7 +6890,7 @@
             },
             {
               "checks": [],
-              "description": "street_lighting_coverage from streets, normalised (ampi) around 100.",
+              "description": "street_lighting_coverage from streets, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "street_lighting_coverage",
               "nullable": true,
@@ -7090,7 +6900,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_police_station from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_police_station from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "police_2km",
               "nullable": true,
@@ -7100,7 +6910,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_fire_station from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_fire_station from population_access, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "fire_3km",
               "nullable": true,
@@ -7110,7 +6920,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -7130,7 +6940,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -7206,14 +7016,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Composite indicator walkability per block: the weighted Mazziotta-Pareto index (positive) of net_residential_density, commercial_land_share, land_use_mix, intersection_density, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "description": "Composite indicator walkability per block, 0-100: the weighted Mazziotta-Pareto index (positive) of net_residential_density, commercial_land_share, land_use_mix, intersection_density, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "land_use": {
           "locations": {},
           "output": "reimagina_land_use_blocks",
@@ -7273,7 +7077,7 @@
             },
             {
               "checks": [],
-              "description": "net_residential_density from land_use, normalised (ampi) around 100.",
+              "description": "net_residential_density from land_use, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "net_residential_density",
               "nullable": true,
@@ -7283,7 +7087,7 @@
             },
             {
               "checks": [],
-              "description": "commercial_land_share from land_use, normalised (ampi) around 100.",
+              "description": "commercial_land_share from land_use, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "commercial_land_share",
               "nullable": true,
@@ -7293,7 +7097,7 @@
             },
             {
               "checks": [],
-              "description": "land_use_mix from land_use, normalised (ampi) around 100.",
+              "description": "land_use_mix from land_use, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "land_use_mix",
               "nullable": true,
@@ -7303,7 +7107,7 @@
             },
             {
               "checks": [],
-              "description": "intersection_density from streets, normalised (ampi) around 100.",
+              "description": "intersection_density from streets, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "intersection_density",
               "nullable": true,
@@ -7313,7 +7117,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -7333,7 +7137,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -10140,133 +9944,8 @@
     {
       "cache": "off",
       "code_revision": null,
-      "description": "Save a baseline's composite calibration (reimagina_composite_calibration) as its project's JSON in the lake, overwriting it, and point the baseline's scenario_file row (kind composite_calibration) at it. A fork saves nothing: it reads its project's. A dry run saves nothing either.",
+      "description": "Compute a scenario's composite indicators and write each one's index to Reimagina's element_state_indicator_value as composite_<name> (composite_ambient_environment, composite_built_environment, composite_community_culture_recreation, composite_cycling_infrastructure, composite_daily_services, composite_economic_development, composite_employment, composite_health_education_care, composite_index, composite_large_public_green_space, composite_mobility_transport, composite_parks, composite_public_transport, composite_safety, composite_social_infrastructure, composite_street_lighting, composite_walkability), on blocks, under the same rules as reimagina_scenario_indicators. Elements outside the composites' boundary get none. Other indicators are not touched. Their indicator_catalog and indicator_input rows are registered from the tree first, in the same transaction. The index is the published one: every domain weighs 1.",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        }
-      },
-      "kind": "metric",
-      "location_inputs": {},
-      "name": "reimagina_scenario_composite_calibration",
-      "origins": [],
-      "outputs": {
-        "reimagina_scenario_composite_calibration": {
-          "checks": [],
-          "columns": [
-            {
-              "checks": [],
-              "description": "The project's calibration JSON; missing without one.",
-              "dtype": "string[pyarrow]",
-              "name": "uri",
-              "nullable": true,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "Leaves set.",
-              "dtype": "int64",
-              "name": "leaves",
-              "nullable": false,
-              "parameters": {},
-              "unique": false,
-              "unit": "count"
-            },
-            {
-              "checks": [],
-              "description": "Whether this run uploaded it and pointed scenario_file at it.",
-              "dtype": "bool",
-              "name": "saved",
-              "nullable": false,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "Whether nothing was uploaded or written.",
-              "dtype": "bool",
-              "name": "dry_run",
-              "nullable": false,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            }
-          ],
-          "geometry": null,
-          "granularity": null,
-          "kind": "table",
-          "meaning": null,
-          "ordered": false,
-          "unique": null
-        }
-      },
-      "parameters_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "description": "Scenario to write, with exe_reimagina's job options.",
-        "properties": {
-          "dry_run": {
-            "default": false,
-            "description": "Compute and count the changes, then roll them back.",
-            "title": "Dry Run",
-            "type": "boolean"
-          },
-          "full": {
-            "default": false,
-            "description": "Send every value instead of only those a fork may have changed. Slower; for after the baseline's values were computed another way.",
-            "title": "Full",
-            "type": "boolean"
-          },
-          "job_run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "UUID of the Reimagina job_run that requested this run; recorded on written values when that job_run exists.",
-            "title": "Job Run Id"
-          },
-          "scenario_id": {
-            "description": "Reimagina scenario UUID.",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-            "title": "Scenario Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "scenario_id"
-        ],
-        "title": "WriteParameters",
-        "type": "object"
-      },
-      "primary_input": null,
-      "private": false,
-      "resources": {},
-      "scope": "unpartitioned"
-    },
-    {
-      "cache": "off",
-      "code_revision": null,
-      "description": "Compute a scenario's composite indicators and write each one's index to Reimagina's element_state_indicator_value as composite_<name> (composite_ambient_environment, composite_built_environment, composite_community_culture_recreation, composite_cycling_infrastructure, composite_daily_services, composite_economic_development, composite_employment, composite_health_education_care, composite_index, composite_large_public_green_space, composite_mobility_transport, composite_parks, composite_public_transport, composite_safety, composite_social_infrastructure, composite_street_lighting, composite_walkability), on blocks, under the same rules as reimagina_scenario_indicators. Elements outside the composites' boundary get none. Other indicators are not touched. Their indicator_catalog and indicator_input rows are registered from the tree first, in the same transaction. Runs after the project's calibration is saved (reimagina_scenario_composite_calibration).",
-      "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_scenario_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_scenario_composite_calibration"
-        },
         "composite_ambient_environment": {
           "locations": {},
           "output": "reimagina_composite_ambient_environment_blocks",
