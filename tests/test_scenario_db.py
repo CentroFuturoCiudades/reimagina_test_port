@@ -2274,26 +2274,6 @@ def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
     register(dsn, NEW_BASELINE, base, str(base.path))
     register(dsn, CHILD, child, str(child.path))
 
-    diff_result = loading_runner().run(
-        targets={
-            "t": {
-                "metric": "reimagina_child_diff",
-                "parameters": {"scenario_id": CHILD},
-            }
-        }
-    )
-    counts_by_type = (
-        diff_result.targets["t"]
-        .tables["reimagina_child_diff"]
-        .set_index("element_type")
-    )
-    assert counts_by_type.loc["lot", ["added", "updated", "removed"]].tolist() == [
-        1,
-        1,
-        1,
-    ]
-    assert counts_by_type.loc["amenity", "removed"] == 1
-
     child_plan = lyra_adapter.child_plan(base, child)
     summary = run_load("reimagina_child_load", child_plan, CHILD).set_index(
         "element_type"
@@ -2329,37 +2309,18 @@ def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
         )
 
 
-def test_child_diff_refuses_a_baseline_and_a_missing_package(
-    new_baseline, packages, dsn
-):
+def test_the_load_plan_job_refuses_a_child_without_package(new_baseline, packages, dsn):
     base, _ = packages
-    with pytest.raises(GraphExecutionError) as failure:
-        loading_runner().run(
-            targets={
-                "t": {
-                    "metric": "reimagina_child_diff",
-                    "parameters": {"scenario_id": NEW_BASELINE},
-                }
-            }
-        )
-    assert isinstance(failure.value.__cause__, MetricInputError)
-    assert "baseline" in str(failure.value.__cause__)
+    register(dsn, NEW_BASELINE, base, str(base.path))
     with psycopg.connect(dsn) as conn:
         conn.execute(
             "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, %s, NULL)",
             (CHILD, PROJECT, NEW_BASELINE),
         )
     with pytest.raises(GraphExecutionError) as failure:
-        loading_runner().run(
-            targets={
-                "t": {
-                    "metric": "reimagina_child_diff",
-                    "parameters": {"scenario_id": CHILD},
-                }
-            }
-        )
-    assert "no load package" in str(failure.value.__cause__)
-    assert base  # (the cache holds the base; the scenario simply has no row)
+        plan_tables(CHILD)
+    assert isinstance(failure.value.__cause__, MetricInputError)
+    assert "the child has no load package" in str(failure.value.__cause__)
 
 
 def plan_tables(scenario_id: str) -> dict[str, pd.DataFrame]:

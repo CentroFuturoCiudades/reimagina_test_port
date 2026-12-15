@@ -1,5 +1,5 @@
-"""Lyra nodes that load a project from a package: ``reimagina_baseline_load``,
-``reimagina_child_diff`` and ``reimagina_child_load``.
+"""Lyra nodes that load a project from a package: ``reimagina_load_plan``,
+``reimagina_baseline_load`` and ``reimagina_child_load``.
 
 The package of a scenario is registered in ``scenario_file`` (kind ``load_package``).
 The elements come from the package providers (``catalogs.lyra_adapter``); the job's
@@ -141,7 +141,6 @@ _COUNT_COLUMNS = [
     column("updated", "integer", Unit.COUNT, "Elements the child edits."),
     column("removed", "integer", Unit.COUNT, "Elements the child removes."),
 ]
-CHILD_DIFF_DECLARATION = TableOutput(_COUNT_COLUMNS)
 CHILD_LOAD_DECLARATION = TableOutput(
     [
         *_COUNT_COLUMNS,
@@ -182,43 +181,21 @@ def child_packages(
         row = conn.execute(_PARENT, (scenario_id,)).fetchone()
     if row is None:
         raise MetricInputError(
-            "reimagina_child_diff", name, "The scenario does not exist."
+            "reimagina_load_plan", name, "The scenario does not exist."
         )
     if row[0] is None:
         raise MetricInputError(
-            "reimagina_child_diff", name, "The scenario is a baseline."
+            "reimagina_load_plan", name, "The scenario is a baseline."
         )
     found = []
     for owner, what in ((row[0], "its base"), (scenario_id, "the child")):
         package = package_cache.package_of(owner)
         if package is None:
             raise MetricInputError(
-                "reimagina_child_diff", name, f"{what} has no load package."
+                "reimagina_load_plan", name, f"{what} has no load package."
             )
         found.append(package)
     return row[0], found[0], found[1]
-
-
-@metric(
-    name="reimagina_child_diff",
-    code_revision=CODE_REVISION,
-    origins=(DATABASE,),
-    description=(
-        "What a child scenario's load package changes with respect to its base "
-        "scenario's package: elements added, edited and removed per catalog. "
-        "Fails when an element is left without its parent."
-    ),
-    outputs={"reimagina_child_diff": CHILD_DIFF_DECLARATION},
-)
-def child_diff(parameters: DiffParameters) -> pd.DataFrame:
-    _, base, child = child_packages(parameters.scenario_id)
-    try:
-        plan = lyra_adapter.child_plan(base, child)
-    except ChangeError as exc:
-        raise MetricInputError(
-            "reimagina_child_diff", "parameters.scenario_id", str(exc)
-        ) from exc
-    return pd.DataFrame(_counts(plan.changes.summary()))  # ty: ignore[possibly-missing-attribute]
 
 
 @metric(
@@ -454,4 +431,4 @@ def load_plan(parameters: DiffParameters) -> dict[str, pd.DataFrame]:
     }
 
 
-LOAD_METRICS = [load_plan, baseline_load, child_diff, child_load]
+LOAD_METRICS = [load_plan, baseline_load, child_load]
