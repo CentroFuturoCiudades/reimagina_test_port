@@ -596,8 +596,8 @@ def test_write_baseline_is_idempotent(dsn):
     assert values[(BLOCK, "distance_to_health")][0] > 0
     # No POI: never written.
     assert (BLOCK, "distance_to_public_space") not in values
-    # Composites: each one's index, on blocks.
-    assert 40 < values[(BLOCK, "composite_index")][0] < 160
+    # Composites: each one's index, on blocks, on the ULI's 0-100 scale.
+    assert 0 <= values[(BLOCK, "composite_index")][0] <= 100
     assert values[(BLOCK, "composite_social_infrastructure")][0] > 0
     assert not any(e == HOUSE and k.startswith("composite_") for e, k in values)
     # Accessibility is stored on blocks only; a lot shows its block's.
