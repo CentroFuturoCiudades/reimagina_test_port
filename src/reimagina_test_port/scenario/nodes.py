@@ -47,6 +47,9 @@ from reimagina_test_port.indicators.population_access.nodes import (
     REACHABLE_JOBS_KEY,
     PoiType,
 )
+from reimagina_test_port.indicators.public_space.calculation import (
+    KEYS as PUBLIC_SPACE_KEYS,
+)
 from reimagina_test_port.indicators.streets.calculation import KEYS as STREETS_KEYS
 from reimagina_test_port.indicators.streets.calculation import lane_flags
 from reimagina_test_port.scenario import source, writer
@@ -76,6 +79,18 @@ SCENARIO_POIS_DECLARATION = TableOutput(
             "number",
             Unit.COUNT,
             "The element's workers; missing without a value.",
+        ),
+        column(
+            "area_m2",
+            "number",
+            Unit.SQUARE_METRE,
+            "The element's area (a public space's); missing without a value.",
+        ),
+        column(
+            "tree_coverage",
+            "number",
+            Unit.PERCENT,
+            "The element's canopy (0-100, a public space's); missing without a value.",
         ),
         column("parent_id", "string", None, "The element's lot; missing without one."),
     ],
@@ -553,6 +568,28 @@ def scenario_streets(
     )
 
 
+@metric(
+    name="reimagina_scenario_public_space",
+    description=block_description("LPUGS land-area shares"),
+    inputs={
+        "blocks": Dependency(
+            "reimagina_public_space_blocks", producer="reimagina_public_space"
+        )
+    },
+    outputs={"reimagina_scenario_public_space": WRITE_DECLARATION},
+)
+def scenario_public_space(
+    parameters: WriteParameters, blocks: gpd.GeoDataFrame, context: RunContext
+) -> pd.DataFrame:
+    return write_group(
+        parameters,
+        {"block": blocks},
+        dict.fromkeys(PUBLIC_SPACE_KEYS, "number"),
+        node="reimagina_scenario_public_space",
+        log=context.logger,
+    )
+
+
 def composite_values(tables: dict[str, gpd.GeoDataFrame]) -> pd.DataFrame:
     """One row per element of any composite (``id``, ``parent_id``) and one
     column per composite, ``composite_<name>``: its index there, or missing."""
@@ -659,11 +696,12 @@ def scenario_poi_diversity(
     name="reimagina_scenario_write",
     description=(
         "Compute and write a scenario's built-form indicators, accessibility, "
-        "population access, POI diversity, land use, streets and composites: "
+        "population access, POI diversity, land use, streets, public space and "
+        "composites: "
         "reimagina_scenario_indicators, reimagina_scenario_accessibility, "
         "reimagina_scenario_population_access, reimagina_scenario_poi_diversity, "
-        "reimagina_scenario_land_use, reimagina_scenario_streets and "
-        "reimagina_scenario_composites, each in its own transaction. The result "
+        "reimagina_scenario_land_use, reimagina_scenario_streets, "
+        "reimagina_scenario_public_space and reimagina_scenario_composites, each in its own transaction. The result "
         "adds up all of them."
     ),
     inputs={
@@ -688,6 +726,10 @@ def scenario_poi_diversity(
         "streets": Dependency(
             "reimagina_scenario_streets", producer="reimagina_scenario_streets"
         ),
+        "public_space": Dependency(
+            "reimagina_scenario_public_space",
+            producer="reimagina_scenario_public_space",
+        ),
         "composites": Dependency(
             "reimagina_scenario_composites", producer="reimagina_scenario_composites"
         ),
@@ -702,6 +744,7 @@ def scenario_write(
     poi_diversity: pd.DataFrame,
     land_use: pd.DataFrame,
     streets: pd.DataFrame,
+    public_space: pd.DataFrame,
     composites: pd.DataFrame,
 ) -> pd.DataFrame:
     """Final node: the writes' summary in one row."""
@@ -713,6 +756,7 @@ def scenario_write(
             poi_diversity,
             land_use,
             streets,
+            public_space,
             composites,
         ]
     )

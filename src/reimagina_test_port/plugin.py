@@ -5,7 +5,7 @@
 - ``ingestion``: build a city's baseline from the data lake (data, not indicators).
 - ``indicators``: one subpackage per indicator type (``built_form``,
   ``accessibility``, ``population_access``, ``land_use``,
-  ``streets``, ``composites``).
+  ``streets``, ``public_space``, ``composites``).
 - ``common``: what ingestion and indicators share.
 
 Production (``create_plugin``) runs over Reimagina scenarios; the snapshot graph
@@ -25,6 +25,7 @@ from reimagina_test_port.indicators.population_access.nodes import (
     poi_diversity_metric,
     population_access_metrics,
 )
+from reimagina_test_port.indicators.public_space import nodes as public_space_nodes
 from reimagina_test_port.indicators.streets import nodes as streets_nodes
 from reimagina_test_port.ingestion import nodes as ingestion_nodes
 from reimagina_test_port.scenario import nodes as scenario_nodes
@@ -66,6 +67,7 @@ def create_plugin() -> PluginDefinition:
             ),
             land_use_nodes.land_use,
             streets_nodes.streets,
+            public_space_nodes.public_space,
             *composite_metrics(scenario_nodes.ScenarioParameters),
             scenario_nodes.scenario_indicators,
             scenario_nodes.scenario_accessibility,
@@ -73,6 +75,7 @@ def create_plugin() -> PluginDefinition:
             scenario_nodes.scenario_poi_diversity,
             scenario_nodes.scenario_land_use,
             scenario_nodes.scenario_streets,
+            scenario_nodes.scenario_public_space,
             scenario_nodes.composites_write(),
             scenario_nodes.scenario_write,
             ingestion_nodes.baseline_dataset,
@@ -120,10 +123,10 @@ def create_snapshot_plugin() -> PluginDefinition:
                 "reimagina_prepared_network_nodes",
                 "reimagina_prepared_network_edges",
             ),
-            # Land use and streets read the scenario from the database.
+            # Land use, streets and public space read the scenario from the database.
             *composite_metrics(
                 snapshot.SnapshotParameters,
-                missing=("land_use", "streets"),
+                missing=("land_use", "streets", "lpugs_land"),
             ),
         ]
     return PluginDefinition(metrics=metrics)

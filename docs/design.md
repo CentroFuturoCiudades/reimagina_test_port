@@ -173,6 +173,23 @@ never 0.
   nodes joining three or more streets within 1 km, per km² of a 1 km circle
   (GHSCI divides by the buffered network and consolidates intersections within
   12 m).
+  `block_perimeter_m` (ULI "Block size", `sp_ext_block_perimeter_m`): the
+  length of the block's outline in metres, without its holes; a block in parts
+  adds them up.
+- `reimagina_public_space`: the large public green space (LPUGS) land-area
+  shares, the ULI sheet's sub-variables the ULI does not compute
+  (`subvariables_20261208.xlsx`, rows 19, 21 and 22). `land_share_near_lpugs`:
+  of the block's lot area, the share in lots within 500 m of an LPUGS, by
+  population access's `distance_m_lpugs` (the walk row 20,
+  `share_with_access_lpugs`, counts by residents). `green_land_share` and
+  `lpugs_land_share`: of the lot area within 500 m over the road network of the
+  block, the share in public spaces with at least 15% canopy (`tree_coverage`,
+  canopy standing in for NDVI ≥ 0.2) and in LPUGS (`poi_catalog` `lpugs`). As
+  `intersection_density`, they add up areas at road network nodes with pandana:
+  each lot's area and each public space's `area_m2` at the node nearest its
+  representative point, summed over the nodes within 500 m of the block's
+  (capped at 1). `read_pois` returns a POI's `area_m2` and `tree_coverage` for
+  them. Not composite leaves: the ULI does not weigh them.
 - `diversity_jobs` (ULI "Job diversity", the notebook's
   `add_economic_sector_diversity`), in `reimagina_poi_diversity` with the other
   diversities and on their establishments and categories, but as the notebook:
@@ -186,8 +203,8 @@ never 0.
 
 Streets are read as POIs are: from their attribute values (`bands.use` or
 `streetlights`), so a street without either is not read. The keys are in
-`indicator_catalog` (job codes `land_use`, `streets`) and
-are composite sources.
+`indicator_catalog` (job codes `land_use`, `streets`, `public_space`) and
+are composite sources (`lpugs_land` for the last).
 
 ## Composites
 
