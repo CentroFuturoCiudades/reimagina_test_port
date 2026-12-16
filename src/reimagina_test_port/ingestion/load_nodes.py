@@ -60,8 +60,10 @@ class LoadParameters(MetricParameters):
     )
 
 
-class DiffParameters(MetricParameters):
-    scenario_id: str = Field(pattern=UUID_PATTERN, description="Child scenario UUID.")
+class PlanParameters(MetricParameters):
+    """Scenario to plan the load of: a baseline or a child."""
+
+    scenario_id: str = Field(pattern=UUID_PATTERN, description="Scenario UUID.")
 
 
 def _column(dtype: str, name: str, unit: str | None, description: str) -> pa.Column:
@@ -365,7 +367,7 @@ def load_plan_for(scenario_id: str) -> tuple[lyra_adapter.LoadPlan, str]:
         "reimagina_load_plan_interventions": PLAN_INTERVENTIONS_DECLARATION,
     },
 )
-def load_plan(parameters: DiffParameters) -> dict[str, pd.DataFrame]:
+def load_plan(parameters: PlanParameters) -> dict[str, pd.DataFrame]:
     plan, _ = load_plan_for(parameters.scenario_id)
     return plan_tables(plan)
 

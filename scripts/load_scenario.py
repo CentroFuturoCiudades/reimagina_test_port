@@ -26,20 +26,34 @@ import os
 import sys
 from pathlib import Path
 
+from psycopg import conninfo
+
 from reimagina_test_port.ingestion import load_job
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load_env() -> None:
-    """``REIMAGINA_POSTGRES_DSN`` from ``deploy/.env`` when it is not set."""
+def load_env() -> bool:
+    """``REIMAGINA_POSTGRES_DSN`` from ``deploy/.env`` when it is not set; whether it
+    came from there."""
     env = ROOT / "deploy" / ".env"
     if os.environ.get("REIMAGINA_POSTGRES_DSN") or not env.exists():
-        return
+        return False
     for line in env.read_text().splitlines():
         key, _, value = line.partition("=")
         if key.strip() == "REIMAGINA_POSTGRES_DSN":
             os.environ["REIMAGINA_POSTGRES_DSN"] = value.strip().strip("'\"")
+            return True
+    return False
+
+
+def target_database() -> str:
+    """``host:port/dbname`` of ``REIMAGINA_POSTGRES_DSN``, without the password."""
+    dsn = os.environ.get("REIMAGINA_POSTGRES_DSN")
+    if not dsn:
+        return "(REIMAGINA_POSTGRES_DSN not set)"
+    info = conninfo.conninfo_to_dict(dsn)
+    return f"{info.get('host')}:{info.get('port', 5432)}/{info.get('dbname')}"
 
 
 def main() -> int:
@@ -53,7 +67,12 @@ def main() -> int:
     )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    load_env()
+    from_env_file = load_env()
+    print(
+        f"database: {target_database()}"
+        f"{' (from deploy/.env)' if from_env_file else ''}"
+        f"{'' if args.apply else ' (dry run)'}"
+    )
 
     result = load_job.load_scenario(args.scenario, dry_run=not args.apply)
     kind = "child" if result.child else "baseline"

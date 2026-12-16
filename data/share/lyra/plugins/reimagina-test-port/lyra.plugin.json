@@ -13581,9 +13581,10 @@
       "parameters_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
+        "description": "Scenario to plan the load of: a baseline or a child.",
         "properties": {
           "scenario_id": {
-            "description": "Child scenario UUID.",
+            "description": "Scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
             "title": "Scenario Id",
             "type": "string"
@@ -13592,7 +13593,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "DiffParameters",
+        "title": "PlanParameters",
         "type": "object"
       },
       "primary_input": null,

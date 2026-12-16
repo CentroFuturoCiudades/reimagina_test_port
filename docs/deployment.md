@@ -194,7 +194,8 @@ REIMAGINA_PACKAGE_ACCOUNT=reimaginaurbanostorage \
   uv run python scripts/load_scenario.py SCENARIO --apply
 ```
 
-It needs `REIMAGINA_POSTGRES_DSN` (read from `deploy/.env` when not set) and reads
+It prints the database it uses (host, port and name) first. It needs
+`REIMAGINA_POSTGRES_DSN` (read from `deploy/.env` when not set) and reads
 `az://` packages as the worker does (`REIMAGINA_PACKAGE_ACCOUNT`, then
 `REIMAGINA_PACKAGE_SAS_TOKEN` or `az login`).
 
@@ -218,8 +219,12 @@ An API that launches loads on a Lyra server runs the same two jobs
    (one per `catalog`, `intervention_id` and `revision`: `{"id", "catalog",
    "revision", "add": [rows], "remove": [record_ids]}`).
 
+`tests/contracts/load_request.json` is the example to test an API against: for a
+baseline and a child, the plan job's request, its result tables as JSON records (as
+Lyra's HTTP result gives them) and the load request built from them. The same
+`plan_result` must give the same `load_request`; `tests/test_load_job.py` checks it
+here and that the example has the plan job's tables and columns.
 `scripts/load_scenario.py --request-out request.json` writes the second request for
-a real scenario; `tests/test_load_job.py` checks that the tables as JSON records (as
-Lyra's HTTP result gives them) build the same request. Until Lyra can select a whole
+a real scenario. Until Lyra can select a whole
 catalog or read interventions by reference, the ids and the added records travel in
 the request, so this only suits small cities.

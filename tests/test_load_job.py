@@ -2,6 +2,7 @@
 from them (as an API would send it to Lyra) and its interventions decoded back."""
 
 import json
+from pathlib import Path
 
 import pytest
 from test_lyra_adapter import cache, child_amenities, child_lots, make, run_lots
@@ -116,3 +117,33 @@ def test_the_plan_request():
         "metric": "reimagina_load_plan",
         "parameters": {"scenario_id": S},
     }
+
+
+# ------------------------------------------------- the example for the API
+
+CONTRACT = json.loads(
+    (Path(__file__).parent / "contracts" / "load_request.json").read_text()
+)
+
+
+@pytest.mark.parametrize("case", CONTRACT["cases"], ids=lambda c: c["name"])
+def test_the_contract_example_builds_its_load_request(case):
+    """tests/contracts/load_request.json is the fixture an API checks its own
+    request builder against: the same plan result must give the same request."""
+    scenario_id = case["options"]["scenario_id"]
+    assert load_job.plan_request(scenario_id) == case["plan_request"]
+    assert (
+        load_job.load_request(case["plan_result"], **case["options"])
+        == (case["load_request"])
+    )
+    load_job.native_interventions(case["load_request"]["interventions"])
+
+
+def test_the_contract_example_has_the_plan_tables_columns(tmp_path, cache):
+    """The example stays in step with the plan job: same tables, same columns."""
+    base, child = child_packages(tmp_path)
+    tables = as_http(plan_tables(lyra_adapter.child_plan(base, child)))
+    example = next(c for c in CONTRACT["cases"] if c["name"] == "child")
+    assert set(example["plan_result"]) == set(tables)
+    for name, records in tables.items():
+        assert set(example["plan_result"][name][0]) == set(records[0]), name
