@@ -5,7 +5,8 @@ the package goes to
 ``az://<container>/load-packages/<project>/scenarios/<scenario>/uploads/<package>/``
 and the scenario's ``scenario_file`` row (``kind = load_package``) points at it, with
 no hash, as the API's confirmation leaves it: the load job reads the files and
-records the hash. ``POST /jobs/load`` then loads the scenario.
+records the hash. ``ingestion.load_job.load_scenario`` (or an API's load) then
+loads the scenario.
 
 The package is validated here first, so a bad one never reaches the storage. Only
 the package's files go up: its catalog files and its ``manifest.json``, written

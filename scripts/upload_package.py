@@ -1,4 +1,4 @@
-"""Upload a load package folder to Azure and register it for ``POST /jobs/load``.
+"""Upload a load package folder to Azure and register it for its scenario.
 
     # what would happen: validates the package, prints the destination and the SQL
     uv run python scripts/upload_package.py PKG --project P --scenario S
@@ -8,8 +8,8 @@
     # upload and register in REIMAGINA_POSTGRES_DSN's database
     ... --apply --register
 
-The scenario must exist (create it in the API first; a child after its base is
-loaded). Credentials: ``az login`` or the managed identity with Storage Blob Data
+Then load it with ``scripts/load_scenario.py``. The scenario must exist (a child,
+after its base is loaded). Credentials: ``az login`` or the managed identity with Storage Blob Data
 Contributor on the account, a SAS (REIMAGINA_PACKAGE_SAS_TOKEN) or, for Azurite,
 REIMAGINA_PACKAGE_CONNECTION_STRING. The hash is left empty, as the API leaves it:
 the load job records it.
@@ -73,9 +73,9 @@ def main() -> None:
     if args.register:
         with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
             package_upload.register(cur, args.project, args.scenario, uri)
-        print(f'registered: POST /jobs/load {{"scenario_id": "{args.scenario}"}}')
+        print(f"registered: uv run python scripts/load_scenario.py {args.scenario}")
     else:
-        print("\n-- scenario_file row (run it, then POST /jobs/load):")
+        print("\n-- scenario_file row (run it, then scripts/load_scenario.py):")
         print(package_upload.register_sql(args.scenario, uri))
     if not args.apply:
         print("\ndry run: nothing uploaded (use --apply)")

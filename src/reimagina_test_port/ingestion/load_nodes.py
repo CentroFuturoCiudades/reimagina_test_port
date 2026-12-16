@@ -356,6 +356,11 @@ def load_plan_for(scenario_id: str) -> tuple[lyra_adapter.LoadPlan, str]:
 )
 def load_plan(parameters: DiffParameters) -> dict[str, pd.DataFrame]:
     plan, _ = load_plan_for(parameters.scenario_id)
+    return plan_tables(plan)
+
+
+def plan_tables(plan: lyra_adapter.LoadPlan) -> dict[str, pd.DataFrame]:
+    """The plan job's tables for ``plan``: what ``load_job.load_request`` reads."""
     summary, ids, interventions = [], [], []
     for element_type in ORDER:
         input_name = lyra_adapter.INPUT_NAMES[element_type]

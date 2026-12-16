@@ -161,7 +161,7 @@ upload and confirmation do: it validates the folder, copies the package (its
 catalog files and `manifest.json`) to
 `az://projects/load-packages/<project>/scenarios/<scenario>/uploads/<package>/` and
 points the scenario's `scenario_file` row at it, with no hash (the load job records
-it). Then `POST /jobs/load` with the scenario.
+it). Then load the scenario (next section).
 
 ```sh
 # dry run: validation, destination and the SQL
@@ -177,3 +177,49 @@ The scenario must exist first (a child, once its base is loaded). The script nee
 `REIMAGINA_PACKAGE_ACCOUNT` or `REIMAGINA_PACKAGE_CONNECTION_STRING`: unlike the
 worker, it never falls back to the data lake. Each upload goes to a new package id;
 uploading to one that has files is refused.
+
+### Loading a scenario
+
+`scripts/load_scenario.py` loads a scenario from its registered package with Lyra's
+local runner, on this machine: the plan job (`reimagina_load_plan`), then the load
+job it describes (`reimagina_baseline_load` for a baseline, `reimagina_child_load`
+for a child). A baseline loads its whole package; a child loads only what differs
+from its base, so load the base first and create the child after.
+
+```sh
+# dry run: the plan (added, edited and removed per catalog) and the counts
+uv run python scripts/load_scenario.py SCENARIO
+# write it
+REIMAGINA_PACKAGE_ACCOUNT=reimaginaurbanostorage \
+  uv run python scripts/load_scenario.py SCENARIO --apply
+```
+
+It needs `REIMAGINA_POSTGRES_DSN` (read from `deploy/.env` when not set) and reads
+`az://` packages as the worker does (`REIMAGINA_PACKAGE_ACCOUNT`, then
+`REIMAGINA_PACKAGE_SAS_TOKEN` or `az login`).
+
+### The load contract (for an API)
+
+An API that launches loads on a Lyra server runs the same two jobs
+(`ingestion/load_job.py`):
+
+1. `POST /jobs` with `{"metric": "reimagina_load_plan", "parameters":
+   {"scenario_id": S}}`. Its result has three tables:
+   - `reimagina_load_plan_summary`: one row per catalog (`input`, `provider`,
+     `element_type`, `present`, `elements`, `added`, `updated`, `removed`);
+   - `reimagina_load_plan_ids`: `input`, `provider`, `record_id`;
+   - `reimagina_load_plan_interventions`: `catalog`, `intervention_id`, `revision`,
+     `action` (`add` or `remove`), `record_id`, `row` (the added record as JSON).
+2. `POST /jobs` with what `load_job.load_request` builds from those tables:
+   `metric` (`reimagina_child_load` when the scenario has a parent, else
+   `reimagina_baseline_load`), `parameters` (`project_id`, `scenario_id`, `catalogs`:
+   the summary's `present` element types, and optionally `dry_run`), `inputs` (one
+   per summary row: `{"provider", "ids"}` with its `record_id`s) and `interventions`
+   (one per `catalog`, `intervention_id` and `revision`: `{"id", "catalog",
+   "revision", "add": [rows], "remove": [record_ids]}`).
+
+`scripts/load_scenario.py --request-out request.json` writes the second request for
+a real scenario; `tests/test_load_job.py` checks that the tables as JSON records (as
+Lyra's HTTP result gives them) build the same request. Until Lyra can select a whole
+catalog or read interventions by reference, the ids and the added records travel in
+the request, so this only suits small cities.

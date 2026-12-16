@@ -44,7 +44,12 @@ from reimagina_test_port.indicators.population_access import (
     nodes as population_access_nodes,
 )
 from reimagina_test_port.indicators.streets import calculation as streets_calculation
-from reimagina_test_port.ingestion import baseline_writer, catalogs, child_writer
+from reimagina_test_port.ingestion import (
+    baseline_writer,
+    catalogs,
+    child_writer,
+    load_job,
+)
 from reimagina_test_port.ingestion import nodes as ingestion_nodes
 from reimagina_test_port.scenario import contract, writer
 from reimagina_test_port.scenario import nodes as scenario_nodes
@@ -2356,6 +2361,46 @@ def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
         )
 
 
+def test_load_scenario_loads_a_baseline_then_its_child(new_baseline, packages, dsn):
+    """The command's path: the plan job, then the load job built from its tables."""
+    base, child = packages
+    # As upload_package.py registers it: the uploaded folder, no hash yet.
+    folder = base.path.parent.parent / "base"
+    register(dsn, NEW_BASELINE, base, str(folder), with_hash=False)
+    dry = load_job.load_scenario(NEW_BASELINE, dry_run=True)
+    assert not dry.child and dry.project_id == PROJECT
+    assert dry.written["dry_run"].tolist() == [True]
+    assert effective(NEW_BASELINE)["lot"].empty
+
+    done = load_job.load_scenario(NEW_BASELINE, dry_run=False)
+    assert done.request["metric"] == load_job.BASELINE_LOAD_METRIC
+    assert set(effective(NEW_BASELINE)["lot"].index) == {
+        uid("lot", i) for i in ("l1", "l2", "l3")
+    }
+
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, %s, NULL)",
+            (CHILD, PROJECT, NEW_BASELINE),
+        )
+    register(dsn, CHILD, child, str(child.path))
+    loaded = load_job.load_scenario(CHILD, dry_run=False)
+    assert loaded.child and loaded.request["metric"] == load_job.CHILD_LOAD_METRIC
+    summary = loaded.plan_summary.set_index("element_type")
+    assert summary.loc["lot", ["added", "updated", "removed"]].tolist() == [1, 1, 1]
+    own = own_rows(dsn, CHILD)
+    assert {i for i, gone in own["states"].items() if gone} == {
+        uid("lot", "l2"),
+        uid("amenity", "a1"),
+    }
+    assert own["elements"] == {uid("lot", "l4"), uid("establishment", "e3")}
+
+
+def test_load_scenario_needs_a_scenario(dsn):
+    with pytest.raises(load_job.LoadJobError, match="does not exist"):
+        load_job.load_scenario(str(uuid4()))
+
+
 def test_the_load_plan_job_refuses_a_child_without_package(new_baseline, packages, dsn):
     base, _ = packages
     register(dsn, NEW_BASELINE, base, str(base.path))
@@ -2383,52 +2428,19 @@ def plan_tables(scenario_id: str) -> dict[str, pd.DataFrame]:
 
 
 def plan_from_tables(tables: dict[str, pd.DataFrame]) -> lyra_adapter.LoadPlan:
-    """What the API does with the plan job's result: ids per input, interventions
-    from their records (WKT geometry), and the catalogs the package has."""
-    from lyra.contracts.interventions import InterventionSpec
-    from lyra.data.interventions import Intervention
-
-    summary = tables["reimagina_load_plan_summary"]
-    by_type = dict(zip(summary["input"], summary["element_type"], strict=True))
-    types = {v: k for k, v in lyra_adapter.INPUT_NAMES.items()}
-    ids = {t: [] for t in summary.loc[summary["present"], "element_type"]}
-    for row in tables["reimagina_load_plan_ids"].itertuples():
-        ids[by_type[row.input]].append(row.record_id)
-    plan_ = lyra_adapter.LoadPlan(ids)
-    records = tables["reimagina_load_plan_interventions"]
-    for (catalog, identifier, revision), group in records.groupby(
-        ["catalog", "intervention_id", "revision"]
-    ):
-        added = [json.loads(r) for r in group.loc[group["action"] == "add", "row"]]
-        removed = group.loc[group["action"] == "remove", "record_id"].tolist()
-        InterventionSpec(  # what Lyra's HTTP job takes: strict JSON
-            id=identifier, catalog=catalog, revision=revision, add=added, remove=removed
-        )
-        frame = None
-        if added:
-            frame = pd.DataFrame(added).drop(columns="geometry")
-            schema = lyra_adapter.PROVIDERS[
-                catalog.removeprefix(lyra_adapter.PROVIDER_PREFIX)
-            ].schema
-            for name, column in schema.columns.items():
-                if name in frame and column.dtype.type == "float64":
-                    frame[name] = pd.to_numeric(frame[name]).astype("float64")
-            frame = gpd.GeoDataFrame(frame)
-            frame = frame.set_geometry(
-                gpd.GeoSeries.from_wkt([r["geometry"] for r in added], crs=4326),
-                crs=4326,
-            )
-        plan_.interventions.append(
-            Intervention(
-                catalog=catalog,
-                id=identifier,
-                revision=revision,
-                add=frame,
-                remove=removed or None,
-            )
-        )
-    assert set(types) == set(lyra_adapter.INPUT_NAMES.values())
-    return plan_
+    """What a caller does with the plan job's result (``load_job.load_request``), back
+    as a plan: ids per catalog and the interventions decoded from their JSON."""
+    request = load_job.load_request(
+        tables, project_id=PROJECT, scenario_id=NEW_BASELINE, child=False
+    )
+    assert set(request["inputs"]) == set(lyra_adapter.INPUT_NAMES.values())
+    ids = {
+        t: request["inputs"][lyra_adapter.INPUT_NAMES[t]]["ids"]
+        for t in request["parameters"]["catalogs"]
+    }
+    return lyra_adapter.LoadPlan(
+        ids, load_job.native_interventions(request["interventions"])
+    )
 
 
 def test_the_load_plan_job_gives_what_the_load_job_needs(new_baseline, packages, dsn):
