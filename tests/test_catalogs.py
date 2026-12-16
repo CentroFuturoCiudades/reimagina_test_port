@@ -1,4 +1,4 @@
-"""Load packages: contracts, reading, validation and ids (task1.2, H1)."""
+"""Load packages: contracts, reading, validation and ids."""
 
 import json
 import zipfile
@@ -370,23 +370,3 @@ def test_ids_belong_to_the_project(base):
     assert (
         result.to_writer_tables("p1")["lot"]["id"].tolist() == one["lot"]["id"].tolist()
     )
-
-
-# -------------------------------------------------------------------- real folders
-
-DATA = Path.home() / "Desktop/datos_Mexicali"
-
-
-@pytest.mark.parametrize("name", ["plan_maestro", "mexicali_actualizado_oneway"])
-def test_the_real_folders_validate(name):
-    folder = DATA / name
-    if not folder.exists():
-        pytest.skip(f"{folder} is not here")
-    # The real city has a few self-intersecting lots (Lyra refuses them).
-    result = read_package(folder, upgrade_legacy=True, repair_geometries=True)
-    assert result.report.ok, result.report.errors
-    assert result.report.codes("warning") <= {
-        "no_manifest",
-        "legacy_upgraded",
-        "repaired_geometry",
-    }

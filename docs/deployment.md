@@ -140,7 +140,7 @@ deploy identities are Terraform in reimagina_urbano_api (`infra/modules/lyra`,
 the image's entrypoint (`docker/entrypoint.sh`) writes to
 `/lyra_data/config/lyra.toml`; Compose mounts the file instead.
 
-## Load packages (task1.2)
+## Load packages
 
 The load metrics (in `create_plugin`) read each scenario's package from the
 folder registered in `scenario_file` (`kind = load_package`), a local path or an

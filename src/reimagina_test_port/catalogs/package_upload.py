@@ -1,6 +1,6 @@
 """Upload a load package folder to the uploads' storage account and register it.
 
-What the API's upload does, by hand, until it can upload to Azure itself (task1.2):
+What the API's upload does, by hand, until it can upload to Azure itself:
 the package goes to
 ``az://<container>/load-packages/<project>/scenarios/<scenario>/uploads/<package>/``
 and the scenario's ``scenario_file`` row (``kind = load_package``) points at it, with

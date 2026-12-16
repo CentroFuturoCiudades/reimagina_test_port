@@ -1361,7 +1361,7 @@ def test_write_new_baseline(new_baseline, dsn):
 
 
 def test_isolated_ids_never_belong_to_another_project(new_baseline, dsn):
-    """A package's elements are its project's own (task1.2): with ``isolate_ids`` the
+    """A package's elements are its project's own: with ``isolate_ids`` the
     write fails when another project created one of them; by default it reuses it."""
     write_new_baseline()
     other_project = "50000000-0000-0000-0000-000000000000"
@@ -1518,7 +1518,7 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
     )  # fmt: skip
     assert [row[c] for c in columns] == [2, 4, 1, 1, 1, 1, 0]
     # Run again over an emptied scenario: the metric writes every time. A result Lyra
-    # reused would leave it empty while the job "finished" (task1.2, H0).
+    # reused would leave it empty while the job "finished".
     with psycopg.connect(dsn) as conn:
         for table in ("element_state_attribute_value", "element_state"):
             conn.execute(
@@ -1893,7 +1893,7 @@ def test_street_network_write_unknown_project(dsn, offline_network):
     assert isinstance(failure.value.__cause__, MetricInputError)
 
 
-# ------------------------------------------------- a child from files (task1.2, H2)
+# -------------------------------------------------------------- a child from files
 
 CHILD = "60000000-0000-0000-0000-000000000000"
 SEPARATE = "70000000-0000-0000-0000-000000000000"
@@ -2154,7 +2154,7 @@ def test_a_target_without_parents_is_refused(pair, dsn):
     assert own_rows(dsn, CHILD) == {"states": {}, "values": [], "elements": set()}
 
 
-# ------------------------------------------- loading through Lyra (task1.2, H3)
+# ------------------------------------------------------------ loading through Lyra
 
 
 def write_folder(tables: dict, folder, name: str):
@@ -2327,7 +2327,7 @@ def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
     )
     assert summary.loc["lot", ["added", "updated", "removed"]].tolist() == [1, 1, 1]
 
-    # The same rows as the direct writer (H2): only the differences.
+    # The same rows as the direct writer: only the differences.
     own = own_rows(dsn, CHILD)
     assert {i for i, gone in own["states"].items() if gone} == {
         uid("lot", "l2"),

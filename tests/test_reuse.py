@@ -1,6 +1,6 @@
 """Lyra reuses a metric's result when nothing it declares has changed. A metric that
 reads live data or writes the database must never be reused: a job that "finishes" from
-the cache would not have written anything (task1.2, H0)."""
+the cache would not have written anything."""
 
 import os
 import subprocess

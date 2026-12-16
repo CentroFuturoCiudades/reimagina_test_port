@@ -7,8 +7,7 @@ identity columns, the attributes, EPSG:4326 geometry) plus ``meta.json``. The ha
 is the package's content hash, so a folder in the cache is never stale: the same
 hash is always the same contents and it is not read or downloaded again.
 
-Until Lyra reads remote files itself (task1.2, 4.4) the adapter's providers read from
-here.
+Until Lyra reads remote files itself, the adapter's providers read from here.
 """
 
 import contextlib

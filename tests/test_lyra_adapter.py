@@ -1,4 +1,4 @@
-"""The package cache and the Lyra adapter, without a database (task1.2, H3)."""
+"""The package cache and the Lyra adapter, without a database."""
 
 import shutil
 import threading

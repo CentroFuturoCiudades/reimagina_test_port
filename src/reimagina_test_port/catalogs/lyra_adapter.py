@@ -1,7 +1,7 @@
 """Lyra's side of loading a package: providers, interventions and the way back.
 
-Until Lyra reads remote files and per-job datasets itself (task1.2, 4.4) the package
-travels in the id: a provider's ``location_id`` is ``<package hash>:<id in the file>``.
+Until Lyra reads remote files and per-job datasets itself, the package travels
+in the id: a provider's ``location_id`` is ``<package hash>:<id in the file>``.
 The same id always has the same contents, so Lyra may reuse what it computed from it,
 and the provider finds the package in the cache by its hash
 (``package_cache.resolve``). Postgres never sees the prefix: ``writer_tables`` removes

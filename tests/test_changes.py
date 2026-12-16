@@ -1,4 +1,4 @@
-"""What a child changes with respect to its base (task1.2, H2)."""
+"""What a child changes with respect to its base."""
 
 import geopandas as gpd
 import pytest
