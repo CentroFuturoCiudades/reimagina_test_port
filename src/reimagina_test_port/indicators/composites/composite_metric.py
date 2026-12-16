@@ -26,7 +26,7 @@ from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 from pydantic import BaseModel, Field, create_model, model_validator
 
 from reimagina_test_port.common import lake
-from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
+from reimagina_test_port.common.nodes import LAKE, table_schema, timed
 from reimagina_test_port.common.schema import IDENTITY, UNITS, identity_columns
 from reimagina_test_port.indicators.accessibility.nodes import ACCESSIBILITY_KEYS
 from reimagina_test_port.indicators.composites import access_scores
@@ -400,38 +400,53 @@ def composite_table(
 def composite_declaration(node: dict) -> pa.DataFrameSchema:
     """Identity, each child's score, the composite and geometry."""
     children = [
-        column(
-            child_name(child),
-            "number",
-            Unit.SCORE,
-            f"Composite index of {child_name(child)}, 0-100."
+        pa.Column(
+            "float64",
+            name=child_name(child),
+            nullable=True,
+            description=f"Composite index of {child_name(child)}, 0-100."
             if reads_composite(child)
             else f"{child['variable']} from {child['source']}, scored 0-100 "
             "against its goalposts (100 at the better one).",
+            metadata={"unit": "dimensionless"},
         )
         for child in node["children"]
     ]
-    return TableOutput(
+    return table_schema(
         columns=[
             *identity_columns(),
             *children,
-            column(
-                "index",
-                "number",
-                Unit.SCORE,
-                "Mazziotta-Pareto composite, 0-100: the "
+            pa.Column(
+                "float64",
+                name="index",
+                nullable=True,
+                description="Mazziotta-Pareto composite, 0-100: the "
                 "mean less its imbalance penalty (plus, if negative); null when "
                 "fewer children than min_valid have a value.",
+                metadata={"unit": "dimensionless"},
             ),
-            column("mean", "number", Unit.SCORE, "Weighted mean of the children."),
-            column(
-                "penalty",
-                "number",
-                Unit.SCORE,
-                "Imbalance penalty, 0.6 × SD² / (70 + 0.6 × mean): SD² / mean on "
+            pa.Column(
+                "float64",
+                name="mean",
+                nullable=True,
+                description="Weighted mean of the children.",
+                metadata={"unit": "dimensionless"},
+            ),
+            pa.Column(
+                "float64",
+                name="penalty",
+                nullable=True,
+                description="Imbalance penalty, 0.6 × SD² / (70 + 0.6 × mean): SD² / mean on "
                 "the 70-130 scale, relabelled to 0-100.",
+                metadata={"unit": "dimensionless"},
             ),
-            column("n", "integer", Unit.COUNT, "Children with a value."),
+            pa.Column(
+                "Int64",
+                name="n",
+                nullable=True,
+                description="Children with a value.",
+                metadata={"unit": "count"},
+            ),
         ],
         geometry="geometry",
     )
@@ -523,6 +538,7 @@ def composite_metric(
     handler.__annotations__ = {"parameters": parameters_type, "context": RunContext}
     names = ", ".join(child_name(child) for child in node["children"])
     return metric(
+        code_revision="1",
         name=f"reimagina_composite_{node['name']}",
         description=(
             f"Composite indicator {node['name']} per {element[:-1]}, 0-100: the "
@@ -553,10 +569,12 @@ def boundary_dataset(uri: str, parameters_type: type[MetricParameters]):
     handler.__annotations__ = {"parameters": parameters_type}
     return metric(
         private=True,
+        code_revision="1",
         name=BOUNDARY,
+        origins=(LAKE,),
         description=f"The area composite indicators are read over: {uri}.",
-        outputs={BOUNDARY: TableOutput(
-            columns=[column("name", "string", None, "The boundary's URL.")],
+        outputs={BOUNDARY: table_schema(
+            columns=[pa.Column("str", name="name", nullable=True, description="The boundary's URL.", metadata={"unit": None})],
             geometry="geometry",
             crs="EPSG:4326",  # read_boundary's, in any graph
         )},

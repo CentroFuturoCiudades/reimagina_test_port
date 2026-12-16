@@ -1549,7 +1549,7 @@ wheels = [
 [[package]]
 name = "lyra"
 version = "0.27.0"
-source = { git = "https://github.com/RodolfoFigueroa/lyra?rev=16ed7c6586f3a0c4113ff6a805c2575c31075278#16ed7c6586f3a0c4113ff6a805c2575c31075278" }
+source = { git = "https://github.com/RodolfoFigueroa/lyra?rev=b150cd631d288d30897909697dc254457d8d1765#b150cd631d288d30897909697dc254457d8d1765" }
 dependencies = [
     { name = "jsonschema" },
     { name = "pint", version = "0.25.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -3643,8 +3643,8 @@ requires-dist = [
     { name = "adlfs", specifier = ">=2026.8.0" },
     { name = "azure-identity", specifier = ">=1.27.0" },
     { name = "geopandas", specifier = ">=1.1.4" },
-    { name = "lyra", extras = ["sdk"], git = "https://github.com/RodolfoFigueroa/lyra?rev=16ed7c6586f3a0c4113ff6a805c2575c31075278" },
-    { name = "lyra", extras = ["server"], marker = "extra == 'server'", git = "https://github.com/RodolfoFigueroa/lyra?rev=16ed7c6586f3a0c4113ff6a805c2575c31075278" },
+    { name = "lyra", extras = ["sdk"], git = "https://github.com/RodolfoFigueroa/lyra?rev=b150cd631d288d30897909697dc254457d8d1765" },
+    { name = "lyra", extras = ["server"], marker = "extra == 'server'", git = "https://github.com/RodolfoFigueroa/lyra?rev=b150cd631d288d30897909697dc254457d8d1765" },
     { name = "networkx", specifier = ">=3.6.1" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "osmnx", specifier = ">=2.0" },
@@ -3664,7 +3664,7 @@ provides-extras = ["server"]
 dev = [
     { name = "coverage", specifier = ">=7.17.0" },
     { name = "ipykernel", specifier = ">=7.4.0" },
-    { name = "lyra", extras = ["client", "runtime"], git = "https://github.com/RodolfoFigueroa/lyra?rev=16ed7c6586f3a0c4113ff6a805c2575c31075278" },
+    { name = "lyra", extras = ["client", "runtime"], git = "https://github.com/RodolfoFigueroa/lyra?rev=b150cd631d288d30897909697dc254457d8d1765" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.3" },
     { name = "shapely" },

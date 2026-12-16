@@ -7,10 +7,10 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 from lyra.contracts.errors import MetricInputError
-from lyra.sdk import MetricParameters, metric
+from lyra.sdk import Dependency, MetricParameters, metric
 from pydantic import Field
 
-from reimagina_test_port.common.nodes import geometry_crs
+from reimagina_test_port.common.nodes import SNAPSHOTS, geometry_crs
 from reimagina_test_port.common.schema import (
     ATTRIBUTES,
     IDENTITY,
@@ -96,9 +96,25 @@ def read_snapshot(name: str) -> dict[str, gpd.GeoDataFrame]:
     return result
 
 
+# The snapshot's tables, as the indicator factories read them.
+LOTS = Dependency("reimagina_prepared_lots", producer="reimagina_prepared_snapshot")
+BLOCKS = Dependency("reimagina_prepared_blocks", producer="reimagina_prepared_snapshot")
+POIS = Dependency(
+    "reimagina_prepared_pois", producer="reimagina_prepared_accessibility"
+)
+NETWORK_NODES = Dependency(
+    "reimagina_prepared_network_nodes", producer="reimagina_prepared_accessibility"
+)
+NETWORK_EDGES = Dependency(
+    "reimagina_prepared_network_edges", producer="reimagina_prepared_accessibility"
+)
+
+
 @metric(
     private=True,
+    code_revision="1",
     name="reimagina_prepared_snapshot",
+    origins=(SNAPSHOTS,),
     description="Acquire prepared lot and block GeoParquet tables.",
     outputs={
         "reimagina_prepared_lots": LOTS_DECLARATION,
@@ -132,7 +148,9 @@ def read_snapshot_accessibility(name: str) -> dict[str, pd.DataFrame]:
 
 @metric(
     private=True,
+    code_revision="1",
     name="reimagina_prepared_accessibility",
+    origins=(SNAPSHOTS,),
     description="Acquire a prepared snapshot's POIs and road network tables.",
     outputs={
         "reimagina_prepared_pois": POIS_DECLARATION,

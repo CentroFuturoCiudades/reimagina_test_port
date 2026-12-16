@@ -14,16 +14,16 @@ from typing import Any
 
 import geopandas as gpd
 import pandas as pd
+import pandera.pandas as pa
 from lyra.contracts.errors import MetricInputError
 from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 from pydantic import Field
 
 from reimagina_test_port.common.nodes import (
-    TableColumn,
-    TableOutput,
-    Unit,
+    DATABASE,
+    LAKE,
     as_declared,
-    column,
+    table_schema,
     timed,
 )
 from reimagina_test_port.common.schema import (
@@ -61,41 +61,62 @@ logger = logging.getLogger(__name__)
 
 # The destinations, plus the category that gives their diversity subcategory, the
 # element type and workers of the reachable jobs, and the lot of the job diversity.
-SCENARIO_POIS_DECLARATION = TableOutput(
+# The scenario's tables, as the indicator factories read them.
+LOTS = Dependency("reimagina_scenario_lots", producer="reimagina_scenario")
+BLOCKS = Dependency("reimagina_scenario_blocks", producer="reimagina_scenario")
+POIS = Dependency("reimagina_scenario_pois", producer="reimagina_scenario_pois")
+NETWORK_NODES = Dependency(
+    "reimagina_road_network_nodes", producer="reimagina_road_network"
+)
+NETWORK_EDGES = Dependency(
+    "reimagina_road_network_edges", producer="reimagina_road_network"
+)
+
+SCENARIO_POIS_DECLARATION = table_schema(
     columns=[
         *POIS_DECLARATION.columns.values(),
-        TableColumn(
+        pa.Column(
+            "str",
             name="category",
             nullable=True,
-            type="string",
-            unit=None,
             description="The element's category; missing without one.",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "str",
             name="element_type",
-            type="string",
-            unit=None,
+            nullable=False,
             description="amenity or establishment.",
+            metadata={"unit": None},
         ),
-        column(
-            "num_workers",
-            "number",
-            Unit.COUNT,
-            "The element's workers; missing without a value.",
+        pa.Column(
+            "float64",
+            name="num_workers",
+            nullable=True,
+            description="The element's workers; missing without a value.",
+            metadata={"unit": "count"},
         ),
-        column(
-            "area_m2",
-            "number",
-            Unit.SQUARE_METRE,
-            "The element's area (a public space's); missing without a value.",
+        pa.Column(
+            "float64",
+            name="area_m2",
+            nullable=True,
+            description="The element's area (a public space's); missing without a value.",
+            metadata={"unit": "m**2"},
         ),
-        column(
-            "tree_coverage",
-            "number",
-            Unit.PERCENT,
-            "The element's canopy (0-100, a public space's); missing without a value.",
+        pa.Column(
+            "float64",
+            name="tree_coverage",
+            nullable=True,
+            description="The element's canopy (0-100, a public space's); missing without a value.",
+            metadata={"unit": "percent"},
         ),
-        column("parent_id", "string", None, "The element's lot; missing without one."),
+        pa.Column(
+            "str",
+            name="parent_id",
+            nullable=True,
+            description="The element's lot; missing without one.",
+            metadata={"unit": None},
+        ),
     ],
     geometry="geometry",
 )
@@ -135,7 +156,9 @@ def read_scenario(scenario_id: str) -> dict[str, gpd.GeoDataFrame]:
 
 @metric(
     private=True,
+    code_revision="1",
     name="reimagina_scenario",
+    origins=(DATABASE,),
     description="Acquire a scenario's effective lots and blocks from Reimagina.",
     outputs={
         "reimagina_scenario_lots": source_declaration(),
@@ -152,7 +175,9 @@ def scenario_dataset(
 
 @metric(
     private=True,
+    code_revision="1",
     name="reimagina_scenario_pois",
+    origins=(DATABASE,),
     description=(
         "Acquire a scenario's present amenities and establishments, one row per "
         "active poi_catalog type whose rule they meet."
@@ -176,7 +201,12 @@ def scenario_pois(
 
 @metric(
     private=True,
+    code_revision="1",
     name="reimagina_road_network",
+    origins=(
+        DATABASE,
+        LAKE,
+    ),
     description=(
         "Acquire the road network H5 of the scenario's project "
         "(projects.road_network_uri) as node and edge tables."
@@ -212,27 +242,36 @@ def road_network(
     }
 
 
-RIGHTS_OF_WAY_DECLARATION = TableOutput(
+RIGHTS_OF_WAY_DECLARATION = table_schema(
     columns=[
-        TableColumn(name="id", type="string", unit=None, description="Element ID."),
-        column(
-            "bike_lane",
+        pa.Column(
+            "str",
+            name="id",
+            nullable=False,
+            description="Element ID.",
+            metadata={"unit": None},
+        ),
+        pa.Column(
             "boolean",
-            None,
-            "Whether the right_of_way's bands.use has shared_lanes, a bike_lane or "
+            name="bike_lane",
+            nullable=True,
+            description="Whether the right_of_way's bands.use has shared_lanes, a bike_lane or "
             "a protected_bike_lane.",
+            metadata={"unit": None},
         ),
-        column(
-            "protected_bike_lane",
+        pa.Column(
             "boolean",
-            None,
-            "Whether the right_of_way's bands.use has a protected_bike_lane.",
+            name="protected_bike_lane",
+            nullable=True,
+            description="Whether the right_of_way's bands.use has a protected_bike_lane.",
+            metadata={"unit": None},
         ),
-        column(
-            "streetlights",
-            "number",
-            None,
-            "Share (0-100) of the right_of_way's length with street lighting.",
+        pa.Column(
+            "float64",
+            name="streetlights",
+            nullable=True,
+            description="Share (0-100) of the right_of_way's length with street lighting.",
+            metadata={"unit": None},
         ),
     ],
     geometry="geometry",
@@ -250,7 +289,9 @@ def read_elements(
 
 @metric(
     private=True,
+    code_revision="1",
     name="reimagina_scenario_rights_of_way",
+    origins=(DATABASE,),
     description=(
         "Acquire a scenario's present streets (right_of_way): whether their "
         "bands.use has a bike lane and a protected one, and their streetlights."
@@ -299,36 +340,36 @@ class WriteParameters(ScenarioParameters):
     )
 
 
-WRITE_DECLARATION = TableOutput(
+WRITE_DECLARATION = table_schema(
     columns=[
-        TableColumn(
+        pa.Column(
+            "int64",
             name="elements",
-            type="integer",
-            unit=Unit.COUNT,
+            nullable=False,
             description="Blocks and lots of the scenario.",
+            metadata={"unit": "count"},
         ),
-        TableColumn(
+        pa.Column(
+            "int64",
             name="values_written",
-            type="integer",
-            unit=Unit.COUNT,
-            description=(
-                "Values inserted or changed; unchanged values are not rewritten."
-            ),
+            nullable=False,
+            description="Values inserted or changed; unchanged values are not rewritten.",
+            metadata={"unit": "count"},
         ),
-        TableColumn(
+        pa.Column(
+            "int64",
             name="values_cleared",
-            type="integer",
-            unit=Unit.COUNT,
-            description=(
-                "Scenario values removed because they match the baseline, are "
-                "empty in a baseline scenario, or belong to an absent element."
-            ),
+            nullable=False,
+            description="Scenario values removed because they match the baseline, are "
+            "empty in a baseline scenario, or belong to an absent element.",
+            metadata={"unit": "count"},
         ),
-        TableColumn(
+        pa.Column(
+            "bool",
             name="dry_run",
-            type="boolean",
-            unit=None,
+            nullable=False,
             description="Whether the changes were rolled back.",
+            metadata={"unit": None},
         ),
     ]
 )
@@ -405,6 +446,7 @@ def write_group(
 
 
 @metric(
+    code_revision="1",
     name="reimagina_scenario_indicators",
     description=(
         "Compute a scenario's built-form indicators and write them to Reimagina's "
@@ -440,6 +482,7 @@ def scenario_indicators(
 
 
 @metric(
+    code_revision="1",
     name="reimagina_scenario_accessibility",
     description=(
         "Compute a scenario's accessibility and write it to Reimagina's "
@@ -481,6 +524,7 @@ class PopulationAccessWriteParameters(WriteParameters):
 
 
 @metric(
+    code_revision="1",
     name="reimagina_scenario_population_access",
     description=(
         "Compute a scenario's population access and write it to Reimagina's "
@@ -528,6 +572,7 @@ def block_description(what: str) -> str:
 
 
 @metric(
+    code_revision="1",
     name="reimagina_scenario_land_use",
     description=block_description(
         "net residential density, commercial land share and land use mix"
@@ -550,6 +595,7 @@ def scenario_land_use(
 
 
 @metric(
+    code_revision="1",
     name="reimagina_scenario_streets",
     description=block_description(
         "bike lane and street lighting coverage and street connectivity"
@@ -572,6 +618,7 @@ def scenario_streets(
 
 
 @metric(
+    code_revision="1",
     name="reimagina_scenario_public_space",
     description=block_description("LPUGS land-area shares"),
     inputs={
@@ -594,6 +641,7 @@ def scenario_public_space(
 
 
 @metric(
+    code_revision="1",
     name="reimagina_scenario_walkability",
     description=block_description("walkability and its components"),
     inputs={
@@ -671,6 +719,7 @@ def composites_write():
     )
     handler.__annotations__ = {"parameters": WriteParameters, "context": RunContext}
     return metric(
+        code_revision="1",
         name="reimagina_scenario_composites",
         description=(
             "Compute a scenario's composite indicators and write each one's index "
@@ -688,6 +737,7 @@ def composites_write():
 
 
 @metric(
+    code_revision="1",
     name="reimagina_scenario_poi_diversity",
     description=(
         "Compute a scenario's diversity of each set of destinations and write it "
@@ -718,6 +768,7 @@ def scenario_poi_diversity(
 
 
 @metric(
+    code_revision="1",
     name="reimagina_scenario_write",
     description=(
         "Compute and write a scenario's built-form indicators, accessibility, "

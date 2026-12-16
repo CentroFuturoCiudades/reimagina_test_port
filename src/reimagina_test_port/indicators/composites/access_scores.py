@@ -23,9 +23,10 @@ from collections.abc import Collection
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pandera.pandas as pa
 from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 
-from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
+from reimagina_test_port.common.nodes import table_schema, timed
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.composites.composite import transform_indicator
 from reimagina_test_port.indicators.population_access.nodes import DISTANCE_OUTPUT
@@ -93,17 +94,18 @@ def access_scores_metric(
     leaves = access_leaves(config)
     if not leaves or SOURCE in missing:
         return None
-    output = TableOutput(
+    output = table_schema(
         columns=[
             *identity_columns(),
             *(
-                column(
-                    leaf["name"],
-                    "number",
-                    Unit.RATIO,
-                    f"{leaf['variable']} transformed by {leaf['transform']} per "
+                pa.Column(
+                    "float64",
+                    name=leaf["name"],
+                    nullable=True,
+                    description=f"{leaf['variable']} transformed by {leaf['transform']} per "
                     "lot; for a block, its lots' average weighted by population "
                     "(null without residents).",
+                    metadata={"unit": "dimensionless"},
                 )
                 for leaf in leaves
             ),
@@ -132,6 +134,7 @@ def access_scores_metric(
     handler.__annotations__["parameters"] = parameters_type
     return metric(
         private=True,
+        code_revision="1",
         name=PREFIX,
         description=(
             "The ULI's access indicators as scored (recipe R15): each lot's "

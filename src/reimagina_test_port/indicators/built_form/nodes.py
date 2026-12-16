@@ -8,12 +8,7 @@ import pandas as pd
 import pandera.pandas as pa
 from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 
-from reimagina_test_port.common.nodes import (
-    PRODUCERS,
-    TableColumn,
-    TableOutput,
-    timed,
-)
+from reimagina_test_port.common.nodes import table_schema, timed
 from reimagina_test_port.common.schema import (
     ATTRIBUTES,
     IDENTITY,
@@ -36,15 +31,15 @@ def built_form_declaration() -> pa.DataFrameSchema:
             else key.replace("_", " ")
         )
         columns.append(
-            TableColumn(
+            pa.Column(
+                "float64",
                 name=key,
-                type="number",
-                unit=unit,
                 nullable=True,
                 description=description,
+                metadata={"unit": unit},
             )
         )
-    return TableOutput(columns=columns, geometry="geometry")
+    return table_schema(columns=columns, geometry="geometry")
 
 
 def plain_record(row: dict[str, Any]) -> dict[str, Any]:
@@ -88,8 +83,8 @@ def built_form(
 
 def built_form_metrics(
     parameters_type: type[MetricParameters],
-    lots_output: str,
-    blocks_output: str,
+    lots: Dependency,
+    blocks: Dependency,
 ) -> list:
     """Built-form metrics over one source's lot and block outputs."""
 
@@ -112,19 +107,21 @@ def built_form_metrics(
     block_handler.__annotations__["parameters"] = parameters_type
     return [
         metric(
+            code_revision="1",
             name="reimagina_lot_built_form",
             description="Calculate built-form indicators for every lot.",
-            inputs={"lots": Dependency(lots_output, producer=PRODUCERS[lots_output])},
+            inputs={"lots": lots},
             outputs={"reimagina_lot_indicators": built_form_declaration()},
         )(lot_handler),
         metric(
+            code_revision="1",
             name="reimagina_built_form",
             description="Return lot indicators and their block aggregates.",
             inputs={
                 "lots": Dependency(
                     "reimagina_lot_indicators", producer="reimagina_lot_built_form"
                 ),
-                "blocks": Dependency(blocks_output, producer=PRODUCERS[blocks_output]),
+                "blocks": blocks,
             },
             outputs={
                 "reimagina_built_form_lots": built_form_declaration(),

@@ -15,16 +15,11 @@ from typing import Literal
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pandera.pandas as pa
 from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 from pydantic import Field
 
-from reimagina_test_port.common.nodes import (
-    PRODUCERS,
-    TableOutput,
-    Unit,
-    column,
-    timed,
-)
+from reimagina_test_port.common.nodes import table_schema, timed
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.common.vocabulary import (
     DESTINATION_COVERAGE_M,
@@ -52,11 +47,41 @@ DISTANCE_OUTPUT = "reimagina_nearest_poi_distance_lots"
 # The lots' entries, shared by the distances and the diversity: ~5 s in Mexicali.
 ENTRIES_OUTPUT = "reimagina_lot_entries"
 ENTRIES_COLUMNS = [
-    column("id", "string", None, "The lot's id."),
-    column("segment", "integer", None, "Street segment the entry joins."),
-    column("along_start", "number", Unit.METRE, "Along the segment to its start."),
-    column("along_end", "number", Unit.METRE, "Along the segment to its end."),
-    column("offset", "number", Unit.METRE, "Straight from the entry to the segment."),
+    pa.Column(
+        "str",
+        name="id",
+        nullable=True,
+        description="The lot's id.",
+        metadata={"unit": None},
+    ),
+    pa.Column(
+        "Int64",
+        name="segment",
+        nullable=True,
+        description="Street segment the entry joins.",
+        metadata={"unit": None},
+    ),
+    pa.Column(
+        "float64",
+        name="along_start",
+        nullable=True,
+        description="Along the segment to its start.",
+        metadata={"unit": "m"},
+    ),
+    pa.Column(
+        "float64",
+        name="along_end",
+        nullable=True,
+        description="Along the segment to its end.",
+        metadata={"unit": "m"},
+    ),
+    pa.Column(
+        "float64",
+        name="offset",
+        nullable=True,
+        description="Straight from the entry to the segment.",
+        metadata={"unit": "m"},
+    ),
 ]
 PoiType = Literal[DESTINATION_TYPES]  # ty: ignore[invalid-type-form]
 DISTANCE_KEYS = [f"distance_m_{poi_type}" for poi_type in DESTINATION_TYPES]
@@ -66,31 +91,34 @@ KEYS = [*DISTANCE_KEYS, *ACCESS_KEYS]
 SHARE_KEYS = [f"share_with_access_{poi_type}" for poi_type in DESTINATION_TYPES]
 
 DISTANCE_COLUMNS = [
-    column(
-        key,
-        "number",
-        Unit.METRE,
-        "Walk over the road network to the nearest POI of the type; for a block, its "
+    pa.Column(
+        "float64",
+        name=key,
+        nullable=True,
+        description="Walk over the road network to the nearest POI of the type; for a block, its "
         "lots' average weighted by population. Null beyond 10 km or if not measured.",
+        metadata={"unit": "m"},
     )
     for key in DISTANCE_KEYS
 ]
 ACCESS_COLUMNS = [
-    column(
-        key,
-        "number",
-        Unit.COUNT,
-        "Residents of lots within the type's coverage distance of one of its POIs.",
+    pa.Column(
+        "float64",
+        name=key,
+        nullable=True,
+        description="Residents of lots within the type's coverage distance of one of its POIs.",
+        metadata={"unit": "count"},
     )
     for key in ACCESS_KEYS
 ]
 SHARE_COLUMNS = [
-    column(
-        key,
-        "number",
-        None,
-        "Share (0-1) of the residents within the type's coverage distance of one of "
+    pa.Column(
+        "float64",
+        name=key,
+        nullable=True,
+        description="Share (0-1) of the residents within the type's coverage distance of one of "
         "its POIs ('Percentage of population with access'). Null without residents.",
+        metadata={"unit": None},
     )
     for key in SHARE_KEYS
 ]
@@ -114,10 +142,10 @@ def result_frame(source: gpd.GeoDataFrame, values: pd.DataFrame) -> gpd.GeoDataF
 
 def population_access_metrics(
     parameters_type: type[MetricParameters],
-    lots_output: str,
-    pois_output: str,
-    nodes_output: str,
-    edges_output: str,
+    lots: Dependency,
+    pois: Dependency,
+    nodes: Dependency,
+    edges: Dependency,
     coverage_m: Callable[[], Mapping[str, float]],
 ) -> list:
     """Both nodes over one source's lots, POIs, road network and coverage distances."""
@@ -213,7 +241,7 @@ def population_access_metrics(
     entries_handler.__annotations__["parameters"] = parameters_type
     distance_handler.__annotations__["parameters"] = PopulationAccessParameters
     access_handler.__annotations__["parameters"] = PopulationAccessParameters
-    population_access_output = TableOutput(
+    population_access_output = table_schema(
         columns=[
             *identity_columns(),
             *DISTANCE_COLUMNS,
@@ -224,6 +252,7 @@ def population_access_metrics(
     )
     return [
         metric(
+            code_revision="1",
             name="reimagina_lot_entries",
             description=(
                 "Where each lot joins the road network, as GHSCI: points are their "
@@ -233,13 +262,14 @@ def population_access_metrics(
                 "POI distances and the diversity."
             ),
             inputs={
-                "lots": Dependency(lots_output, producer=PRODUCERS[lots_output]),
-                "nodes": Dependency(nodes_output, producer=PRODUCERS[nodes_output]),
-                "edges": Dependency(edges_output, producer=PRODUCERS[edges_output]),
+                "lots": lots,
+                "nodes": nodes,
+                "edges": edges,
             },
-            outputs={ENTRIES_OUTPUT: TableOutput(columns=ENTRIES_COLUMNS)},
+            outputs={ENTRIES_OUTPUT: table_schema(columns=ENTRIES_COLUMNS)},
         )(entries_handler),
         metric(
+            code_revision="1",
             name="reimagina_nearest_poi_distance",
             description=(
                 "Walking distance over the road network from each lot to the "
@@ -249,19 +279,20 @@ def population_access_metrics(
                 "at their projection on the nearest segment, every street two-way."
             ),
             inputs={
-                "lots": Dependency(lots_output, producer=PRODUCERS[lots_output]),
-                "pois": Dependency(pois_output, producer=PRODUCERS[pois_output]),
-                "nodes": Dependency(nodes_output, producer=PRODUCERS[nodes_output]),
-                "edges": Dependency(edges_output, producer=PRODUCERS[edges_output]),
+                "lots": lots,
+                "pois": pois,
+                "nodes": nodes,
+                "edges": edges,
                 "entries": Dependency(ENTRIES_OUTPUT, producer="reimagina_lot_entries"),
             },
             outputs={
-                DISTANCE_OUTPUT: TableOutput(
+                DISTANCE_OUTPUT: table_schema(
                     columns=[*identity_columns(), *DISTANCE_COLUMNS]
                 )
             },
         )(distance_handler),
         metric(
+            code_revision="1",
             name="reimagina_population_access",
             description=(
                 "Residents with a POI of each poi_catalog type within its coverage "
@@ -360,20 +391,21 @@ JOBS_KEY = f"diversity_{JOBS_SET}"
 JOBS_ELEMENT = "establishment"
 PARENT_COLUMN = "parent_id"
 REACHABLE_JOBS_KEY = "reachable_jobs"
-REACHABLE_JOBS_COLUMN = column(
-    REACHABLE_JOBS_KEY,
-    "number",
-    Unit.COUNT,
-    "Workers (DENUE's num_workers) of the establishments within 500 m over the road "
+REACHABLE_JOBS_COLUMN = pa.Column(
+    "float64",
+    name=REACHABLE_JOBS_KEY,
+    nullable=True,
+    description="Workers (DENUE's num_workers) of the establishments within 500 m over the road "
     "network; for a block, its lots' average weighted by population. Null without "
     "geometry or residents.",
+    metadata={"unit": "count"},
 )
 DIVERSITY_COLUMNS = [
-    column(
-        key,
-        "number",
-        Unit.RATIO,
-        "Shannon entropy of the set's subcategories (by category) among the POIs "
+    pa.Column(
+        "float64",
+        name=key,
+        nullable=True,
+        description="Shannon entropy of the set's subcategories (by category) among the POIs "
         "within 500 m over the road network, over ln k, k being how many "
         "subcategories the set has (0 = one or none, 1 = all k equally); for a "
         "block, its lots' average weighted by population. Null without geometry "
@@ -383,6 +415,7 @@ DIVERSITY_COLUMNS = [
         "(for a block, of its lots) over ln k, k being how many categories are "
         "there (0 = one or none), as the ULI's job diversity. Null for a block "
         "without lots.",
+        metadata={"unit": "dimensionless"},
     )
     for key in DIVERSITY_KEYS
 ]
@@ -390,9 +423,9 @@ DIVERSITY_COLUMNS = [
 
 def poi_diversity_metric(
     parameters_type: type[MetricParameters],
-    pois_output: str,
-    nodes_output: str,
-    edges_output: str,
+    pois: Dependency,
+    nodes: Dependency,
+    edges: Dependency,
 ):
     """The diversity node over one source's POIs and road network."""
 
@@ -462,11 +495,12 @@ def poi_diversity_metric(
         }
 
     diversity_handler.__annotations__["parameters"] = parameters_type
-    output = TableOutput(
+    output = table_schema(
         columns=[*identity_columns(), *DIVERSITY_COLUMNS, REACHABLE_JOBS_COLUMN],
         geometry="geometry",
     )
     return metric(
+        code_revision="1",
         name="reimagina_poi_diversity",
         description=(
             "Diversity of each set of destinations within walking distance: the "
@@ -486,9 +520,9 @@ def poi_diversity_metric(
             "blocks": Dependency(
                 "reimagina_built_form_blocks", producer="reimagina_built_form"
             ),
-            "pois": Dependency(pois_output, producer=PRODUCERS[pois_output]),
-            "nodes": Dependency(nodes_output, producer=PRODUCERS[nodes_output]),
-            "edges": Dependency(edges_output, producer=PRODUCERS[edges_output]),
+            "pois": pois,
+            "nodes": nodes,
+            "edges": edges,
             "entries": Dependency(ENTRIES_OUTPUT, producer="reimagina_lot_entries"),
         },
         outputs={
