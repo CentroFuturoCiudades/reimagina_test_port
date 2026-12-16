@@ -4,9 +4,10 @@ network."""
 
 import geopandas as gpd
 import pandas as pd
+import pandera.pandas as pa
 from lyra.sdk import Dependency, RunContext, metric
 
-from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
+from reimagina_test_port.common.nodes import table_schema, timed
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.accessibility.model import resolve_access_crs
 from reimagina_test_port.indicators.streets.calculation import (
@@ -21,6 +22,7 @@ OUTPUT = "reimagina_streets_blocks"
 
 
 @metric(
+    code_revision="1",
     name="reimagina_streets",
     description=(
         "What the streets around each block are like (ULI 'Bicycle lanes "
@@ -48,43 +50,48 @@ OUTPUT = "reimagina_streets_blocks"
         ),
     },
     outputs={
-        OUTPUT: TableOutput(
+        OUTPUT: table_schema(
             columns=[
                 *identity_columns(),
-                column(
-                    "bike_lane_coverage",
-                    "number",
-                    Unit.RATIO,
-                    "Share (0-1) of the street length within 500 m of the block with "
+                pa.Column(
+                    "float64",
+                    name="bike_lane_coverage",
+                    nullable=True,
+                    description="Share (0-1) of the street length within 500 m of the block with "
                     "a bike lane band. Null without streets.",
+                    metadata={"unit": "dimensionless"},
                 ),
-                column(
-                    "protected_bike_lane_coverage",
-                    "number",
-                    Unit.RATIO,
-                    "As bike_lane_coverage, counting only protected bike lanes.",
+                pa.Column(
+                    "float64",
+                    name="protected_bike_lane_coverage",
+                    nullable=True,
+                    description="As bike_lane_coverage, counting only protected bike lanes.",
+                    metadata={"unit": "dimensionless"},
                 ),
-                column(
-                    "street_lighting_coverage",
-                    "number",
-                    Unit.RATIO,
-                    "Share (0-1) of the street length within 500 m of the block that "
+                pa.Column(
+                    "float64",
+                    name="street_lighting_coverage",
+                    nullable=True,
+                    description="Share (0-1) of the street length within 500 m of the block that "
                     "is lit (streetlights weighted by length). Null without streets "
                     "with a value.",
+                    metadata={"unit": "dimensionless"},
                 ),
-                column(
-                    "intersection_density",
-                    "number",
-                    Unit.COUNT_PER_SQUARE_KILOMETRE,
-                    "Intersections (nodes of three or more streets) within 1 km over "
+                pa.Column(
+                    "float64",
+                    name="intersection_density",
+                    nullable=True,
+                    description="Intersections (nodes of three or more streets) within 1 km over "
                     "the road network, per km² of a 1 km circle.",
+                    metadata={"unit": "count/km**2"},
                 ),
-                column(
-                    "block_perimeter_m",
-                    "number",
-                    Unit.METRE,
-                    "Length of the block's outline (its perimeter). Null without "
+                pa.Column(
+                    "float64",
+                    name="block_perimeter_m",
+                    nullable=True,
+                    description="Length of the block's outline (its perimeter). Null without "
                     "geometry.",
+                    metadata={"unit": "m"},
                 ),
             ],
             geometry="geometry",

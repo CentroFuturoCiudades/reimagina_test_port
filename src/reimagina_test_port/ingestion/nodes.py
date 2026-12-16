@@ -18,11 +18,11 @@ from pydantic import Field
 
 from reimagina_test_port.common.nodes import (
     CRS,
-    TableColumn,
-    TableOutput,
-    Unit,
+    DATABASE,
+    DATABASE_AND_LAKE,
+    LAKE,
     as_declared,
-    column,
+    table_schema,
     timed,
 )
 from reimagina_test_port.common.schema import UNITS, identity_columns
@@ -58,20 +58,21 @@ class BaselineParameters(MetricParameters):
 def point_declaration(attributes: dict[str, str]) -> pa.DataFrameSchema:
     """Identity, amenity or establishment attributes and EPSG:4326 points."""
     units = {
-        "capacity": Unit.COUNT,
-        "num_workers": Unit.COUNT,
-        "area_m2": Unit.SQUARE_METRE,
-        "tree_coverage": Unit.PERCENT,
+        "capacity": "count",
+        "num_workers": "count",
+        "area_m2": "m**2",
+        "tree_coverage": "percent",
     }
-    return TableOutput(
+    return table_schema(
         columns=[
             *identity_columns(),
             *(
-                column(
-                    key,
-                    "string" if kind == "text" else "number",
-                    None if kind == "text" else units[key],
-                    key.replace("_", " "),
+                pa.Column(
+                    "str" if kind == "text" else "float64",
+                    name=key,
+                    nullable=True,
+                    description=key.replace("_", " "),
+                    metadata={"unit": None if kind == "text" else units[key]},
                 )
                 for key, kind in attributes.items()
             ),
@@ -80,94 +81,122 @@ def point_declaration(attributes: dict[str, str]) -> pa.DataFrameSchema:
     )
 
 
-RIGHT_OF_WAY_DECLARATION = TableOutput(
+RIGHT_OF_WAY_DECLARATION = table_schema(
     columns=[
         *identity_columns(),
-        column(
-            "bands.use",
-            "string",
-            None,
-            "The street's bands, left to right, as a JSON list: sidewalk, lanes "
+        pa.Column(
+            "str",
+            name="bands.use",
+            nullable=True,
+            description="The street's bands, left to right, as a JSON list: sidewalk, lanes "
             "(all traffic lanes), shared_lanes (the lanes, shared with bikes), "
             "protected_bike_lane (its own band), median.",
+            metadata={"unit": None},
         ),
-        column(
-            "bands.share",
-            "string",
-            None,
-            "Each band's share (0-100) of the width, as a JSON list.",
+        pa.Column(
+            "str",
+            name="bands.share",
+            nullable=True,
+            description="Each band's share (0-100) of the width, as a JSON list.",
+            metadata={"unit": None},
         ),
-        column(
-            "bands.dir",
-            "string",
-            None,
-            "Each band's direction of travel (fwd or back, along its axis), as a "
+        pa.Column(
+            "str",
+            name="bands.dir",
+            nullable=True,
+            description="Each band's direction of travel (fwd or back, along its axis), as a "
             "JSON list; only with sources.streets.params.geometry: osm2streets_native.",
+            metadata={"unit": None},
         ),
-        column(
-            "streetlights",
-            "number",
-            Unit.PERCENT,
-            "Share of its block faces with street lighting.",
+        pa.Column(
+            "float64",
+            name="streetlights",
+            nullable=True,
+            description="Share of its block faces with street lighting.",
+            metadata={"unit": "percent"},
         ),
-        column(
-            "tree_coverage",
-            "number",
-            Unit.PERCENT,
-            "Share of its area under tree canopy (Meta's canopy height); only a "
+        pa.Column(
+            "float64",
+            name="tree_coverage",
+            nullable=True,
+            description="Share of its area under tree canopy (Meta's canopy height); only a "
             "street drawn as a polygon has one.",
+            metadata={"unit": "percent"},
         ),
-        column(
-            "axis",
-            "string",
-            None,
-            "Its axis, a GeoJSON LineString (EPSG:4326) as JSON; only with "
+        pa.Column(
+            "str",
+            name="axis",
+            nullable=True,
+            description="Its axis, a GeoJSON LineString (EPSG:4326) as JSON; only with "
             "sources.streets.params.geometry: osm2streets_native.",
+            metadata={"unit": None},
         ),
-        column(
-            "width_m",
-            "number",
-            Unit.METRE,
-            "Its width, lot front to lot front, that its bands share; only with "
+        pa.Column(
+            "float64",
+            name="width_m",
+            nullable=True,
+            description="Its width, lot front to lot front, that its bands share; only with "
             "sources.streets.params.geometry: osm2streets_native.",
+            metadata={"unit": "m"},
         ),
-        column(
-            "corridor",
-            "string",
-            None,
-            "The corridor it is part of (the streets of its name joined at "
+        pa.Column(
+            "str",
+            name="corridor",
+            nullable=True,
+            description="The corridor it is part of (the streets of its name joined at "
             'junctions), as JSON: {"id": ..., "name": ...}, the id the same for '
             "all its streets; only with sources.streets.params.geometry: "
             "osm2streets_native.",
+            metadata={"unit": None},
         ),
     ],
     geometry="geometry",
 )
-JUNCTION_DECLARATION = TableOutput(
+JUNCTION_DECLARATION = table_schema(
     columns=[
         *identity_columns(),
-        column(
-            "arms",
-            "string",
-            None,
-            "Ids of the right_of_way elements meeting there, as a JSON list.",
+        pa.Column(
+            "str",
+            name="arms",
+            nullable=True,
+            description="Ids of the right_of_way elements meeting there, as a JSON list.",
+            metadata={"unit": None},
         ),
-        column(
-            "kind",
-            "string",
-            None,
-            "What osm2streets made of it (Intersection, Fork, Connection, Terminus, "
+        pa.Column(
+            "str",
+            name="kind",
+            nullable=True,
+            description="What osm2streets made of it (Intersection, Fork, Connection, Terminus, "
             "MapEdge); only with sources.streets.params.geometry: osm2streets_native.",
+            metadata={"unit": None},
         ),
     ],
     geometry="geometry",
 )
-TRANSIT_DECLARATION = TableOutput(
+TRANSIT_DECLARATION = table_schema(
     columns=[
         *identity_columns(),
-        column("element_type", "string", None, "bus_stop or station."),
-        column("source", "string", None, "Where the stop comes from: IMIP, OSM."),
-        column("name", "string", None, "The stop's name, when its source has one."),
+        pa.Column(
+            "str",
+            name="element_type",
+            nullable=True,
+            description="bus_stop or station.",
+            metadata={"unit": None},
+        ),
+        pa.Column(
+            "str",
+            name="source",
+            nullable=True,
+            description="Where the stop comes from: IMIP, OSM.",
+            metadata={"unit": None},
+        ),
+        pa.Column(
+            "str",
+            name="name",
+            nullable=True,
+            description="The stop's name, when its source has one.",
+            metadata={"unit": None},
+        ),
     ],
     geometry="geometry",
 )
@@ -180,44 +209,56 @@ def baseline_declaration(*, blocks: bool) -> pa.DataFrameSchema:
     identity = identity_columns()
     if blocks:
         attributes = [
-            column("vivtot", "number", Unit.COUNT, "Census dwellings of the block."),
-            column(
-                "housing.people_per_household",
-                "number",
-                Unit.COUNT,
-                "Census average occupants per inhabited dwelling.",
+            pa.Column(
+                "float64",
+                name="vivtot",
+                nullable=True,
+                description="Census dwellings of the block.",
+                metadata={"unit": "count"},
             ),
-            column(
-                "lot.size_m2",
-                "number",
-                Unit.SQUARE_METRE,
-                "Target area of each lot it is subdivided into (unset when loaded).",
+            pa.Column(
+                "float64",
+                name="housing.people_per_household",
+                nullable=True,
+                description="Census average occupants per inhabited dwelling.",
+                metadata={"unit": "count"},
             ),
-            column(
-                "lot.frontage_m",
-                "number",
-                Unit.METRE,
-                "Target lot frontage (unset when loaded).",
+            pa.Column(
+                "float64",
+                name="lot.size_m2",
+                nullable=True,
+                description="Target area of each lot it is subdivided into (unset when loaded).",
+                metadata={"unit": "m**2"},
+            ),
+            pa.Column(
+                "float64",
+                name="lot.frontage_m",
+                nullable=True,
+                description="Target lot frontage (unset when loaded).",
+                metadata={"unit": "m"},
             ),
         ]
     else:
         units = {
-            "housing.unit_size_m2": Unit.SQUARE_METRE,
-            "housing.people_per_household": Unit.COUNT,
-            "occupancy_rate": Unit.RATIO,
-            "housing.floor_share": Unit.PERCENT,
-            "tree_coverage": Unit.PERCENT,
+            "housing.unit_size_m2": "m**2",
+            "housing.people_per_household": "count",
+            "occupancy_rate": "dimensionless",
+            "housing.floor_share": "percent",
+            "tree_coverage": "percent",
         }
         attributes = [
-            column(
-                key,
-                "string" if key in TEXT_ATTRIBUTES else "number",
-                None if key in TEXT_ATTRIBUTES else (units | UNITS)[key],
-                key.replace("_", " "),
+            pa.Column(
+                "str" if key in TEXT_ATTRIBUTES else "float64",
+                name=key,
+                nullable=True,
+                description=key.replace("_", " "),
+                metadata={
+                    "unit": None if key in TEXT_ATTRIBUTES else (units | UNITS)[key]
+                },
             )
             for key in BASELINE_LOT_ATTRIBUTES
         ]
-    return TableOutput(columns=[*identity, *attributes], geometry="geometry")
+    return table_schema(columns=[*identity, *attributes], geometry="geometry")
 
 
 TEXT_ATTRIBUTES = {"land_use", "commerce_type"}
@@ -237,7 +278,9 @@ BASELINE_LOT_ATTRIBUTES = [
 
 @metric(
     private=True,
+    code_revision="1",
     name="reimagina_baseline",
+    origins=(LAKE,),
     description=(
         "Build a city's baseline elements from the CFC data lake with "
         "exe_reimagina's rules: INEGI blocks and census, cadastral lots, "
@@ -285,7 +328,9 @@ def baseline_dataset(
 
 
 @metric(
+    code_revision="1",
     name="reimagina_baseline_streets",
+    origins=(LAKE,),
     description=(
         "A city's streets as right_of_way elements, one per street of its street "
         "network (reimagina_street_network), with streetlights from the block faces "
@@ -377,7 +422,9 @@ def baseline_streets(
 
 @metric(
     private=True,
+    code_revision="1",
     name="reimagina_baseline_transit_stops",
+    origins=(LAKE,),
     description=(
         "A city's public transport stops as bus_stop and station elements, as the "
         "ULI's pt_any: its own layer (sources.transit_stops; Mexicali: IMIP's "
@@ -424,6 +471,7 @@ BASELINE_INPUTS = {
 
 
 @metric(
+    code_revision="1",
     name="reimagina_baseline_elements",
     description=(
         "Return a city's baseline lots, blocks, amenities, establishments, "
@@ -551,9 +599,15 @@ WRITTEN_COLUMNS = {
     "bus_stop": "bus_stops",
     "station": "stations",
 }
-BASELINE_WRITE_DECLARATION = TableOutput(
+BASELINE_WRITE_DECLARATION = table_schema(
     columns=[
-        TableColumn(name=name, type="integer", unit=Unit.COUNT, description=description)
+        pa.Column(
+            "int64",
+            name=name,
+            nullable=False,
+            description=description,
+            metadata={"unit": "count"},
+        )
         for name, description in (
             (
                 "elements",
@@ -571,18 +625,21 @@ BASELINE_WRITE_DECLARATION = TableOutput(
         )
     ]
     + [
-        TableColumn(
+        pa.Column(
+            "bool",
             name="dry_run",
-            type="boolean",
-            unit=None,
+            nullable=False,
             description="Whether the changes were rolled back.",
+            metadata={"unit": None},
         )
     ]
 )
 
 
 @metric(
+    code_revision="1",
     name="reimagina_baseline_write",
+    origins=(DATABASE,),
     description=(
         "Build a city's baseline from the data lake (reimagina_baseline) and write "
         "it into an existing baseline scenario of a project: elements, state and "
@@ -695,42 +752,53 @@ class BaselineAppendParameters(BaselineParameters):
     )
 
 
-APPEND_DECLARATION = TableOutput(
+APPEND_DECLARATION = table_schema(
     columns=[
-        TableColumn(
-            name="element_type", type="string", unit=None, description="Element type."
+        pa.Column(
+            "str",
+            name="element_type",
+            nullable=False,
+            description="Element type.",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "str",
             name="attribute",
             nullable=True,
-            type="string",
-            unit=None,
             description="The attribute updated; empty for inserted elements.",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "str",
             name="outcome",
-            type="string",
-            unit=None,
-            description=(
-                "Elements: inserted, already_present (the baseline has it), "
-                "missing_parent (the baseline lacks its lot: left out), "
-                "parent_deleted_in_fork (inserted, on a lot a fork deleted). "
-                "Attributes: added, updated, unchanged, absent (the baseline lacks "
-                "the element)."
-            ),
+            nullable=False,
+            description="Elements: inserted, already_present (the baseline has it), "
+            "missing_parent (the baseline lacks its lot: left out), "
+            "parent_deleted_in_fork (inserted, on a lot a fork deleted). "
+            "Attributes: added, updated, unchanged, absent (the baseline lacks "
+            "the element).",
+            metadata={"unit": None},
         ),
-        TableColumn(name="count", type="integer", unit=Unit.COUNT, description="Rows."),
-        TableColumn(
+        pa.Column(
+            "int64",
+            name="count",
+            nullable=False,
+            description="Rows.",
+            metadata={"unit": "count"},
+        ),
+        pa.Column(
+            "str",
             name="examples",
-            type="string",
-            unit=None,
+            nullable=False,
             description="Up to five of their source_record_ref, comma-separated.",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "bool",
             name="dry_run",
-            type="boolean",
-            unit=None,
+            nullable=False,
             description="Whether the changes were rolled back.",
+            metadata={"unit": None},
         ),
     ]
 )
@@ -749,7 +817,9 @@ def _of_categories(
 
 
 @metric(
+    code_revision="1",
     name="reimagina_baseline_append",
+    origins=(DATABASE,),
     description=(
         "Add to an existing baseline scenario, with forks or not, from the same "
         "build as reimagina_baseline_write (reimagina_baseline and "
@@ -877,48 +947,45 @@ class NetworkParameters(BaselineParameters):
 # The road network's edges with each street's shape (EPSG:4326),
 # plus OpenStreetMap's highway, name and lanes (text), which refine fits the streets
 # with (ingestion/street_fit.py); none where the network added the edge.
-STREET_EDGES_DECLARATION = TableOutput(
+STREET_EDGES_DECLARATION = table_schema(
     columns=[
         *EDGES_DECLARATION.columns.values(),
-        TableColumn(
+        pa.Column(
+            "str",
             name="highway",
             nullable=True,
-            type="string",
-            unit=None,
             description="OpenStreetMap's highway tag (its first, if several).",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "str",
             name="name",
             nullable=True,
-            type="string",
-            unit=None,
             description="OpenStreetMap's street name.",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "str",
             name="lanes",
             nullable=True,
-            type="string",
-            unit=None,
             description="OpenStreetMap's lanes tag, as text (both directions).",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "str",
             name="oneway",
             nullable=True,
-            type="string",
-            unit=None,
-            description=(
-                "OpenStreetMap's oneway tag, as text ('True' / 'False'): the sense of "
-                "travel of the streets of a network read from a file or from OSM."
-            ),
+            description="OpenStreetMap's oneway tag, as text ('True' / 'False'): the sense of "
+            "travel of the streets of a network read from a file or from OSM.",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "str",
             name="shape_wkb",
-            type="string",
-            unit=None,
-            description=(
-                "The street's shape in the city's metric CRS (its preset's crs), as "
-                "hex WKB: geometry is EPSG:4326."
-            ),
+            nullable=False,
+            description="The street's shape in the city's metric CRS (its preset's crs), as "
+            "hex WKB: geometry is EPSG:4326.",
+            metadata={"unit": None},
         ),
     ],
     geometry="geometry",
@@ -931,7 +998,9 @@ def _network_input_error(field: str, message: str) -> MetricInputError:
 
 @metric(
     private=True,
+    code_revision="1",
     name="reimagina_street_network",
+    origins=(LAKE,),
     description=(
         "Build a city's street network from scratch: OpenStreetMap's ways over "
         "the convex hull of the city's blocks plus a margin, within its "
@@ -1037,6 +1106,7 @@ NETWORK_INPUTS = {
 
 
 @metric(
+    code_revision="1",
     name="reimagina_street_network_tables",
     description=(
         "Return a city's street network as built (reimagina_street_network), to "
@@ -1070,39 +1140,51 @@ class NetworkWriteParameters(NetworkParameters):
     )
 
 
-NETWORK_WRITE_DECLARATION = TableOutput(
+NETWORK_WRITE_DECLARATION = table_schema(
     columns=[
-        TableColumn(
-            name="nodes", type="integer", unit=Unit.COUNT, description="Network nodes."
+        pa.Column(
+            "int64",
+            name="nodes",
+            nullable=False,
+            description="Network nodes.",
+            metadata={"unit": "count"},
         ),
-        TableColumn(
-            name="edges", type="integer", unit=Unit.COUNT, description="Network edges."
+        pa.Column(
+            "int64",
+            name="edges",
+            nullable=False,
+            description="Network edges.",
+            metadata={"unit": "count"},
         ),
-        TableColumn(
+        pa.Column(
+            "str",
             name="road_network_uri",
-            type="string",
-            unit=None,
+            nullable=False,
             description="Where the H5 is (or would be, on a dry run).",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "str",
             name="previous_road_network_uri",
             nullable=True,
-            type="string",
-            unit=None,
             description="The project's road_network_uri before this run.",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "bool",
             name="dry_run",
-            type="boolean",
-            unit=None,
+            nullable=False,
             description="Whether nothing was uploaded or changed.",
+            metadata={"unit": None},
         ),
     ]
 )
 
 
 @metric(
+    code_revision="1",
     name="reimagina_street_network_write",
+    origins=(DATABASE_AND_LAKE,),
     description=(
         "Save a city's street network (reimagina_street_network) as the pandana "
         "H5 the indicators read, upload it to the city's output_prefix in the "

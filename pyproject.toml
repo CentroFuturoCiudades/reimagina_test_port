@@ -65,8 +65,8 @@ markers = ["postgis: needs REIMAGINA_TEST_DSN (PostGIS in a container, see docs/
 plugin = "reimagina_test_port.plugin:create_plugin"
 
 [tool.uv.sources]
-# lyra main (16ed7c6) hasta que salga el release; luego fijar al tag lyra-vX.
-lyra = { git = "https://github.com/RodolfoFigueroa/lyra", rev = "16ed7c6586f3a0c4113ff6a805c2575c31075278" }
+# lyra main (b150cd6) hasta que salga el release; luego fijar al tag lyra-vX.
+lyra = { git = "https://github.com/RodolfoFigueroa/lyra", rev = "b150cd631d288d30897909697dc254457d8d1765" }
 
 [tool.uv.build-backend]
 data = { data = "data" }

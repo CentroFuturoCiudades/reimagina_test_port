@@ -2,9 +2,10 @@
 land use mix per block, from its lots' attributes and built form's homes."""
 
 import geopandas as gpd
+import pandera.pandas as pa
 from lyra.sdk import Dependency, RunContext, metric
 
-from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
+from reimagina_test_port.common.nodes import table_schema, timed
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.land_use.calculation import (
     KEYS,
@@ -16,6 +17,7 @@ OUTPUT = "reimagina_land_use_blocks"
 
 
 @metric(
+    code_revision="1",
     name="reimagina_land_use",
     description=(
         "Walkability components per block from what its lots are (ULI 'Net "
@@ -34,29 +36,32 @@ OUTPUT = "reimagina_land_use_blocks"
         ),
     },
     outputs={
-        OUTPUT: TableOutput(
+        OUTPUT: table_schema(
             columns=[
                 *identity_columns(),
                 # viv/ha, as density; Lyra has no count/ha unit.
-                column(
-                    "net_residential_density",
-                    "number",
-                    None,
-                    "Homes per hectare of the lots that hold homes (viv/ha), with "
+                pa.Column(
+                    "float64",
+                    name="net_residential_density",
+                    nullable=True,
+                    description="Homes per hectare of the lots that hold homes (viv/ha), with "
                     "built form's num_housing_units. Null without residential land.",
+                    metadata={"unit": None},
                 ),
-                column(
-                    "commercial_land_share",
-                    "number",
-                    Unit.RATIO,
-                    "Share (0-1) of the block's lot area in commerce or office lots.",
+                pa.Column(
+                    "float64",
+                    name="commercial_land_share",
+                    nullable=True,
+                    description="Share (0-1) of the block's lot area in commerce or office lots.",
+                    metadata={"unit": "dimensionless"},
                 ),
-                column(
-                    "land_use_mix",
-                    "number",
-                    Unit.RATIO,
-                    "Entropy of the lots' land uses by area over the log of the uses "
+                pa.Column(
+                    "float64",
+                    name="land_use_mix",
+                    nullable=True,
+                    description="Entropy of the lots' land uses by area over the log of the uses "
                     "present (0-1). Null without lots with a land use.",
+                    metadata={"unit": "dimensionless"},
                 ),
             ],
             geometry="geometry",

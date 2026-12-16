@@ -5,7 +5,7 @@ from this repository's `Dockerfile`. API and workers run from the same image.
 
 ## Lyra version
 
-Lyra's `main`, commit `16ed7c6` (no release yet). `[tool.uv.sources]` in
+Lyra's `main`, commit `b150cd6` (9 Dec 2026; no release after v0.27.0). `[tool.uv.sources]` in
 `pyproject.toml` pins `lyra` to it; the plugin needs `lyra[sdk]`, the tests
 `lyra[client,runtime]` (dev group) and the image `lyra[server]` (the `server`
 extra). Lyra publishes images only for releases, so the image is not built on

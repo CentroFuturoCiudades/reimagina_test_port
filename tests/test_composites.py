@@ -445,17 +445,17 @@ def snapshot_runner(config):
                 snapshot.prepared_snapshot,
                 snapshot.prepared_accessibility,
                 *built_form_metrics(
-                    snapshot.SnapshotParameters, "reimagina_prepared_lots",
-                    "reimagina_prepared_blocks",
+                    snapshot.SnapshotParameters, snapshot.LOTS,
+                    snapshot.BLOCKS,
                 ),
                 accessibility_metric(
-                    snapshot.SnapshotParameters, "reimagina_prepared_pois",
-                    "reimagina_prepared_network_nodes", "reimagina_prepared_network_edges",
+                    snapshot.SnapshotParameters, snapshot.POIS,
+                    snapshot.NETWORK_NODES, snapshot.NETWORK_EDGES,
                 ),
                 *population_access_metrics(
-                    snapshot.SnapshotParameters, "reimagina_prepared_lots",
-                    "reimagina_prepared_pois", "reimagina_prepared_network_nodes",
-                    "reimagina_prepared_network_edges", lambda: DESTINATION_COVERAGE_M,
+                    snapshot.SnapshotParameters, snapshot.LOTS,
+                    snapshot.POIS, snapshot.NETWORK_NODES,
+                    snapshot.NETWORK_EDGES, lambda: DESTINATION_COVERAGE_M,
                 ),
                 *nodes.composite_metrics(snapshot.SnapshotParameters, config),
             ]

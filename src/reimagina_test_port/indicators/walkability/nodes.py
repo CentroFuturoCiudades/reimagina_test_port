@@ -4,9 +4,10 @@ network."""
 
 import geopandas as gpd
 import pandas as pd
+import pandera.pandas as pa
 from lyra.sdk import Dependency, RunContext, metric
 
-from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
+from reimagina_test_port.common.nodes import table_schema, timed
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.accessibility.model import resolve_access_crs
 from reimagina_test_port.indicators.population_access.nodes import DISTANCE_OUTPUT
@@ -26,6 +27,7 @@ OUTPUT = "reimagina_walkability_blocks"
 
 
 @metric(
+    code_revision="1",
     name="reimagina_walkability",
     description=(
         "The ULI's walkability per block in absolute form (Carl Higgs' proposal): "
@@ -53,39 +55,43 @@ OUTPUT = "reimagina_walkability_blocks"
         ),
     },
     outputs={
-        OUTPUT: TableOutput(
+        OUTPUT: table_schema(
             columns=[
                 *identity_columns(),
-                column(
-                    DAILY_LIVING_KEY,
-                    "number",
-                    Unit.COUNT,
-                    "How many of a fresh food store, a convenience store and a "
+                pa.Column(
+                    "float64",
+                    name=DAILY_LIVING_KEY,
+                    nullable=True,
+                    description="How many of a fresh food store, a convenience store and a "
                     "public transport stop are within 300 m over the road network "
                     "(0-3); its lots' average weighted by population. Null "
                     "without residents.",
+                    metadata={"unit": "count"},
                 ),
-                column(
-                    POPULATION_KEY,
-                    "number",
-                    None,
-                    "Mean population density (persons/km²) of the 100 m cells "
+                pa.Column(
+                    "float64",
+                    name=POPULATION_KEY,
+                    nullable=True,
+                    description="Mean population density (persons/km²) of the 100 m cells "
                     "holding a road network node within 1 km of the block's.",
+                    metadata={"unit": None},
                 ),
-                column(
-                    INTERSECTION_KEY,
-                    "number",
-                    Unit.COUNT_PER_SQUARE_KILOMETRE,
-                    "Mean intersection density (per km²) of the 100 m cells "
+                pa.Column(
+                    "float64",
+                    name=INTERSECTION_KEY,
+                    nullable=True,
+                    description="Mean intersection density (per km²) of the 100 m cells "
                     "holding a road network node within 1 km of the block's.",
+                    metadata={"unit": "count/km**2"},
                 ),
-                column(
-                    WALKABILITY_KEY,
-                    "number",
-                    Unit.RATIO,
-                    "Mean of daily living over 3, population density over 5,700 "
+                pa.Column(
+                    "float64",
+                    name=WALKABILITY_KEY,
+                    nullable=True,
+                    description="Mean of daily living over 3, population density over 5,700 "
                     "and intersection density over 100, each capped at 1 (0-1). "
                     "Null where one is.",
+                    metadata={"unit": "dimensionless"},
                 ),
             ],
             geometry="geometry",

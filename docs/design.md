@@ -59,6 +59,24 @@ are plain `@metric` functions over the scenario's datasets, so they run over
 scenarios only (their tests call the functions directly). It is for offline tests and examples; it is
 not in the manifest or the image.
 
+### Declarations and the result cache
+
+Nodes declare their outputs as strict Pandera schemas (`common.nodes.table_schema`
+adds the geometry column) with each column's unit as a Pint expression in
+`metadata`, and take their inputs as Lyra `Dependency` objects: each graph names
+its source tables once (`scenario.nodes.LOTS`, `snapshot.LOTS`...) and passes
+them to the indicator factories. Every node declares a `code_revision`.
+
+Lyra saves each node's validated result and reuses it in a later run when nothing
+it declares has changed: name, `code_revision`, parameters, inputs and origins.
+A node that reads Reimagina's database, the data lake or a snapshot file
+declares an unversioned origin (`common.nodes.DATABASE`, `LAKE`, `SNAPSHOTS`:
+`revision` None), so Lyra never reuses it, nor anything downstream of it, from
+another run: a scenario is read and computed again each time, as before the
+cache. Reuse comes once lots and blocks are versioned location providers; until
+then, bump a node's `code_revision` when its logic changes anyway, so the cache
+is right when it starts being used.
+
 ## Scenario source
 
 Ported from reimagina-lyra `store.py`, following the API's effective-state rules.
