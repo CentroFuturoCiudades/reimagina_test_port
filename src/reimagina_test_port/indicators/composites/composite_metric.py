@@ -41,6 +41,7 @@ from reimagina_test_port.indicators.population_access.nodes import (
     REACHABLE_JOBS_KEY,
     SHARE_KEYS,
 )
+from reimagina_test_port.indicators.public_space import calculation as public_space
 from reimagina_test_port.indicators.streets import calculation as streets
 
 CONFIG = Path(__file__).with_name("composite_config.yaml")
@@ -55,6 +56,7 @@ SOURCES = {
     ),
     "land_use": ("reimagina_land_use", land_use.KEYS),
     "streets": ("reimagina_streets", streets.KEYS),
+    "lpugs_land": ("reimagina_public_space", public_space.KEYS),
     "diversity": ("reimagina_poi_diversity", [*DIVERSITY_KEYS, REACHABLE_JOBS_KEY]),
 }
 ELEMENTS = ("blocks", "lots")

@@ -24,6 +24,10 @@ it. All are 0-1, null without streets (with a value) around the block.
   ``CONNECTIVITY_M`` along the network of the node nearest the block's
   representative point, per km² (GHSCI's walkable neighbourhood of 1 km). Null
   without block geometry.
+- ``block_perimeter_m`` (ULI "Block size", ``sp_ext_block_perimeter_m``): the
+  length of the block's outline in metres, without its holes' (land it surrounds,
+  not street around it); a block in parts adds them up. Null without block
+  geometry.
 """
 
 from __future__ import annotations
@@ -48,7 +52,7 @@ NEIGHBOURHOOD_M = 500.0
 BIKE_BANDS = ("shared_lanes", "bike_lane", "protected_bike_lane")
 LANE_KEYS = ["bike_lane_coverage", "protected_bike_lane_coverage"]
 COVERAGE_KEYS = [*LANE_KEYS, "street_lighting_coverage"]
-KEYS = [*COVERAGE_KEYS, "intersection_density"]
+KEYS = [*COVERAGE_KEYS, "intersection_density", "block_perimeter_m"]
 CONNECTIVITY_M = 1_000
 # shortcut: divides by the 1 km circle, not GHSCI's buffered network area, and does
 # not consolidate intersections within 12 m; upgrade if it must match GHSCI's values.
@@ -175,3 +179,13 @@ def intersection_density(
     ).loc[nodes]
     result[present] = count.to_numpy() / CONNECTIVITY_KM2
     return result
+
+
+def block_perimeter(blocks: gpd.GeoDataFrame, crs: str) -> np.ndarray:
+    """Per block, in order: the length of its outline in metres (``crs``, metric)."""
+    geometry = blocks.geometry.to_crs(crs).reset_index(drop=True)
+    present = geometry.notna() & ~geometry.is_empty
+    parts = geometry[present].explode()
+    outline = shapely.length(shapely.get_exterior_ring(parts.to_numpy()))
+    length = pd.Series(outline, index=parts.index).groupby(level=0).sum()
+    return length.reindex(geometry.index).to_numpy(dtype="float64")

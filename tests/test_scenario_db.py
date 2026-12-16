@@ -31,6 +31,9 @@ from reimagina_test_port.indicators.land_use import calculation as land_use_calc
 from reimagina_test_port.indicators.population_access import (
     nodes as population_access_nodes,
 )
+from reimagina_test_port.indicators.public_space import (
+    calculation as public_space_calculation,
+)
 from reimagina_test_port.indicators.streets import calculation as streets_calculation
 from reimagina_test_port.ingestion import baseline_writer, catalogs
 from reimagina_test_port.ingestion import nodes as ingestion_nodes
@@ -358,6 +361,7 @@ def seed_catalog(conn) -> None:
         population_access_nodes.REACHABLE_JOBS_KEY,
         *land_use_calculation.KEYS,
         *streets_calculation.KEYS,
+        *public_space_calculation.KEYS,
     ]
     for element_type in ("lot", "block"):
         for key in keys:

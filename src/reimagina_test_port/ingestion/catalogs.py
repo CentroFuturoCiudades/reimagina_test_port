@@ -135,6 +135,25 @@ INDICATORS = {
         "number",
         "streets",
     ),
+    "block_perimeter_m": ("Perimetro de la manzana", "m", "number", "streets"),
+    "land_share_near_lpugs": (
+        "Superficie a 500 m de un gran espacio verde publico",
+        None,
+        "number",
+        "public_space",
+    ),
+    "green_land_share": (
+        "Superficie a 500 m en espacios publicos verdes",
+        None,
+        "number",
+        "public_space",
+    ),
+    "lpugs_land_share": (
+        "Superficie a 500 m en grandes espacios verdes publicos",
+        None,
+        "number",
+        "public_space",
+    ),
 }
 INDICATOR_ELEMENT_TYPES = ("lot", "block")
 if missing := sorted(set(UNITS) - set(INDICATORS)):

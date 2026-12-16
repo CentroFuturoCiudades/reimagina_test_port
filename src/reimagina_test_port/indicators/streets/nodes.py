@@ -11,6 +11,7 @@ from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.accessibility.model import resolve_access_crs
 from reimagina_test_port.indicators.streets.calculation import (
     COVERAGE_KEYS,
+    block_perimeter,
     coverage_by_block,
     intersection_density,
 )
@@ -28,7 +29,8 @@ OUTPUT = "reimagina_streets_blocks"
         "of the block, the share whose bands include a bike lane, of any kind "
         "and protected only, and the share that is lit; and how connected they "
         "are ('Street connectivity'): intersections per km² within 1 km over the "
-        "road network, from the node nearest the block."
+        "road network, from the node nearest the block; and the block's size "
+        "('Block size'): its perimeter."
     ),
     inputs={
         "blocks": Dependency(
@@ -77,6 +79,13 @@ OUTPUT = "reimagina_streets_blocks"
                     "Intersections (nodes of three or more streets) within 1 km over "
                     "the road network, per km² of a 1 km circle.",
                 ),
+                column(
+                    "block_perimeter_m",
+                    "number",
+                    Unit.METRE,
+                    "Length of the block's outline (its perimeter). Null without "
+                    "geometry.",
+                ),
             ],
             geometry="geometry",
         )
@@ -93,12 +102,14 @@ def streets(
     # pandana only where the streets metric runs.
     from reimagina_test_port.indicators.accessibility.model import build_network
 
+    crs = resolve_access_crs(blocks)
     with timed("street coverage", context.logger):
-        values = coverage_by_block(blocks, streets, resolve_access_crs(blocks))
+        values = coverage_by_block(blocks, streets, crs)
     result = blocks[IDENTITY + ["geometry"]].copy()
     for key in COVERAGE_KEYS:
         result[key] = values[key].to_numpy()
     with timed("street connectivity", context.logger):
         network = build_network(nodes, edges)
         result["intersection_density"] = intersection_density(blocks, network, edges)
+    result["block_perimeter_m"] = block_perimeter(blocks, crs)
     return result
