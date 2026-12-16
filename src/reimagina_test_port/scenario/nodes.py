@@ -52,6 +52,9 @@ from reimagina_test_port.indicators.public_space.calculation import (
 )
 from reimagina_test_port.indicators.streets.calculation import KEYS as STREETS_KEYS
 from reimagina_test_port.indicators.streets.calculation import lane_flags
+from reimagina_test_port.indicators.walkability.calculation import (
+    KEYS as WALKABILITY_KEYS,
+)
 from reimagina_test_port.scenario import source, writer
 
 logger = logging.getLogger(__name__)
@@ -590,6 +593,28 @@ def scenario_public_space(
     )
 
 
+@metric(
+    name="reimagina_scenario_walkability",
+    description=block_description("walkability and its components"),
+    inputs={
+        "blocks": Dependency(
+            "reimagina_walkability_blocks", producer="reimagina_walkability"
+        )
+    },
+    outputs={"reimagina_scenario_walkability": WRITE_DECLARATION},
+)
+def scenario_walkability(
+    parameters: WriteParameters, blocks: gpd.GeoDataFrame, context: RunContext
+) -> pd.DataFrame:
+    return write_group(
+        parameters,
+        {"block": blocks},
+        dict.fromkeys(WALKABILITY_KEYS, "number"),
+        node="reimagina_scenario_walkability",
+        log=context.logger,
+    )
+
+
 def composite_values(tables: dict[str, gpd.GeoDataFrame]) -> pd.DataFrame:
     """One row per element of any composite (``id``, ``parent_id``) and one
     column per composite, ``composite_<name>``: its index there, or missing."""
@@ -696,12 +721,13 @@ def scenario_poi_diversity(
     name="reimagina_scenario_write",
     description=(
         "Compute and write a scenario's built-form indicators, accessibility, "
-        "population access, POI diversity, land use, streets, public space and "
-        "composites: "
+        "population access, POI diversity, land use, streets, public space, "
+        "walkability and composites: "
         "reimagina_scenario_indicators, reimagina_scenario_accessibility, "
         "reimagina_scenario_population_access, reimagina_scenario_poi_diversity, "
         "reimagina_scenario_land_use, reimagina_scenario_streets, "
-        "reimagina_scenario_public_space and reimagina_scenario_composites, each in its own transaction. The result "
+        "reimagina_scenario_public_space, reimagina_scenario_walkability and "
+        "reimagina_scenario_composites, each in its own transaction. The result "
         "adds up all of them."
     ),
     inputs={
@@ -730,6 +756,10 @@ def scenario_poi_diversity(
             "reimagina_scenario_public_space",
             producer="reimagina_scenario_public_space",
         ),
+        "walkability": Dependency(
+            "reimagina_scenario_walkability",
+            producer="reimagina_scenario_walkability",
+        ),
         "composites": Dependency(
             "reimagina_scenario_composites", producer="reimagina_scenario_composites"
         ),
@@ -745,6 +775,7 @@ def scenario_write(
     land_use: pd.DataFrame,
     streets: pd.DataFrame,
     public_space: pd.DataFrame,
+    walkability: pd.DataFrame,
     composites: pd.DataFrame,
 ) -> pd.DataFrame:
     """Final node: the writes' summary in one row."""
@@ -757,6 +788,7 @@ def scenario_write(
             land_use,
             streets,
             public_space,
+            walkability,
             composites,
         ]
     )

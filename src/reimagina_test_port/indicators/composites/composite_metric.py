@@ -29,6 +29,7 @@ from reimagina_test_port.common import lake
 from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
 from reimagina_test_port.common.schema import IDENTITY, UNITS, identity_columns
 from reimagina_test_port.indicators.accessibility.nodes import ACCESSIBILITY_KEYS
+from reimagina_test_port.indicators.composites import access_scores
 from reimagina_test_port.indicators.composites.composite import (
     build_composite,
     normalize_indicators,
@@ -43,6 +44,7 @@ from reimagina_test_port.indicators.population_access.nodes import (
 )
 from reimagina_test_port.indicators.public_space import calculation as public_space
 from reimagina_test_port.indicators.streets import calculation as streets
+from reimagina_test_port.indicators.walkability import calculation as walkability
 
 CONFIG = Path(__file__).with_name("composite_config.yaml")
 # A leaf's source -> its Lyra output prefix and columns; the output is
@@ -57,7 +59,10 @@ SOURCES = {
     "land_use": ("reimagina_land_use", land_use.KEYS),
     "streets": ("reimagina_streets", streets.KEYS),
     "lpugs_land": ("reimagina_public_space", public_space.KEYS),
+    "walkability_uli": ("reimagina_walkability", walkability.KEYS),
     "diversity": ("reimagina_poi_diversity", [*DIVERSITY_KEYS, REACHABLE_JOBS_KEY]),
+    # A distance as the ULI scores it, averaged to the block (access_scores.py).
+    access_scores.SOURCE: (access_scores.PREFIX, DISTANCE_KEYS),
 }
 ELEMENTS = ("blocks", "lots")
 LEAF_KEYS = {
@@ -354,6 +359,12 @@ def composite_table(
         name = child_name(child)
         if reads_composite(child):
             score = by_id(tables[name], "index", ids)
+        elif child["source"] == access_scores.SOURCE:
+            # Transformed per lot and averaged already: only the goalposts.
+            values = by_id(tables[child["source"]], name, ids)
+            score = normalize_indicators(
+                values, **(leaf_arguments(child) | {"transform": None})
+            )
         else:
             values = by_id(tables[child["source"]], child["variable"], ids)
             score = normalize_indicators(values, **leaf_arguments(child))
@@ -596,6 +607,8 @@ def composite_metrics(
     element, composites, boundary = check_tree(config)
     roots = {tree["name"] for tree in config["trees"]}
     nodes = [boundary_dataset(boundary, parameters_type)] if boundary else []
+    if scores := access_scores.access_scores_metric(parameters_type, config, missing):
+        nodes.append(scores)
     by_name = {node["name"]: node for node in composites}
     return nodes + [
         composite_metric(

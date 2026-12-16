@@ -13,8 +13,11 @@
 #
 # Leaves:
 #   source     the indicator pipeline: accessibility, population_access,
-#              built_form, diversity, land_use, streets or lpugs_land (the
-#              last four, blocks only)
+#              built_form, diversity, land_use, streets, lpugs_land or
+#              walkability_uli (the last five, blocks only), or access_scores:
+#              a distance_m_<type> with its transform applied per lot and
+#              averaged to the block by population (recipe R15's "averages of
+#              its indicators as scored"; composites/access_scores.py)
 #   variable   its column (distance_m_public_space, density, ...)
 #   transform  optional, before scoring: {soft_threshold: distance, k: 5}
 #              in the variable's unit (closer is better, 0-1) or
@@ -26,7 +29,9 @@
 # Composites:
 #   label      optional: its name in indicator_catalog (Spanish, as the web shows)
 #   phenomenon positive (higher index is better) or negative
-#   min_valid  how many children must have a value (default: all)
+#   min_valid  how many children must have a value (default: all, the
+#              ULI's: an element is scored only where every indicator of every
+#              domain has a value, recipe R12)
 #   weight     its weight in its parent (default 1)
 #   flatten    optional, true: combine the child composites' leaves (each child's
 #              weight shared among its leaves as their weights say) instead of
@@ -60,39 +65,36 @@
 #   the database are here: housing and sociodemographics have none yet.
 # - Core measures are the sankey's (hoja «Indicadores» de
 #   indicadores_por_completar.xlsx), one composite each.
-# - Each sankey sub-variable with data is a leaf, in pairs:
-#   - «Average distance to closest <poi>»: distance_m_<type>, with the matching
-#     ULI indicator's transform (named in its comment): a soft threshold at its
-#     distance, or a step for binary access. The ULI scores along the pedestrian
-#     network in metres, as distance_m_* is measured.
-#   - «Percentage of population with access to <poi> within X m»:
-#     share_with_access_<type>, population_with_access_<type> over the block's
-#     residents, X being the type's coverage_m in poi_catalog.
-# - Blocks without residents have no distance: their leaves, and the composites
-#   that need them, are left missing.
-# - Weights, as the ULI's shares: each indicator weighs 1 in its domain, or 1/k
-#   in each of k domains. A core measure weighs its indicators over its domains
-#   (daily services: 4 / 3), defined in its first domain and reused with `ref`. A
-#   pair «distance to X» + «share with access to X» is one indicator (0.5 each),
-#   and walkability is one.
+# - Only the ULI's indicators are leaves, one leaf each, with its transform
+#   and goalposts (uli_100_goalposts_proposed.csv). An access indicator reads
+#   distance_m_<type> (walked along the network, as the ULI's) with the ULI's
+#   soft threshold or step, scored per lot and averaged to the block by
+#   population (source access_scores). The sheet's other sub-variables are
+#   computed and written but do not count in the index: see docs/design.md,
+#   «Indicators in the index and outside it».
+# - Blocks without residents have no access score: with min_valid all, as the
+#   ULI's, an element is scored only where every indicator of every domain has
+#   a value, so those blocks have no index.
+# - Weights, as the ULI's shares (recipe R12): each indicator weighs 1 in its
+#   domain, or 1/k in each of k domains. A core measure weighs its indicators
+#   over its domains (daily services: 4 indicators x 1/3), defined in its first
+#   domain and reused with `ref`.
 # - Domains are `flatten: true`: one imbalance penalty over their core measures'
 #   leaves, as the ULI's domains combine indicators. Core measures are computed
 #   only to show them.
-# - The snapshot plugin has no land use, streets or LPUGS land (they read the
-#   scenario from the database): its tree leaves them out, and the composites
-#   left empty.
+# - The snapshot plugin has no land use, streets, LPUGS land or walkability
+#   (they read the scenario from the database or its built form): its tree
+#   leaves them out, and the composites left empty.
 element: blocks
 trees:
   - name: index
     label: Índice de entornos vivibles
     phenomenon: positive
-    min_valid: 1
     children:
       # -- Social infrastructure ------------------------------------------------
       - name: social_infrastructure
         label: Infraestructura social
         phenomenon: positive
-        min_valid: 1
         flatten: true
         children:
           # Acceso a servicios diarios: social infrastructure, mobility and
@@ -104,51 +106,27 @@ trees:
             children:
               # ULI fresh_food: fresh food within 300 m.
               - name: fresh_food
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_fresh_food
                 transform: {soft_threshold: 300}
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 300 m.
-              - name: fresh_food_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_fresh_food
                 polarity: positive
                 goalposts: {min: 0, max: 1}
               # ULI denue_food_retail: food retail of any kind (4611 and 4621:
               # abarrotes, fresh food, supermarkets, minisupers) within 300 m;
               # the poi_catalog type keeps the name convenience_store.
               - name: convenience
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_convenience_store
                 transform: {soft_threshold: 300}
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 300 m.
-              - name: convenience_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_convenience_store
                 polarity: positive
                 goalposts: {min: 0, max: 1}
               # ULI petrol_250m: a disamenity, 250 m or more from a petrol
               # station scores 1.
               - name: petrol_250m
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_petrol_station
                 transform: {steps: [[250, 0]], beyond: 1}
                 polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 250 m (a disamenity: fewer is better).
-              - name: petrol_250m_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_petrol_station
-                polarity: negative
                 goalposts: {min: 0, max: 1}
               # ULI div_fresh_food_500m: entropy of the fresh food subcategories
               # within 500 m (0-1), as is.
@@ -167,17 +145,9 @@ trees:
               # ULI primary_school: primary schools (and schools of several
               # levels) within 300 m.
               - name: education
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_primary_education
                 transform: {soft_threshold: 300}
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 300 m.
-              - name: education_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_primary_education
                 polarity: positive
                 goalposts: {min: 0, max: 1}
               # ULI primary_healthcare: primary care within 300 m, the health
@@ -186,32 +156,16 @@ trees:
               # 621116), not hospitals, specialists or pharmacies (those count
               # in health_diversity only).
               - name: primary_healthcare
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_health
                 transform: {soft_threshold: 300}
                 polarity: positive
                 goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 300 m.
-              - name: primary_healthcare_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_health
-                polarity: positive
-                goalposts: {min: 0, max: 1}
               # ULI care_support: care services within 300 m.
               - name: care_support
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_care
                 transform: {soft_threshold: 300}
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 300 m.
-              - name: care_support_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_care
                 polarity: positive
                 goalposts: {min: 0, max: 1}
               # ULI div_education_500m: entropy of the education levels within 500 m (0-1), as
@@ -244,17 +198,9 @@ trees:
             children:
               # ULI ccr_any: community, culture and recreation within 300 m.
               - name: ccr_any
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_community_culture_recreation
                 transform: {soft_threshold: 300}
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 300 m.
-              - name: ccr_any_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_community_culture_recreation
                 polarity: positive
                 goalposts: {min: 0, max: 1}
               # ULI div_ccr_500m: entropy of the community, culture and recreation places within 500 m (0-1), as
@@ -266,52 +212,35 @@ trees:
                 goalposts: {min: 0, max: 1}
 
           # Índice de caminabilidad: built environment, mobility and transport,
-          # social infrastructure. Its four sankey sub-variables, by block; the
-          # ULI's walkability index is not in the database.
+          # social infrastructure. The ULI's walkability in the absolute form
+          # Carl Higgs proposes (uli_0_100_scale_and_weights_en.md): the mean of
+          # daily living within 300 m over 3, neighbourhood population density
+          # over 5,700 per km² and intersection density over 100 per km², each
+          # capped at 1 (indicators/walkability). Without the ULI's thermal
+          # attenuation: the scenarios have no UTCI. The sheet's land-use
+          # components (net residential density, commercial land share, land
+          # use mix) are still written, not scored: the ULI leaves them out, as
+          # walkability already measures density.
           - name: walkability
             label: Índice de caminabilidad
             phenomenon: positive
             weight: 0.3333
             children:
-              # Net residential density: homes per hectare of residential land;
-              # 400 viv/ha or more scores 100 (outliers reach 13,000).
-              - name: net_residential_density
-                source: land_use
-                variable: net_residential_density
-                polarity: positive
-                goalposts: {min: 0, max: 400}
-              # Commercial land use proportion: share (0-1) of the block's lot
-              # area in commerce or offices.
-              - name: commercial_land_share
-                source: land_use
-                variable: commercial_land_share
+              - name: walkability_300m
+                source: walkability_uli
+                variable: walkability
                 polarity: positive
                 goalposts: {min: 0, max: 1}
-              # Land use mix: entropy of the lots' land uses by area (0-1).
-              - name: land_use_mix
-                source: land_use
-                variable: land_use_mix
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Street connectivity: intersections per km² within 1 km; 200 or
-              # more scores 100 (the highest block reaches 181).
-              - name: intersection_density
-                source: streets
-                variable: intersection_density
-                polarity: positive
-                goalposts: {min: 0, max: 200}
 
       # -- Mobility and transport -----------------------------------------------
       - name: mobility_transport
         label: Movilidad y transporte
         phenomenon: positive
-        min_valid: 1
         flatten: true
         children:
           - {ref: daily_services, weight: 1.3333}
           - {ref: walkability, weight: 0.3333}
-          - {ref: cycling_infrastructure, weight: 0.6667}
-          - {ref: street_lighting, weight: 1}
+          - {ref: personal_road_safety, weight: 0.6667}
           # Presencia de infraestructura peatonal: built environment, mobility
           # and transport, safety.
           - name: pedestrian_infrastructure
@@ -337,17 +266,9 @@ trees:
               # terminals and OpenStreetMap's stops, 36 in Mexicali, so few blocks
               # have one that close.
               - name: pt_any_300m
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_transit_stop
                 transform: {soft_threshold: 300}
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 300 m.
-              - name: pt_any_300m_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_transit_stop
                 polarity: positive
                 goalposts: {min: 0, max: 1}
 
@@ -355,7 +276,6 @@ trees:
       - name: economic_development
         label: Desarrollo económico
         phenomenon: positive
-        min_valid: 1
         flatten: true
         children:
           - {ref: daily_services, weight: 1.3333}
@@ -363,31 +283,15 @@ trees:
           - name: employment
             label: Acceso a fuentes de empleo
             phenomenon: positive
-            weight: 3
+            weight: 2
             children:
               # ULI manufacturing_1000m: binary access within 1 km.
               - name: manufacturing_1000m
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_manufacturing
                 transform: {steps: [[1000, 1]], beyond: 0}
                 polarity: positive
                 goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 1000 m.
-              - name: manufacturing_1000m_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_manufacturing
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Reachable jobs: workers (DENUE's num_workers) of the
-              # establishments within 500 m; 2,000 or more scores 100 (the 99th
-              # percentile is near 1,500, the highest block 3,600).
-              - name: reachable_jobs
-                source: diversity
-                variable: reachable_jobs
-                polarity: positive
-                goalposts: {min: 0, max: 2000}
               # Job diversity, as the ULI's: entropy of the establishments'
               # categories (the crosswalk's, not the ULI's SCIAN sectors) in
               # the block's lots, over ln of the categories there.
@@ -401,7 +305,6 @@ trees:
       - name: ambient_environment
         label: Entorno medioambiental
         phenomenon: positive
-        min_valid: 1
         flatten: true
         children:
           # Acceso a parques: ambient environment, built environment.
@@ -412,17 +315,9 @@ trees:
             children:
               # ULI parks: a park or public open space within 300 m.
               - name: public_open_space
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_public_space
                 transform: {soft_threshold: 300}
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 300 m.
-              - name: public_open_space_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_public_space
                 polarity: positive
                 goalposts: {min: 0, max: 1}
           # Accesibilidad a grandes espacios públicos abiertos: ambient
@@ -439,17 +334,9 @@ trees:
               # that best reproduce the NDVI rule over IMIP's 538 public spaces
               # (analysis/ndvi_vs_canopy.py).
               - name: lpugs_500m
-                weight: 0.5
-                source: population_access
+                source: access_scores
                 variable: distance_m_lpugs
                 transform: {steps: [[500, 1]], beyond: 0}
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Percentage of population with access within 500 m.
-              - name: lpugs_500m_pct
-                weight: 0.5
-                source: population_access
-                variable: share_with_access_lpugs
                 polarity: positive
                 goalposts: {min: 0, max: 1}
 
@@ -457,69 +344,35 @@ trees:
       - name: built_environment
         label: Ambiente construido
         phenomenon: positive
-        min_valid: 1
         flatten: true
         children:
           - {ref: parks, weight: 0.5}
           - {ref: large_public_green_space, weight: 0.5}
           - {ref: walkability, weight: 0.3333}
-          - {ref: cycling_infrastructure, weight: 0.6667}
-          - {ref: street_lighting, weight: 1}
+          - {ref: personal_road_safety, weight: 0.6667}
           - {ref: pedestrian_infrastructure, weight: 0.3333}
 
       # -- Safety ---------------------------------------------------------------
       - name: safety
         label: Seguridad y protección
         phenomenon: positive
-        min_valid: 1
         flatten: true
         children:
           - {ref: pedestrian_infrastructure, weight: 0.3333}
-          # Presencia de infraestructura ciclista: safety, mobility and
-          # transport, built environment. Each a share (0-1) of the street
-          # length within 500 m of the block.
-          - name: cycling_infrastructure
-            label: Presencia de infraestructura ciclista
+          # Seguridad personal y vial: safety, mobility and transport, built
+          # environment, as the ULI's police_2km and fire_3km (1/3 each in the
+          # three).
+          - name: personal_road_safety
+            label: Seguridad personal y vial
             phenomenon: positive
             weight: 0.6667
             children:
-              # Bicycle lanes coverage: streets with a bike lane, shared or
-              # protected.
-              - name: bike_lane_coverage
-                source: streets
-                variable: bike_lane_coverage
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-              # Protected bicycle lanes coverage (ULI
-              # ext_protected_cycling_street_pct).
-              - name: protected_bike_lane_coverage
-                source: streets
-                variable: protected_bike_lane_coverage
-                polarity: positive
-                goalposts: {min: 0, max: 1}
-          # Seguridad personal y vial (cobertura de alumbrado público): safety,
-          # mobility and transport, built environment.
-          - name: street_lighting
-            label: Seguridad personal y vial (alumbrado público)
-            phenomenon: positive
-            weight: 1
-            # Police and fire stations have no source yet: the lighting alone
-            # scores the measure until they do.
-            min_valid: 1
-            children:
-              # Presence of street lighting: share of the street length with
-              # lights.
-              - name: street_lighting_coverage
-                source: streets
-                variable: street_lighting_coverage
-                polarity: positive
-                goalposts: {min: 0, max: 1}
               # ULI police_2km: a police station within 2 km, soft threshold
               # (the sheet's «% of the population with coverage of police
               # stations»). The ULI's distance is a straight line; this one,
               # along the network.
               - name: police_2km
-                source: population_access
+                source: access_scores
                 variable: distance_m_police_station
                 transform: {soft_threshold: 2000}
                 polarity: positive
@@ -528,7 +381,7 @@ trees:
               # sheet's «coverage of emergency services»); a straight line in
               # the ULI, along the network here.
               - name: fire_3km
-                source: population_access
+                source: access_scores
                 variable: distance_m_fire_station
                 transform: {soft_threshold: 3000}
                 polarity: positive

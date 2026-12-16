@@ -140,9 +140,13 @@ def test_the_bundled_tree_is_in_both_graphs():
     _, names = nodes.composite_outputs()
     expected = {f"reimagina_composite_{name}" for name in names}
     assert expected <= {m.name for m in plugin.create_plugin().node_manifests}
-    # The snapshot has no land use or streets: the composites of only those go.
+    # The snapshot has no land use, streets, LPUGS land or walkability: the
+    # composites of only those go.
     _, kept = nodes.composite_outputs(
-        nodes.without_sources(nodes.load_config(), ("land_use", "streets"))
+        nodes.without_sources(
+            nodes.load_config(),
+            ("land_use", "streets", "lpugs_land", "walkability_uli"),
+        )
     )
     snapshot_names = {m.name for m in plugin.create_snapshot_plugin().node_manifests}
     assert {f"reimagina_composite_{name}" for name in kept} <= snapshot_names
