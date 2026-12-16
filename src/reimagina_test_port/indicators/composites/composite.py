@@ -1,23 +1,33 @@
 """
-composite.py — the math of composite indicators.
+composite.py — the math of composite indicators, on the ULI's 0–100 scale.
 
-Indicators normalise; composites combine their (already-normalised) children
-with the weighted Mazziotta-Pareto formula. The tree that says which
-indicators feed which composite is ``composite_config.yaml``;
+Indicators are scored against fixed goalposts; composites combine their
+(already-scored) children with the weighted Mazziotta-Pareto formula. The tree
+that says which indicators feed which composite is ``composite_config.yaml``;
 ``composite_metric`` turns it into one Lyra node per composite.
 
-    soft_threshold          distance -> 0-1 access score
-    stepped_score           distance -> score by a step ladder
-    compress_outliers       pull >2 SD values toward 2-3 SD
-    compression_parameters  stats for compress_outliers
-    fixed_compression       compress's stats from a leaf, if it fixes them
-    transform_indicator     a leaf's transform
-    normalize_indicators    one indicator -> normalised Series
-    build_composite         normalised Series -> Mazziotta-Pareto composite
+The scale is the adjusted MPI (AMPI) of the ULI's 0–100 version (Carl's note
+``uli_0_100_scale_and_weights_en.md`` and the manual's recipe R15): a value is
+held within its goalposts and placed on 70–130, 70 at the worse goalpost and 130
+at the better one; composites are ``mean − SD² / mean`` on 70–130, and every
+score is reported as ``(r − 70) / 0.6``, 0 to 100. Here the scores are kept on
+0–100 throughout, with the formula relabelled to it, which gives the same result:
+``M − 0.6 S² / (70 + 0.6 M)``. The goalposts are fixed, so no element's score
+depends on any other's.
+
+    soft_threshold      distance -> 0-1 access score
+    stepped_score       distance -> score by a step ladder
+    transform_indicator a leaf's transform
+    normalize_indicators one indicator -> its 0-100 score
+    build_composite     0-100 scores -> Mazziotta-Pareto composite, 0-100
 """
 
 import numpy as np
 import pandas as pd
+
+# The AMPI's 70–130 scale: a 0–100 score s is 70 + 0.6 s there.
+FLOOR = 70.0
+STEP = 0.6
 
 # ---------------------------------------------------------------------------
 # Transforms
@@ -42,55 +52,6 @@ def stepped_score(distance, steps, beyond=0.0):
     return out
 
 
-# ---------------------------------------------------------------------------
-# Outlier compression
-
-
-def compression_parameters(values):
-    v = pd.to_numeric(values, errors="coerce").dropna()
-    if v.empty:
-        return {"mean": 0.0, "sd": 0.0, "minimum": 0.0, "maximum": 0.0}
-    return {
-        "mean": float(v.mean()),
-        "sd": float(v.std(ddof=0)),
-        "minimum": float(v.min()),
-        "maximum": float(v.max()),
-    }
-
-
-COMPRESSION_KEYS = ("mean", "sd", "minimum", "maximum")
-
-
-def fixed_compression(compress):
-    """``compress``'s stats when it fixes them ({mean, sd, minimum, maximum}),
-    None when it is a plain true or false."""
-    if compress is None or isinstance(compress, bool):
-        return None
-    if not isinstance(compress, dict) or set(compress) != set(COMPRESSION_KEYS):
-        msg = f"compress must be true, false or {{{', '.join(COMPRESSION_KEYS)}}}."
-        raise ValueError(msg)
-    return {key: float(compress[key]) for key in COMPRESSION_KEYS}
-
-
-def compress_outliers(values, mean, sd, minimum, maximum):
-    x = pd.to_numeric(values, errors="coerce").astype("float64")
-    out = x.copy()
-    if not sd > 0:
-        return out
-    lower, upper = mean - 2 * sd, mean + 2 * sd
-    if minimum < lower - sd:
-        low = x < lower
-        out[low] = lower - sd + sd * (x[low] - minimum) / (lower - minimum)
-    if maximum > upper + sd:
-        high = x > upper
-        out[high] = upper + sd * (x[high] - upper) / (maximum - upper)
-    return out
-
-
-# ---------------------------------------------------------------------------
-# Indicator normalisation
-
-
 def transform_indicator(values, transform=None):
     """A leaf's ``transform`` over its values (none: the values, as floats)."""
     x = pd.to_numeric(values, errors="coerce").astype("float64")
@@ -108,47 +69,25 @@ def transform_indicator(values, transform=None):
     raise ValueError("transform needs 'soft_threshold' or 'steps'.")
 
 
-def normalize_indicators(
-    values,
-    polarity="positive",
-    method="ampi",
-    transform=None,
-    reference=None,
-    goalposts=None,
-    mean=None,
-    sd=None,
-    compress=False,
-):
-    """Transform, orient, normalise one indicator. Returns a Series.
+# ---------------------------------------------------------------------------
+# Indicator scores
 
-    ``compress`` is false, true (the stats of ``values`` themselves) or the stats
-    to compress with, {mean, sd, minimum, maximum}: fixed, a scenario's extreme
-    values don't change the others' scores."""
-    x = transform_indicator(values, transform)
-    fixed = fixed_compression(compress)
-    if fixed is not None:
-        x = compress_outliers(x, **fixed)
-    elif compress:
-        x = compress_outliers(x, **compression_parameters(x))
 
-    sign = 1.0 if polarity == "positive" else -1.0
-
-    if method == "ampi":
-        if reference is None or goalposts is None:
-            raise ValueError("ampi needs 'reference' and 'goalposts'.")
-        lo, hi = float(goalposts["min"]), float(goalposts["max"])
-        if not hi > lo:
-            raise ValueError("goalposts must have max > min.")
-        return 100 + sign * 60.0 * (x - float(reference)) / (hi - lo)
-
-    if method == "mpi":
-        if mean is None or sd is None:
-            raise ValueError("mpi needs 'mean' and 'sd'.")
-        if not float(sd) > 0:
-            raise ValueError("'sd' must be positive.")
-        return 100 + sign * 10.0 * (x - float(mean)) / float(sd)
-
-    raise ValueError(f"Unknown method '{method}'.")
+def normalize_indicators(values, polarity="positive", transform=None, goalposts=None):
+    """Transform one indicator and score it 0–100 against its fixed goalposts
+    {min, max}: held within them, 0 at min and 100 at max where more is better
+    (``polarity: positive``), reversed where less is (``negative``). Returns a
+    Series; a missing value stays missing."""
+    if goalposts is None:
+        raise ValueError("an indicator needs goalposts {min, max}.")
+    lo, hi = float(goalposts["min"]), float(goalposts["max"])
+    if not hi > lo:
+        raise ValueError("goalposts must have max > min.")
+    if polarity not in ("positive", "negative"):
+        raise ValueError("polarity must be positive or negative.")
+    x = transform_indicator(values, transform).clip(lo, hi)
+    score = 100.0 * (x - lo) / (hi - lo)
+    return score if polarity == "positive" else 100.0 - score
 
 
 # ---------------------------------------------------------------------------
@@ -161,9 +100,12 @@ def build_composite(
     phenomenon="positive",
     min_valid=None,
 ):
-    """Weighted Mazziotta-Pareto over already-normalised Series.
+    """Weighted Mazziotta-Pareto over 0–100 Series (Mazziotta & Pareto 2022): the
+    weighted mean M less, or plus if ``phenomenon`` is negative, the penalty
+    ``0.6 S² / (70 + 0.6 M)``, S the weighted SD; that is ``mean − SD² / mean``
+    on the 70–130 scale, reported on 0–100. A weight of 0 leaves a child out.
 
-    Returns DataFrame with columns: index, mean, penalty, n.
+    Returns DataFrame with columns: index, mean, penalty (all 0–100), n.
     """
     if not indicators:
         raise ValueError("Need at least one indicator.")
@@ -183,8 +125,8 @@ def build_composite(
     with np.errstate(invalid="ignore", divide="ignore"):
         shares = raw / total[:, None]
         mean = (shares * filled).sum(axis=1)
-        sd = np.sqrt((shares * (filled - mean[:, None]) ** 2).sum(axis=1))
-        penalty = sd * (sd / mean)
+        spread = (shares * (filled - mean[:, None]) ** 2).sum(axis=1)
+        penalty = STEP * spread / (FLOOR + STEP * mean)
     if phenomenon == "positive":
         index = mean - penalty
     elif phenomenon == "negative":

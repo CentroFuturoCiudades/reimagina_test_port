@@ -194,13 +194,17 @@ are composite sources.
 A composite indicator combines other indicators into one score per block (or
 lot). `composite_config.yaml` lists `trees`, each a top-level index: each node
 with `children` is a composite, every other node an indicator, which names its
-`source` (`accessibility` or `built_form`), its column, and how it is
-normalised: an optional transform (`soft_threshold` or `steps`, distance to a
-0-1 score), optional outlier compression, its polarity and AMPI (reference and
-goalposts) or MPI (mean and SD), all on a scale around 100. A composite combines
-its children with the weighted Mazziotta-Pareto index: their mean less an
-imbalance penalty (SD × SD / mean; added for a negative phenomenon), null unless
-`min_valid` children have a value. A child `{ref: <composite>, weight: w}`
+`source` (`accessibility`, `built_form`, ...), its column, and how it is
+scored: an optional transform (`soft_threshold` or `steps`, distance to a 0-1
+score), its polarity and its fixed goalposts. Every score is on the ULI's 0-100
+scale (Carl Higgs' `uli_0_100_scale_and_weights_en.md`, the manual's recipe
+R15): a leaf is held within its goalposts and scored 0 at the worse and 100 at
+the better (the AMPI with fixed goalposts). A composite combines its children
+with the weighted Mazziotta-Pareto index: their mean M less an imbalance penalty
+0.6 × SD² / (70 + 0.6 × M), which is SD² / mean on the AMPI's 70-130 scale
+relabelled to 0-100 (added for a negative phenomenon), null unless `min_valid`
+children have a value. `tests/test_uli_100.py` checks this against the ULI's
+eight test vectors. A child `{ref: <composite>, weight: w}`
 reuses a composite defined elsewhere, in the same tree or another, so the
 composites form a DAG: each is computed once and read by every parent.
 
@@ -222,27 +226,16 @@ keeping only the elements whose representative point lies inside, before
 normalising, so the others are in no output and no statistic. Without it, every
 element gets composites.
 
-A leaf's AMPI reference, compress stats and, for a count (no transform,
-goalposts other than 0-1), goalposts come from its project, not the YAML
-(`composites/calibration.py`). In the scenario graph every composite depends on
-`reimagina_composite_calibration`: on a baseline it computes them over the
-baseline's elements (inside the boundary), after its indicators: the reference
-is the transformed leaf's average, compress takes its mean, SD, minimum and
-maximum, and a count's max is the 99th percentile of the (compressed) leaf
-rounded up to 1, 2 or 5 × 10^k. `reimagina_scenario_composite_calibration`
-saves them as `<prefix>/<project_id>.json` (`REIMAGINA_CALIBRATION_PREFIX`, by
-default `az://sandbox/projects/EXE/cleaned/composite_calibration`), overwriting
-it, and points the baseline's `scenario_file` row of kind
-`composite_calibration` at it; `reimagina_scenario_composites` depends on it, so
-a failed upload fails the job. A fork reads its project's file and never
-computes one: B and C score against the same values (a baseline with forks is
-not recomputed). A fork of a project without one fails, rather than be scored
-against another city: run `reimagina_scenario_composite_calibration` on its
-baseline first. A leaf without a value on the baseline (no police station) is
-left missing in the project's composites, even where a fork gives it one, until
-the baseline has values; the tree and the weights are the YAML's for every
-project.
-The snapshot graph has no calibration: it uses the YAML's.
+The goalposts are the YAML's for every scenario and project: no score depends
+on another element, on the scenario's other blocks or on its baseline, so a fork
+is scored on the same scale as its baseline and a change in one block moves no
+other. There is no calibration step.
+
+A tree's root (the index) takes the user's domain weights, the parameter
+`domain_weights`: one per child (domain), 0 to 3, 1 when not given; 0 leaves a
+domain out, and only the ratios matter. They multiply the children's YAML
+weights in the mean and in the penalty. Indicator weights are fixed (the YAML's,
+the ULI's shares). The write below stores the published index, every domain 1.
 
 `reimagina_scenario_composites` writes each composite's `index` as
 `composite_<name>` on the config's elements, through the writer below, and

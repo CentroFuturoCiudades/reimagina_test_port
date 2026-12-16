@@ -1,0 +1,35 @@
+# The ULI's 0-100 parameters for its test vectors (uli_100_test_vectors.csv):
+# each indicator's goalposts, polarity and share of each domain it counts in.
+# From Carl Higgs' condesa_mexicali_liveability, origin/main 74d3f19 (2 Dec 2026),
+# docs/manual/data/MX_Mexicali_2025_ULI_composite_uli_parameters.yml; every
+# indicator weight is 1, so it counts by its share.
+indicators:
+  heat_exposure: {min: 0.0, max: 100.0, polarity: negative, domains: {ambient_environment: 1.0}}
+  heat_sensitivity: {min: 0.0, max: 100.0, polarity: negative, domains: {ambient_environment: 1.0}}
+  adaptive_capability: {min: 0.0, max: 100.0, polarity: positive, domains: {ambient_environment: 1.0}}
+  blue_space: {min: 60.0, max: 100.0, polarity: positive, domains: {ambient_environment: 1.0}}
+  vegetation: {min: 0.0, max: 0.3, polarity: positive, domains: {ambient_environment: 0.5, built_environment: 0.5}}
+  parks: {min: 0.0, max: 1.0, polarity: positive, domains: {ambient_environment: 0.5, built_environment: 0.5}}
+  lpugs: {min: 0.0, max: 1.0, polarity: positive, domains: {ambient_environment: 0.5, built_environment: 0.5}}
+  major_roads: {min: 0.0, max: 4000.0, polarity: negative, domains: {ambient_environment: 0.5, safety: 0.5}}
+  walkability: {min: 0.0, max: 1.0, polarity: positive, domains: {built_environment: 0.333333, mobility_transport: 0.333333, social_infrastructure: 0.333333}}
+  block_size: {min: 400.0, max: 2000.0, polarity: negative, domains: {built_environment: 0.333333, mobility_transport: 0.333333, safety: 0.333333}}
+  police_2km: {min: 0.0, max: 1.0, polarity: positive, domains: {safety: 0.333333, mobility_transport: 0.333333, built_environment: 0.333333}}
+  fire_3km: {min: 0.0, max: 1.0, polarity: positive, domains: {safety: 0.333333, mobility_transport: 0.333333, built_environment: 0.333333}}
+  cycle_low_stress_food: {min: 0.0, max: 1.0, polarity: positive, domains: {safety: 0.333333, mobility_transport: 0.333333, built_environment: 0.333333}}
+  public_transport: {min: 0.0, max: 1.0, polarity: positive, domains: {mobility_transport: 1.0}}
+  fresh_food: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 0.333333, mobility_transport: 0.333333, economic_development: 0.333333}}
+  div_fresh_food_500m: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 0.333333, mobility_transport: 0.333333, economic_development: 0.333333}}
+  convenience: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 0.333333, mobility_transport: 0.333333, economic_development: 0.333333}}
+  petrol_250m: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 0.333333, mobility_transport: 0.333333, economic_development: 0.333333}}
+  primary_school: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 1.0}}
+  div_education_500m: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 1.0}}
+  primary_healthcare: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 1.0}}
+  div_health_500m: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 1.0}}
+  care_support: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 1.0}}
+  div_care_500m: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 1.0}}
+  ccr_any: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 1.0}}
+  div_ccr_500m: {min: 0.0, max: 1.0, polarity: positive, domains: {social_infrastructure: 1.0}}
+  manufacturing_1000m: {min: 0.0, max: 1.0, polarity: positive, domains: {economic_development: 1.0}}
+  job_diversity: {min: 0.0, max: 1.0, polarity: positive, domains: {economic_development: 1.0}}
+domains: [ambient_environment, built_environment, economic_development, mobility_transport, safety, social_infrastructure]

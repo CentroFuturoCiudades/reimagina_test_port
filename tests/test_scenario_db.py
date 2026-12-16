@@ -4,9 +4,7 @@ REIMAGINA_TEST_DSN points to a server where the user may create databases; each
 test creates and drops its own. See docs/verification.md for the container.
 """
 
-import hashlib
 import importlib.util
-import json
 import logging
 import os
 from collections.abc import Iterator
@@ -28,9 +26,7 @@ from reimagina_test_port import plugin
 from reimagina_test_port.common import lake, schema
 from reimagina_test_port.indicators.accessibility import model as accessibility
 from reimagina_test_port.indicators.accessibility import nodes as accessibility_nodes
-from reimagina_test_port.indicators.composites import calibration as calibrations
 from reimagina_test_port.indicators.composites import catalog as composite_catalog
-from reimagina_test_port.indicators.composites import composite_metric
 from reimagina_test_port.indicators.land_use import calculation as land_use_calculation
 from reimagina_test_port.indicators.population_access import (
     nodes as population_access_nodes,
@@ -246,8 +242,6 @@ def dsn(monkeypatch, network_uri, tmp_path) -> Iterator[str]:
     admin_dsn = os.environ.get("REIMAGINA_TEST_DSN")
     if not admin_dsn:
         pytest.skip("REIMAGINA_TEST_DSN is not set")
-    # A baseline's write saves its composite calibration: here, not the lake.
-    monkeypatch.setenv(calibrations.PREFIX_ENV, str(tmp_path / "calibration"))
     name = f"reimagina_test_{uuid4().hex[:12]}"
     with psycopg.connect(admin_dsn, autocommit=True) as conn:
         conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
@@ -602,8 +596,8 @@ def test_write_baseline_is_idempotent(dsn):
     assert values[(BLOCK, "distance_to_health")][0] > 0
     # No POI: never written.
     assert (BLOCK, "distance_to_public_space") not in values
-    # Composites: each one's index, on blocks.
-    assert 40 < values[(BLOCK, "composite_index")][0] < 160
+    # Composites: each one's index, on blocks, on the ULI's 0-100 scale.
+    assert 0 <= values[(BLOCK, "composite_index")][0] <= 100
     assert values[(BLOCK, "composite_social_infrastructure")][0] > 0
     assert not any(e == HOUSE and k.startswith("composite_") for e, k in values)
     # Accessibility is stored on blocks only; a lot shows its block's.
@@ -943,103 +937,21 @@ def test_composites_register_their_catalog_rows(dsn):
     assert any(key == "composite_index" for _, key in values)
 
 
-def calibration_table(scenario_id: str) -> pd.DataFrame:
+def test_a_fork_is_scored_against_the_fixed_goalposts(dsn):
+    """No project calibration: a fork's composites run on their own, 0-100."""
     runner = LocalRunner.from_definitions(
         {"reimagina-test-port": plugin.create_plugin()}
     )
-    name = composite_metric.CALIBRATION
-    return runner.run(name, parameters={"scenario_id": scenario_id}).tables[name]
-
-
-def calibration_row(dsn: str, scenario_id: str):
-    with psycopg.connect(dsn) as conn:
-        return conn.execute(
-            "SELECT uri, content_hash, job_run_id::text "
-            "FROM reimagina_urbano.scenario_file "
-            "WHERE scenario_id = %s AND kind = 'composite_calibration'",
-            (scenario_id,),
-        ).fetchone()
-
-
-def test_a_baseline_saves_its_calibration_and_forks_read_it(dsn):
-    uri = calibrations.calibration_uri(PROJECT)
-    # Before the baseline has one, a fork fails: no scoring against another city.
-    for name in (composite_metric.CALIBRATION, "reimagina_scenario_composites"):
-        with pytest.raises(GraphExecutionError) as failure:
-            run_metric(name, FORK)
-        assert failure.value.node == composite_metric.CALIBRATION
-        assert isinstance(failure.value.__cause__, MetricInputError)
-        assert "no composite calibration" in str(failure.value.__cause__)
-    # A dry run saves nothing.
-    run_metric("reimagina_scenario_composites", BASELINE, dry_run=True)
-    assert calibration_row(dsn, BASELINE) is None and not Path(uri).exists()
-
-    job = str(uuid4())
-    with psycopg.connect(dsn) as conn:
-        conn.execute("INSERT INTO reimagina_urbano.job_run VALUES (%s)", (job,))
-    saved = run_metric(
-        "reimagina_scenario_composite_calibration", BASELINE, job_run_id=job
-    )
-    assert saved["saved"] and saved["uri"] == uri
-    text = Path(uri).read_text(encoding="utf-8")
-    document = json.loads(text)
-    assert document["project_id"] == PROJECT
-    assert document["baseline_scenario_id"] == BASELINE
-    assert len(document["leaves"]) == saved["leaves"] > 0
-    digest = hashlib.sha256(text.encode()).hexdigest()
-    assert calibration_row(dsn, BASELINE) == (uri, digest, job)
-    assert calibration_row(dsn, FORK) is None  # forks get no row of their own
-    fork = run_metric("reimagina_scenario_composite_calibration", FORK)
-    assert not fork["saved"] and fork["uri"] == uri
-
-    # The fork reads the project's file and never computes its own: a value
-    # changed in the file is the fork's.
-    leaf = next(iter(document["leaves"]))
-    document["leaves"][leaf]["reference"] = 12345.0
-    Path(uri).write_text(json.dumps(document), encoding="utf-8")
-    table = calibration_table(FORK)
-    assert set(table["origin"]) == {uri}
-    assert calibrations.from_table(table) == document["leaves"]
-    # Running the baseline again recomputes and overwrites it.
-    run_metric("reimagina_scenario_composite_calibration", BASELINE)
-    assert (
-        json.loads(Path(uri).read_text(encoding="utf-8"))["leaves"][leaf]["reference"]
-        != 12345.0
-    )
-
-
-def test_the_baseline_average_of_a_calibrated_leaf_scores_100(dsn):
-    table = calibration_table(BASELINE)
-    assert set(table["origin"]) == {calibrations.COMPUTED}
-    values = calibrations.from_table(table)
-    _, composites, _ = composite_metric.check_tree(composite_metric.load_config())
-    node, leaf = next(
-        (node, child)
-        for node in composites
-        for child in node["children"]
-        if child.get("name") in values and "transform" not in child
-        and not child.get("compress")
-    )  # fmt: skip
-    runner = LocalRunner.from_definitions(
-        {"reimagina-test-port": plugin.create_plugin()}
-    )
-    name = f"reimagina_composite_{node['name']}"
-    scores = runner.run(name, parameters={"scenario_id": BASELINE}).tables[
-        f"{name}_blocks"
-    ][leaf["name"]]
-    assert scores.dropna().mean() == pytest.approx(100)
-
-
-def test_a_failed_calibration_upload_fails_the_composites_write(dsn, monkeypatch):
-    def fail(*args, **kwargs):
-        raise OSError("the lake is down")
-
-    monkeypatch.setattr(lake, "upload", fail)
-    with pytest.raises(GraphExecutionError) as failure:
-        run_metric("reimagina_scenario_composites", BASELINE)
-    assert failure.value.node == "reimagina_scenario_composite_calibration"
-    assert calibration_row(dsn, BASELINE) is None
-    assert not any(key.startswith("composite_") for _, key in stored(dsn, BASELINE))
+    name = "reimagina_composite_index"
+    tables = {
+        scenario_id: runner.run(name, parameters={"scenario_id": scenario_id})
+        .tables[f"{name}_blocks"]
+        .set_index("id")
+        for scenario_id in (BASELINE, FORK)
+    }
+    scores = tables[BASELINE]["index"].dropna()
+    assert len(scores) and scores.between(0, 100).all()
+    assert not tables[FORK]["index"].dropna().empty
 
 
 def test_write_checks_the_indicator_catalog(dsn):
@@ -1729,7 +1641,6 @@ def offline_network(monkeypatch, tmp_path):
     """Mexicali with a local lake folder, one square of blocks and OSM a triangle."""
     import dataclasses
 
-    from reimagina_test_port.common import lake
     from reimagina_test_port.ingestion import network
     from reimagina_test_port.ingestion.cities import CITIES
 

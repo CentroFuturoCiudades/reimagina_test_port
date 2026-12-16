@@ -187,7 +187,7 @@ def attribute_rows(
 
 def indicator_rows() -> list[tuple[str, str, str, str | None, str, str]]:
     """``indicator_catalog`` rows of every indicator, on lots and blocks, and of
-    every composite (its index, around 100) on the composites' elements."""
+    every composite (its index, 0-100) on the composites' elements."""
     return [
         (element_type, key, name, unit, value_type, job_code)
         for element_type in INDICATOR_ELEMENT_TYPES

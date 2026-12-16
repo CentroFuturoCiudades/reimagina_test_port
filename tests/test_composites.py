@@ -24,7 +24,6 @@ from reimagina_test_port.indicators.built_form.nodes import built_form_metrics
 from reimagina_test_port.indicators.composites import composite_metric as nodes
 from reimagina_test_port.indicators.composites.composite import (
     build_composite,
-    compression_parameters,
     normalize_indicators,
     soft_threshold,
     stepped_score,
@@ -36,16 +35,27 @@ from reimagina_test_port.local import run_snapshot
 
 
 def test_normalisation():
-    x = pd.Series([0.25, 0.5, 0.75])
-    ampi = {"method": "ampi", "reference": 0.5, "goalposts": {"min": 0, "max": 1}}
-    assert normalize_indicators(x, **ampi).tolist() == [85, 100, 115]
-    assert normalize_indicators(x, polarity="negative", **ampi).tolist() == [
-        115,
-        100,
-        85,
+    """0-100 against fixed goalposts, held within them (the ULI's AMPI)."""
+    x = pd.Series([0.25, 0.5, 0.75, 1.5, np.nan])
+    goalposts = {"goalposts": {"min": 0, "max": 1}}
+    assert normalize_indicators(x, **goalposts).tolist()[:4] == [25, 50, 75, 100]
+    assert normalize_indicators(x, polarity="negative", **goalposts).tolist()[:4] == [
+        75,
+        50,
+        25,
+        0,
     ]
-    mpi = normalize_indicators(x, method="mpi", mean=0.5, sd=0.25)
-    assert mpi.tolist() == [90, 100, 110]
+    assert np.isnan(normalize_indicators(x, **goalposts).iloc[4])
+    # A goalpost other than 0: a count from 400 to 2,000 (block perimeter).
+    perimeter = {"goalposts": {"min": 400, "max": 2000}, "polarity": "negative"}
+    assert normalize_indicators(pd.Series([300.0, 1200.0]), **perimeter).tolist() == [
+        100,
+        50,
+    ]
+    with pytest.raises(ValueError, match="needs goalposts"):
+        normalize_indicators(x)
+    with pytest.raises(ValueError, match="max > min"):
+        normalize_indicators(x, goalposts={"min": 1, "max": 1})
     # Closer is better: half at the threshold; not measured stays missing.
     near = soft_threshold(pd.Series([10.0, 0.0, np.nan]), 10)
     assert near.iloc[0] == 0.5 and near.iloc[1] > 0.99 and np.isnan(near.iloc[2])
@@ -54,39 +64,23 @@ def test_normalisation():
 
 
 def test_mazziotta_pareto():
-    a, b = pd.Series([100.0, 100.0, np.nan]), pd.Series([120.0, 100.0, 110.0])
+    a, b = pd.Series([40.0, 50.0, np.nan]), pd.Series([60.0, 50.0, 30.0])
     out = build_composite([a, b])
-    # mean 110, SD 10: penalty 10 × 10 / 110, taken off for a positive phenomenon.
-    assert out["index"].iloc[0] == pytest.approx(110 - 100 / 110)
-    assert out["index"].iloc[1] == 100  # balanced: no penalty
+    # mean 50, SD 10: on 0-100 the penalty is 0.6 × 10² / (70 + 0.6 × 50), the
+    # 70-130 one (6² / 100) relabelled.
+    assert out["penalty"].iloc[0] == pytest.approx(0.6)
+    assert out["index"].iloc[0] == pytest.approx(49.4)
+    assert out["index"].iloc[1] == 50  # balanced: no penalty
     assert np.isnan(out["index"].iloc[2])  # a child missing, all required
     assert build_composite([a, b], phenomenon="negative")["index"].iloc[0] == (
-        pytest.approx(110 + 100 / 110)
+        pytest.approx(50.6)
     )
-    assert build_composite([a, b], min_valid=1)["index"].iloc[2] == 110
+    assert build_composite([a, b], min_valid=1)["index"].iloc[2] == 30
     weighted = build_composite([a, b], weights=[3, 1])
-    assert weighted["mean"].iloc[0] == pytest.approx(105)
-
-
-def test_fixed_compression_ignores_a_scenarios_extremes():
-    baseline = pd.Series([float(v) for v in range(1, 41)] + [400.0])
-    scenario = baseline.copy()
-    scenario.iloc[0] = 50_000.0  # one block edited to an extreme
-    leaf = {"reference": 20, "goalposts": {"min": 0, "max": 400}}
-    fixed = {**leaf, "compress": compression_parameters(baseline)}
-    before = normalize_indicators(baseline, **fixed)
-    after = normalize_indicators(scenario, **fixed)
-    # The blocks that didn't change keep their score, the outlier too.
-    assert after.iloc[1:].tolist() == before.iloc[1:].tolist()
-    assert after.iloc[-1] < normalize_indicators(baseline, **leaf).iloc[-1]
-    # compress: true takes the stats from the scenario: everyone's score moves.
-    own = {**leaf, "compress": True}
-    moved = normalize_indicators(scenario, **own) != normalize_indicators(
-        baseline, **own
-    )
-    assert moved.iloc[1:].any()
-    with pytest.raises(ValueError, match="compress must be"):
-        normalize_indicators(baseline, **leaf, compress={"mean": 1, "sd": 1})
+    assert weighted["mean"].iloc[0] == pytest.approx(45)
+    # A weight of 0 leaves a child out.
+    alone = build_composite([a, b], weights=[0, 1])
+    assert alone["index"].iloc[0] == 60 and alone["penalty"].iloc[0] == 0
 
 
 TEST_CONFIG = Path(__file__).with_name("composite_test_config.yaml")
@@ -210,7 +204,6 @@ def test_the_tree_over_the_synthetic_indicators():
     clinic = normalize_indicators(
         access["distance_m_health"].reindex(health.index),
         transform={"soft_threshold": 300},
-        reference=0.5,
         goalposts={"min": 0, "max": 1},
     )
     assert health["health_facilities"].tolist() == pytest.approx(
@@ -228,7 +221,54 @@ def test_the_tree_over_the_synthetic_indicators():
     empty = index.loc["block-empty"]
     assert np.isnan(empty["urban_form"]) and np.isnan(empty["proximity"])
     assert empty["n"] == 0 and np.isnan(empty["index"])
-    assert index["index"].dropna().between(60, 140).all()
+    assert index["index"].dropna().between(0, 100).all()
+
+
+def test_the_user_weighs_the_domains():
+    """domain_weights weigh the index's children (0-3, 1 by default; 0 leaves
+    one out); the other composites don't take them."""
+    runner = snapshot_runner(tree())
+
+    def index(**weights):
+        parameters = PARAMS | ({"domain_weights": weights} if weights else {})
+        return (
+            runner.run("reimagina_composite_index", parameters=parameters)
+            .tables["reimagina_composite_index_blocks"]
+            .set_index("id")
+        )
+
+    equal = index()
+    both = equal[["proximity", "urban_form"]].dropna()
+    assert len(both)
+    assert index(proximity=1, urban_form=1)["index"].tolist() == pytest.approx(
+        equal["index"].tolist(), nan_ok=True
+    )
+    # Only the ratios matter.
+    assert index(proximity=3, urban_form=3)["index"].tolist() == pytest.approx(
+        equal["index"].tolist(), nan_ok=True
+    )
+    off = index(proximity=0)
+    assert off.loc[both.index, "index"].tolist() == pytest.approx(
+        both["urban_form"].tolist()
+    )
+    doubled = index(urban_form=2).loc[both.index]
+    expected = build_composite(
+        [both["proximity"], both["urban_form"]], weights=[1, 2], min_valid=1
+    )["index"]
+    assert doubled["index"].tolist() == pytest.approx(expected.tolist())
+    for wrong in ({"proximity": 4}, {"proximity": -1}, {"health": 1},
+                  {"proximity": 0, "urban_form": 0}):  # fmt: skip
+        with pytest.raises(Exception, match="domain_weights"):
+            runner.run(
+                "reimagina_composite_index",
+                parameters=PARAMS | {"domain_weights": wrong},
+            )
+    manifests = composite_manifests(tree())
+    schema = manifests["reimagina_composite_index"].parameters_schema
+    assert "domain_weights" in str(schema)
+    assert "domain_weights" not in str(
+        manifests["reimagina_composite_health"].parameters_schema
+    )
 
 
 def health(config):
@@ -242,7 +282,7 @@ def health(config):
         (lambda c: health(c)["children"][0].update(source="osm"), "source must be one of"),
         (lambda c: health(c)["children"][1].update(variable="lighting_score"),
          "accessibility has no column 'lighting_score'"),
-        (lambda c: health(c)["children"][0].pop("goalposts"), "ampi needs"),
+        (lambda c: health(c)["children"][0].pop("goalposts"), "needs goalposts"),
         (lambda c: health(c)["children"][0].update(transform={"radius": 5}),
          "transform needs"),
         (lambda c: health(c)["children"][1].update(name="health_facilities"), "name repeated"),
@@ -252,8 +292,10 @@ def health(config):
         (lambda c: health(c).update(min_valid=3), "min_valid must be"),
         (lambda c: health(c).update(children=[]), "a composite needs children"),
         (lambda c: health(c).update(phenomenon="neutral"), "phenomenon must be"),
-        (lambda c: health(c)["children"][0].update(compress={"mean": 0.5}),
-         "compress must be"),
+        (lambda c: health(c)["children"][0].update(reference=0.5),
+         r"unknown keys \['reference'\]"),
+        (lambda c: health(c)["children"][0].update(polarity="up"),
+         "polarity must be"),
     ],
 )  # fmt: skip
 def test_config_errors_name_the_node(change, message):
@@ -266,7 +308,7 @@ def test_config_errors_name_the_node(change, message):
 # ---------------------------------------------------------------- a DAG of composites
 
 LEAF = {"source": "accessibility", "transform": {"soft_threshold": 15},
-        "reference": 0.5, "goalposts": {"min": 0, "max": 1}}  # fmt: skip
+        "goalposts": {"min": 0, "max": 1}}  # fmt: skip
 
 
 def dag():
@@ -491,7 +533,7 @@ def test_the_write_reads_every_composite():
     _, names = nodes.composite_outputs()
     assert {k: v.output for k, v in write.items()} == {
         f"composite_{name}": f"reimagina_composite_{name}_blocks" for name in names
-    } | {"calibration": "reimagina_scenario_composite_calibration"}
+    }
     assert "composites" in manifests["reimagina_scenario_write"].inputs
 
 
@@ -513,7 +555,7 @@ def test_catalog_rows_and_inputs_come_from_the_tree():
     health(config)["label"] = "Salud"
     health(config)["children"].append(
         {"name": "clinic_pct", "source": "population_access",
-         "variable": "share_with_access_health", "reference": 0.5,
+         "variable": "share_with_access_health",
          "goalposts": {"min": 0, "max": 1}}
     )  # fmt: skip
     rows = {row[1]: row for row in catalog.catalog_rows(config)}
