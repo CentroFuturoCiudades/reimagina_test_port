@@ -5,7 +5,7 @@
 - ``ingestion``: build a city's baseline from the data lake (data, not indicators).
 - ``indicators``: one subpackage per indicator type (``built_form``,
   ``accessibility``, ``population_access``, ``land_use``,
-  ``streets``, ``composites``).
+  ``streets``, ``public_space``, ``walkability``, ``composites``).
 - ``common``: what ingestion and indicators share.
 
 Production (``create_plugin``) runs over Reimagina scenarios; the snapshot graph
@@ -26,7 +26,9 @@ from reimagina_test_port.indicators.population_access.nodes import (
     poi_diversity_metric,
     population_access_metrics,
 )
+from reimagina_test_port.indicators.public_space import nodes as public_space_nodes
 from reimagina_test_port.indicators.streets import nodes as streets_nodes
+from reimagina_test_port.indicators.walkability import nodes as walkability_nodes
 from reimagina_test_port.ingestion import load_nodes
 from reimagina_test_port.ingestion import nodes as ingestion_nodes
 from reimagina_test_port.scenario import nodes as scenario_nodes
@@ -49,40 +51,42 @@ def create_plugin() -> PluginDefinition:
             scenario_nodes.scenario_rights_of_way,
             *built_form_nodes.built_form_metrics(
                 scenario_nodes.ScenarioParameters,
-                "reimagina_scenario_lots",
-                "reimagina_scenario_blocks",
+                scenario_nodes.LOTS,
+                scenario_nodes.BLOCKS,
             ),
             accessibility_metric(
                 scenario_nodes.ScenarioParameters,
-                "reimagina_scenario_pois",
-                "reimagina_road_network_nodes",
-                "reimagina_road_network_edges",
+                scenario_nodes.POIS,
+                scenario_nodes.NETWORK_NODES,
+                scenario_nodes.NETWORK_EDGES,
             ),
             *population_access_metrics(
                 scenario_nodes.ScenarioParameters,
-                "reimagina_scenario_lots",
-                "reimagina_scenario_pois",
-                "reimagina_road_network_nodes",
-                "reimagina_road_network_edges",
+                scenario_nodes.LOTS,
+                scenario_nodes.POIS,
+                scenario_nodes.NETWORK_NODES,
+                scenario_nodes.NETWORK_EDGES,
                 scenario_source.read_coverage_m,
             ),
             poi_diversity_metric(
                 scenario_nodes.ScenarioParameters,
-                "reimagina_scenario_pois",
-                "reimagina_road_network_nodes",
-                "reimagina_road_network_edges",
+                scenario_nodes.POIS,
+                scenario_nodes.NETWORK_NODES,
+                scenario_nodes.NETWORK_EDGES,
             ),
             land_use_nodes.land_use,
             streets_nodes.streets,
-            scenario_nodes.composite_calibration(),
-            *composite_metrics(scenario_nodes.ScenarioParameters, calibration=True),
+            public_space_nodes.public_space,
+            walkability_nodes.walkability_metric,
+            *composite_metrics(scenario_nodes.ScenarioParameters),
             scenario_nodes.scenario_indicators,
             scenario_nodes.scenario_accessibility,
             scenario_nodes.scenario_population_access,
             scenario_nodes.scenario_poi_diversity,
             scenario_nodes.scenario_land_use,
             scenario_nodes.scenario_streets,
-            scenario_nodes.composite_calibration_write(),
+            scenario_nodes.scenario_public_space,
+            scenario_nodes.scenario_walkability,
             scenario_nodes.composites_write(),
             scenario_nodes.scenario_write,
             ingestion_nodes.baseline_dataset,
@@ -108,33 +112,33 @@ def create_snapshot_plugin() -> PluginDefinition:
             snapshot.prepared_accessibility,
             *built_form_nodes.built_form_metrics(
                 snapshot.SnapshotParameters,
-                "reimagina_prepared_lots",
-                "reimagina_prepared_blocks",
+                snapshot.LOTS,
+                snapshot.BLOCKS,
             ),
             accessibility_metric(
                 snapshot.SnapshotParameters,
-                "reimagina_prepared_pois",
-                "reimagina_prepared_network_nodes",
-                "reimagina_prepared_network_edges",
+                snapshot.POIS,
+                snapshot.NETWORK_NODES,
+                snapshot.NETWORK_EDGES,
             ),
             *population_access_metrics(
                 snapshot.SnapshotParameters,
-                "reimagina_prepared_lots",
-                "reimagina_prepared_pois",
-                "reimagina_prepared_network_nodes",
-                "reimagina_prepared_network_edges",
+                snapshot.LOTS,
+                snapshot.POIS,
+                snapshot.NETWORK_NODES,
+                snapshot.NETWORK_EDGES,
                 lambda: DESTINATION_COVERAGE_M,
             ),
             poi_diversity_metric(
                 snapshot.SnapshotParameters,
-                "reimagina_prepared_pois",
-                "reimagina_prepared_network_nodes",
-                "reimagina_prepared_network_edges",
+                snapshot.POIS,
+                snapshot.NETWORK_NODES,
+                snapshot.NETWORK_EDGES,
             ),
-            # Land use and streets read the scenario from the database.
+            # Land use, streets and public space read the scenario from the database.
             *composite_metrics(
                 snapshot.SnapshotParameters,
-                missing=("land_use", "streets"),
+                missing=("land_use", "streets", "lpugs_land", "walkability_uli"),
             ),
         ]
     return PluginDefinition(metrics=metrics)

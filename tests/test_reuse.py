@@ -6,14 +6,14 @@ import os
 import subprocess
 import sys
 
+import pandera.pandas as pa
 import pytest
 from lyra.contracts.plugins import PluginInfo
 from lyra.runtime.local import LocalRunner
 from lyra.sdk import MetricParameters, Origin, PluginDefinition, metric
 
 from reimagina_test_port import plugin
-from reimagina_test_port.common.nodes import TableOutput, column
-from reimagina_test_port.common.revision import CODE_REVISION
+from reimagina_test_port.common.nodes import table_schema
 
 # Nodes that write the database (or the lake) from inside the metric.
 WRITERS = {
@@ -22,6 +22,8 @@ WRITERS = {
     "reimagina_street_network_write",
     "reimagina_scenario_write",
     "reimagina_scenario_composite_calibration_write",
+    "reimagina_baseline_load",
+    "reimagina_child_load",
 }
 # Nodes that read live data: Postgres, the lake or local files.
 SOURCES = {
@@ -35,6 +37,7 @@ SOURCES = {
     "reimagina_street_network",
     "reimagina_prepared_snapshot",
     "reimagina_prepared_accessibility",
+    "reimagina_load_plan",
 }
 
 
@@ -61,14 +64,26 @@ def nodes(request):
 def test_every_metric_declares_its_code_revision(nodes):
     assert nodes
     assert {n for n, node in nodes.items() if node["code_revision"] is None} == set()
-    assert {node["code_revision"] for node in nodes.values()} == {CODE_REVISION}
+    assert {node["code_revision"] for node in nodes.values()} == {"1"}
+
+
+def unversioned(name: str, nodes: dict[str, dict]) -> bool:
+    """Whether ``name`` or a node it reads declares an origin with no revision: Lyra
+    then runs it again in every job."""
+    node = nodes[name]
+    if any(origin["revision"] is None for origin in node["origins"]):
+        return True
+    producers = {i["producer"] for i in node["inputs"].values() if i.get("producer")}
+    return any(unversioned(p, nodes) for p in producers if p in nodes)
 
 
 def test_live_sources_and_writers_are_never_reused(nodes):
-    for name in (WRITERS | SOURCES) & set(nodes):
+    for name in SOURCES & set(nodes):
         origins = nodes[name]["origins"]
         assert origins, f"{name} declares no origin: Lyra would reuse its result"
         assert any(origin["revision"] is None for origin in origins), name
+    for name in WRITERS & set(nodes):
+        assert unversioned(name, nodes), f"Lyra would reuse {name}: it would not write"
 
 
 def test_only_an_unversioned_origin_makes_a_metric_run_every_time():
@@ -87,8 +102,15 @@ def test_only_an_unversioned_origin_makes_a_metric_run_every_time():
             origins=origins,
             description="Appends to a list, as a metric that writes a database does.",
             outputs={
-                f"{name}_out": TableOutput(
-                    columns=[column("n", "integer", None, "Calls so far.")]
+                f"{name}_out": table_schema(
+                    columns=[
+                        pa.Column(
+                            "int64",
+                            name="n",
+                            description="Calls so far.",
+                            metadata={"unit": None},
+                        )
+                    ]
                 )
             },
         )

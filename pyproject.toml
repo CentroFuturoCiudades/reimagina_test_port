@@ -68,7 +68,7 @@ markers = [
 plugin = "reimagina_test_port.plugin:create_plugin"
 
 [tool.uv.sources]
-# lyra main (b150cd6, prueba de interventions) hasta que salga el release; luego fijar al tag lyra-vX.
+# lyra main (b150cd6) hasta que salga el release; luego fijar al tag lyra-vX.
 lyra = { git = "https://github.com/RodolfoFigueroa/lyra", rev = "b150cd631d288d30897909697dc254457d8d1765" }
 
 [tool.uv.build-backend]

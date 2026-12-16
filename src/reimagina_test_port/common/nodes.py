@@ -1,6 +1,5 @@
-"""Helpers every Lyra node uses: stage timing, nullable table columns and the
-table declarations Lyra 0.25 had (TableColumn, TableOutput, Unit), now as the
-Pandera schemas Lyra takes."""
+"""What every Lyra node shares: the origins of live sources, the graph's
+geometry CRS, strict Pandera output schemas and stage timing."""
 
 import logging
 import time
@@ -11,9 +10,33 @@ from typing import Any
 
 import pandas as pd
 import pandera.pandas as pa
+from lyra.sdk import Origin
 from pandera.engines.geopandas_engine import Geometry
 
 logger = logging.getLogger(__name__)
+
+# Lyra reuses a node's saved result in a later run when nothing it declares has
+# changed. A node that reads Reimagina's database or the data lake declares one of
+# these unversioned origins (revision None): Lyra then never reuses it, nor any
+# node downstream of it, from another run, as before the cache existed.
+DATABASE = Origin(
+    id="reimagina-postgres",
+    description="Reimagina's Postgres: scenarios, elements and catalogs, read live.",
+)
+LAKE = Origin(
+    id="cfc-data-lake",
+    description="The CFC data lake (az://), read live: sources, networks, boundaries.",
+)
+# One origin for a node that reads or writes both: Lyra keeps a node's origins in
+# a set, so two would come out of the manifest in a different order each run.
+DATABASE_AND_LAKE = Origin(
+    id="reimagina-postgres+cfc-data-lake",
+    description="Reimagina's Postgres and the CFC data lake, read live.",
+)
+SNAPSHOTS = Origin(
+    id="reimagina-snapshots",
+    description="Bundled or prepared GeoParquet snapshots, read live.",
+)
 
 # Lyra declares one CRS per geometry column: the scenario's, unless a graph's
 # tables have another (the snapshots': geometry_crs).
@@ -31,66 +54,16 @@ def geometry_crs(crs: str) -> Iterator[None]:
         _GEOMETRY_CRS.reset(token)
 
 
-class Unit:
-    """Lyra 0.25's units as Pint expressions."""
-
-    METRE = "m"
-    SQUARE_METRE = "m**2"
-    COUNT = "count"
-    COUNT_PER_SQUARE_KILOMETRE = "count/km**2"
-    PERCENT = "percent"
-    RATIO = "dimensionless"
-    SCORE = "dimensionless"
-
-
-# The source outputs the indicator factories read -> the node producing them;
-# Lyra's Dependency names both.
-PRODUCERS = {
-    **dict.fromkeys(
-        ["reimagina_scenario_lots", "reimagina_scenario_blocks"], "reimagina_scenario"
-    ),
-    "reimagina_scenario_pois": "reimagina_scenario_pois",
-    **dict.fromkeys(
-        ["reimagina_road_network_nodes", "reimagina_road_network_edges"],
-        "reimagina_road_network",
-    ),
-    **dict.fromkeys(
-        ["reimagina_prepared_lots", "reimagina_prepared_blocks"],
-        "reimagina_prepared_snapshot",
-    ),
-    **dict.fromkeys(
-        [
-            "reimagina_prepared_pois",
-            "reimagina_prepared_network_nodes",
-            "reimagina_prepared_network_edges",
-        ],
-        "reimagina_prepared_accessibility",
-    ),
-}
-DTYPES = {"number": "float64", "integer": "int64", "string": "str", "boolean": "bool"}
-NULLABLE_DTYPES = DTYPES | {"integer": "Int64", "boolean": "boolean"}
-
-
-def TableColumn(
-    *, name: str, type: str, unit: str | None, description: str, nullable: bool = False
-) -> pa.Column:
-    return pa.Column(
-        (NULLABLE_DTYPES if nullable else DTYPES)[type],
-        name=name,
-        nullable=nullable,
-        description=description,
-        metadata={"unit": unit},
-    )
-
-
-def TableOutput(
+def table_schema(
     columns: list[pa.Column], geometry: str | None = None, crs: str | None = None
 ) -> pa.DataFrameSchema:
+    """A strict Pandera schema of ``columns`` and, with ``geometry``, a geometry
+    column in ``crs`` (by default the graph's, ``geometry_crs``)."""
     schema = {column.name: column for column in columns}
     if geometry is not None:
         schema[geometry] = pa.Column(
             Geometry(crs=crs or _GEOMETRY_CRS.get()),
-            # Lyra requires a named geometry check; this accepts what 0.25 did.
+            # Lyra requires a named geometry check: elements may lack a geometry.
             checks=pa.Check(lambda values: values.isna() | True, name="geometry"),
             nullable=True,
             description="Geometry.",
@@ -122,10 +95,3 @@ def timed(stage: str, log: Any = logger) -> Iterator[None]:
     start = time.perf_counter()
     yield
     log.info("%s: %.2fs", stage, time.perf_counter() - start)
-
-
-def column(name: str, kind: str, unit: str | None, description: str) -> pa.Column:
-    """Nullable column."""
-    return TableColumn(
-        name=name, type=kind, unit=unit, nullable=True, description=description
-    )

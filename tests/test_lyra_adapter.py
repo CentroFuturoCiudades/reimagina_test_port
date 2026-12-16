@@ -6,6 +6,7 @@ from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
+import pandera.pandas as pa
 import pytest
 from lyra.runtime.local import LocalRunner
 from lyra.sdk import LocationDependency, MetricParameters, PluginDefinition, metric
@@ -15,8 +16,7 @@ from test_catalogs import build
 from reimagina_test_port.catalogs import lyra_adapter, package_cache
 from reimagina_test_port.catalogs.contracts import CATALOGS
 from reimagina_test_port.catalogs.package import PackageError, read_package
-from reimagina_test_port.common.nodes import TableOutput, column
-from reimagina_test_port.common.revision import CODE_REVISION
+from reimagina_test_port.common.nodes import table_schema
 
 
 @pytest.fixture
@@ -125,15 +125,33 @@ class Parameters(MetricParameters):
 
 @metric(
     name="test_effective_lots",
-    code_revision=CODE_REVISION,
+    code_revision="1",
     description="The lots the provider and the interventions give.",
     inputs={"lots": LocationDependency(provider=lyra_adapter.provider_id("lot"))},
     outputs={
-        "test_effective_lots": TableOutput(
+        "test_effective_lots": table_schema(
             [
-                column("id", "string", None, "Id."),
-                column("land_use", "string", None, "Land use."),
-                column("cos", "number", None, "COS."),
+                pa.Column(
+                    "str",
+                    name="id",
+                    nullable=True,
+                    description="Id.",
+                    metadata={"unit": None},
+                ),
+                pa.Column(
+                    "str",
+                    name="land_use",
+                    nullable=True,
+                    description="Land use.",
+                    metadata={"unit": None},
+                ),
+                pa.Column(
+                    "float64",
+                    name="cos",
+                    nullable=True,
+                    description="COS.",
+                    metadata={"unit": None},
+                ),
             ],
             geometry="geometry",
             crs="EPSG:4326",

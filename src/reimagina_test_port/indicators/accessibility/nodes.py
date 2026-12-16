@@ -9,15 +9,7 @@ import pandas as pd
 import pandera.pandas as pa
 from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 
-from reimagina_test_port.common.nodes import (
-    PRODUCERS,
-    TableColumn,
-    TableOutput,
-    Unit,
-    column,
-    timed,
-)
-from reimagina_test_port.common.revision import CODE_REVISION
+from reimagina_test_port.common.nodes import table_schema, timed
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.common.vocabulary import DESTINATION_TYPES
 
@@ -34,45 +26,68 @@ def accessibility_declaration() -> pa.DataFrameSchema:
     # Minutes as indicator_catalog ("min"); Lyra has no minute unit.
     columns = [
         *identity,
-        column(
-            "minutes",
-            "number",
-            None,
-            "Walking minutes to the nearest destination of the slowest reachable type.",
+        pa.Column(
+            "float64",
+            name="minutes",
+            nullable=True,
+            description="Walking minutes to the nearest destination of the slowest reachable type.",
+            metadata={"unit": None},
         ),
-        column(
-            "farthest_amenity", "string", None, "Slowest reachable destination type."
+        pa.Column(
+            "str",
+            name="farthest_amenity",
+            nullable=True,
+            description="Slowest reachable destination type.",
+            metadata={"unit": None},
         ),
         *(
-            column(
-                key,
-                "number",
-                Unit.SCORE,
-                f"Gravity score for {poi_type}, as a 0-1 percentile rank among the "
+            pa.Column(
+                "float64",
+                name=key,
+                nullable=True,
+                description=f"Gravity score for {poi_type}, as a 0-1 percentile rank among the "
                 "run's blocks.",
+                metadata={"unit": "dimensionless"},
             )
             for key, poi_type in zip(SCORE_KEYS, DESTINATION_TYPES, strict=True)
         ),
         *(
-            column(key, "number", None, f"Walking minutes to the nearest {poi_type}.")
+            pa.Column(
+                "float64",
+                name=key,
+                nullable=True,
+                description=f"Walking minutes to the nearest {poi_type}.",
+                metadata={"unit": None},
+            )
             for key, poi_type in zip(DISTANCE_KEYS, DESTINATION_TYPES, strict=True)
         ),
     ]
-    return TableOutput(columns=columns, geometry="geometry")
+    return table_schema(columns=columns, geometry="geometry")
 
 
 def pois_declaration() -> pa.DataFrameSchema:
-    return TableOutput(
+    return table_schema(
         columns=[
-            TableColumn(name="id", type="string", unit=None, description="Element ID."),
-            column(
-                "poi_type",
-                "string",
-                None,
-                "poi_catalog type whose rule the element meets; one row per type.",
+            pa.Column(
+                "str",
+                name="id",
+                nullable=False,
+                description="Element ID.",
+                metadata={"unit": None},
             ),
-            column(
-                "capacity", "number", Unit.COUNT, "Capacity; missing counts as one."
+            pa.Column(
+                "str",
+                name="poi_type",
+                nullable=True,
+                description="poi_catalog type whose rule the element meets; one row per type.",
+                metadata={"unit": None},
+            ),
+            pa.Column(
+                "float64",
+                name="capacity",
+                nullable=True,
+                description="Capacity; missing counts as one.",
+                metadata={"unit": "count"},
             ),
         ],
         geometry="geometry",
@@ -80,32 +95,60 @@ def pois_declaration() -> pa.DataFrameSchema:
 
 
 POIS_DECLARATION = pois_declaration()
-NODES_DECLARATION = TableOutput(
+NODES_DECLARATION = table_schema(
     columns=[
-        TableColumn(name="id", type="integer", unit=None, description="Node ID."),
-        TableColumn(
-            name="x", type="number", unit=None, description="X in the network's CRS."
+        pa.Column(
+            "int64",
+            name="id",
+            nullable=False,
+            description="Node ID.",
+            metadata={"unit": None},
         ),
-        TableColumn(
-            name="y", type="number", unit=None, description="Y in the network's CRS."
+        pa.Column(
+            "float64",
+            name="x",
+            nullable=False,
+            description="X in the network's CRS.",
+            metadata={"unit": None},
+        ),
+        pa.Column(
+            "float64",
+            name="y",
+            nullable=False,
+            description="Y in the network's CRS.",
+            metadata={"unit": None},
         ),
     ]
 )
-EDGES_DECLARATION = TableOutput(
+EDGES_DECLARATION = table_schema(
     columns=[
-        TableColumn(name="from", type="integer", unit=None, description="Node ID."),
-        TableColumn(name="to", type="integer", unit=None, description="Node ID."),
-        TableColumn(
-            name="distance",
-            type="number",
-            unit=Unit.METRE,
-            description="Edge length (the network's first impedance).",
+        pa.Column(
+            "int64",
+            name="from",
+            nullable=False,
+            description="Node ID.",
+            metadata={"unit": None},
         ),
-        TableColumn(
+        pa.Column(
+            "int64",
+            name="to",
+            nullable=False,
+            description="Node ID.",
+            metadata={"unit": None},
+        ),
+        pa.Column(
+            "float64",
+            name="distance",
+            nullable=False,
+            description="Edge length (the network's first impedance).",
+            metadata={"unit": "m"},
+        ),
+        pa.Column(
+            "bool",
             name="two_way",
-            type="boolean",
-            unit=None,
+            nullable=False,
             description="Whether edges are traversable both ways.",
+            metadata={"unit": None},
         ),
     ]
 )
@@ -151,9 +194,9 @@ def accessibility_tables(
 
 def accessibility_metric(
     parameters_type: type[MetricParameters],
-    pois_output: str,
-    nodes_output: str,
-    edges_output: str,
+    pois: Dependency,
+    nodes: Dependency,
+    edges: Dependency,
 ):
     """Accessibility over built-form results and one source's POIs and network."""
 
@@ -170,8 +213,8 @@ def accessibility_metric(
 
     handler.__annotations__["parameters"] = parameters_type
     return metric(
+        code_revision="1",
         name="reimagina_accessibility",
-        code_revision=CODE_REVISION,
         description=(
             "Walking accessibility per block, inherited by its lots (exe_reimagina "
             "model job). Blocks are origins weighted by the scenario's modelled "
@@ -187,9 +230,9 @@ def accessibility_metric(
             "blocks": Dependency(
                 "reimagina_built_form_blocks", producer="reimagina_built_form"
             ),
-            "pois": Dependency(pois_output, producer=PRODUCERS[pois_output]),
-            "nodes": Dependency(nodes_output, producer=PRODUCERS[nodes_output]),
-            "edges": Dependency(edges_output, producer=PRODUCERS[edges_output]),
+            "pois": pois,
+            "nodes": nodes,
+            "edges": edges,
         },
         outputs={
             "reimagina_accessibility_lots": accessibility_declaration(),

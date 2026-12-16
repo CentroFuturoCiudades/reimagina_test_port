@@ -59,6 +59,24 @@ are plain `@metric` functions over the scenario's datasets, so they run over
 scenarios only (their tests call the functions directly). It is for offline tests and examples; it is
 not in the manifest or the image.
 
+### Declarations and the result cache
+
+Nodes declare their outputs as strict Pandera schemas (`common.nodes.table_schema`
+adds the geometry column) with each column's unit as a Pint expression in
+`metadata`, and take their inputs as Lyra `Dependency` objects: each graph names
+its source tables once (`scenario.nodes.LOTS`, `snapshot.LOTS`...) and passes
+them to the indicator factories. Every node declares a `code_revision`.
+
+Lyra saves each node's validated result and reuses it in a later run when nothing
+it declares has changed: name, `code_revision`, parameters, inputs and origins.
+A node that reads Reimagina's database, the data lake or a snapshot file
+declares an unversioned origin (`common.nodes.DATABASE`, `LAKE`, `SNAPSHOTS`:
+`revision` None), so Lyra never reuses it, nor anything downstream of it, from
+another run: a scenario is read and computed again each time, as before the
+cache. Reuse comes once lots and blocks are versioned location providers; until
+then, bump a node's `code_revision` when its logic changes anyway, so the cache
+is right when it starts being used.
+
 ## Scenario source
 
 Ported from reimagina-lyra `store.py`, following the API's effective-state rules.
@@ -173,6 +191,38 @@ never 0.
   nodes joining three or more streets within 1 km, per km² of a 1 km circle
   (GHSCI divides by the buffered network and consolidates intersections within
   12 m).
+  `block_perimeter_m` (ULI "Block size", `sp_ext_block_perimeter_m`): the
+  length of the block's outline in metres, without its holes; a block in parts
+  adds them up.
+- `reimagina_public_space`: the large public green space (LPUGS) land-area
+  shares, the ULI sheet's sub-variables the ULI does not compute
+  (`subvariables_20261208.xlsx`, rows 19, 21 and 22). `land_share_near_lpugs`:
+  of the block's lot area, the share in lots within 500 m of an LPUGS, by
+  population access's `distance_m_lpugs` (the walk row 20,
+  `share_with_access_lpugs`, counts by residents). `green_land_share` and
+  `lpugs_land_share`: of the lot area within 500 m over the road network of the
+  block, the share in public spaces with at least 15% canopy (`tree_coverage`,
+  canopy standing in for NDVI ≥ 0.2) and in LPUGS (`poi_catalog` `lpugs`). As
+  `intersection_density`, they add up areas at road network nodes with pandana:
+  each lot's area and each public space's `area_m2` at the node nearest its
+  representative point, summed over the nodes within 500 m of the block's
+  (capped at 1). `read_pois` returns a POI's `area_m2` and `tree_coverage` for
+  them. Not composite leaves: the ULI does not weigh them.
+- `reimagina_walkability` (ULI "Walkability index"), in the absolute form Carl
+  Higgs proposes (`uli_0_100_scale_and_weights_en.md`): `walkability`, the mean
+  of three components each capped at 1. `daily_living_300m`: how many of a fresh
+  food store, a convenience store and a public transport stop are within 300 m
+  (population access's distances; a block averages its lots by population),
+  over 3. `nh_population_density` and `nh_intersection_density`: GHSCI's
+  neighbourhood densities, the mean density of the 100 m cells holding a road
+  network node within 1 km of the block's (pandana: each node carries its
+  cell's density and 1 over its cell's node count; the block divides the sums),
+  over 5,700 persons and 100 intersections per km² (the Lancet Global Health
+  2022 thresholds the note cites). A cell's population is that of the lots
+  whose representative point it holds; intersections are not consolidated within
+  12 m. The ULI's published walkability is the percentile rank within the city,
+  attenuated by daytime UTCI; the scenarios have no UTCI, so there is no
+  attenuation.
 - `diversity_jobs` (ULI "Job diversity", the notebook's
   `add_economic_sector_diversity`), in `reimagina_poi_diversity` with the other
   diversities and on their establishments and categories, but as the notebook:
@@ -186,21 +236,26 @@ never 0.
 
 Streets are read as POIs are: from their attribute values (`bands.use` or
 `streetlights`), so a street without either is not read. The keys are in
-`indicator_catalog` (job codes `land_use`, `streets`) and
-are composite sources.
+`indicator_catalog` (job codes `land_use`, `streets`, `public_space`,
+`walkability`) and are composite sources (`lpugs_land` and `walkability_uli`
+for the last two).
 
 ## Composites
 
 A composite indicator combines other indicators into one score per block (or
 lot). `composite_config.yaml` lists `trees`, each a top-level index: each node
 with `children` is a composite, every other node an indicator, which names its
-`source` (`accessibility` or `built_form`), its column, and how it is
-normalised: an optional transform (`soft_threshold` or `steps`, distance to a
-0-1 score), optional outlier compression, its polarity and AMPI (reference and
-goalposts) or MPI (mean and SD), all on a scale around 100. A composite combines
-its children with the weighted Mazziotta-Pareto index: their mean less an
-imbalance penalty (SD × SD / mean; added for a negative phenomenon), null unless
-`min_valid` children have a value. A child `{ref: <composite>, weight: w}`
+`source` (`accessibility`, `built_form`, ...), its column, and how it is
+scored: an optional transform (`soft_threshold` or `steps`, distance to a 0-1
+score), its polarity and its fixed goalposts. Every score is on the ULI's 0-100
+scale (Carl Higgs' `uli_0_100_scale_and_weights_en.md`, the manual's recipe
+R15): a leaf is held within its goalposts and scored 0 at the worse and 100 at
+the better (the AMPI with fixed goalposts). A composite combines its children
+with the weighted Mazziotta-Pareto index: their mean M less an imbalance penalty
+0.6 × SD² / (70 + 0.6 × M), which is SD² / mean on the AMPI's 70-130 scale
+relabelled to 0-100 (added for a negative phenomenon), null unless `min_valid`
+children have a value. `tests/test_uli_100.py` checks this against the ULI's
+eight test vectors. A child `{ref: <composite>, weight: w}`
 reuses a composite defined elsewhere, in the same tree or another, so the
 composites form a DAG: each is computed once and read by every parent.
 
@@ -222,27 +277,32 @@ keeping only the elements whose representative point lies inside, before
 normalising, so the others are in no output and no statistic. Without it, every
 element gets composites.
 
-A leaf's AMPI reference, compress stats and, for a count (no transform,
-goalposts other than 0-1), goalposts come from its project, not the YAML
-(`composites/calibration.py`). In the scenario graph every composite depends on
-`reimagina_composite_calibration`: on a baseline it computes them over the
-baseline's elements (inside the boundary), after its indicators: the reference
-is the transformed leaf's average, compress takes its mean, SD, minimum and
-maximum, and a count's max is the 99th percentile of the (compressed) leaf
-rounded up to 1, 2 or 5 × 10^k. `reimagina_scenario_composite_calibration`
-saves them as `<prefix>/<project_id>.json` (`REIMAGINA_CALIBRATION_PREFIX`, by
-default `az://sandbox/projects/EXE/cleaned/composite_calibration`), overwriting
-it, and points the baseline's `scenario_file` row of kind
-`composite_calibration` at it; `reimagina_scenario_composites` depends on it, so
-a failed upload fails the job. A fork reads its project's file and never
-computes one: B and C score against the same values (a baseline with forks is
-not recomputed). A fork of a project without one fails, rather than be scored
-against another city: run `reimagina_scenario_composite_calibration` on its
-baseline first. A leaf without a value on the baseline (no police station) is
-left missing in the project's composites, even where a fork gives it one, until
-the baseline has values; the tree and the weights are the YAML's for every
-project.
-The snapshot graph has no calibration: it uses the YAML's.
+An access leaf (`source: access_scores`) is scored as recipe R15 asks, "from
+the averages of its indicators *as scored*": `reimagina_access_scores`
+(`composites/access_scores.py`) applies the leaf's soft threshold or step to
+each lot's `distance_m_<type>` (a lot without one is beyond every threshold)
+and averages the scores to the block by population; the composite then scores
+that average against the goalposts, without transforming again. The transform
+is not linear, so this differs from transforming the block's average distance:
+lots at 100 m and 900 m of a clinic average an access of about 0.5, while
+their average distance, 500 m, scores 0.03. A block without residents has no
+access score.
+
+Every composite requires all its children (`min_valid` all, the default), as
+the ULI's composite does (recipe R12: an element is scored only where all of a
+domain's indicators and all domains have a value). A block missing any
+indicator, such as one without residents, has no index.
+
+The goalposts are the YAML's for every scenario and project: no score depends
+on another element, on the scenario's other blocks or on its baseline, so a fork
+is scored on the same scale as its baseline and a change in one block moves no
+other. There is no calibration step.
+
+A tree's root (the index) takes the user's domain weights, the parameter
+`domain_weights`: one per child (domain), 0 to 3, 1 when not given; 0 leaves a
+domain out, and only the ratios matter. They multiply the children's YAML
+weights in the mean and in the penalty. Indicator weights are fixed (the YAML's,
+the ULI's shares). The write below stores the published index, every domain 1.
 
 `reimagina_scenario_composites` writes each composite's `index` as
 `composite_<name>` on the config's elements, through the writer below, and
@@ -250,6 +310,56 @@ The snapshot graph has no calibration: it uses the YAML's.
 the boundary get none, and a value they had is cleared. A baseline write adds
 those keys to `indicator_catalog` (`catalogs`, job code `composites`, unit
 `score`); a composite added to the config gets its key the same way.
+
+### Indicators in the index and outside it
+
+The index scores the ULI's indicators only (`MX_Mexicali_2025_ULI.yml`,
+`composite_indices > uli`; goalposts from `uli_100_goalposts_proposed.csv`),
+one leaf each, with its share of each domain as the ULI's (recipe R12):
+
+| Leaf | Key | ULI indicator | Domains (share) |
+|---|---|---|---|
+| `fresh_food` | `distance_m_fresh_food` (soft 300 m) | fresh_food | social, mobility, economic (⅓) |
+| `convenience` | `distance_m_convenience_store` (soft 300 m) | convenience | social, mobility, economic (⅓) |
+| `petrol_250m` | `distance_m_petrol_station` (≥ 250 m) | petrol_250m | social, mobility, economic (⅓) |
+| `fresh_food_diversity` | `diversity_fresh_food` | div_fresh_food_500m | social, mobility, economic (⅓) |
+| `education` | `distance_m_primary_education` (soft 300 m) | primary_school | social (1) |
+| `primary_healthcare` | `distance_m_health` (soft 300 m) | primary_healthcare | social (1) |
+| `care_support` | `distance_m_care` (soft 300 m) | care_support | social (1) |
+| `education_diversity`, `health_diversity`, `care_diversity` | `diversity_<set>` | div_<set>_500m | social (1) |
+| `ccr_any` | `distance_m_community_culture_recreation` (soft 300 m) | ccr_any | social (1) |
+| `ccr_diversity` | `diversity_community_culture_recreation` | div_ccr_500m | social (1) |
+| `walkability_300m` | `walkability` (absolute form) | walkability | social, mobility, built (⅓) |
+| `pt_any_300m` | `distance_m_transit_stop` (soft 300 m) | public_transport | mobility (1) |
+| `block_size` | `block_perimeter_m` (400 m - 2 km, lower is better) | block_size | mobility, built, safety (⅓) |
+| `police_2km` | `distance_m_police_station` (soft 2 km) | police_2km | safety, mobility, built (⅓) |
+| `fire_3km` | `distance_m_fire_station` (soft 3 km) | fire_3km | safety, mobility, built (⅓) |
+| `manufacturing_1000m` | `distance_m_manufacturing` (≤ 1 km) | manufacturing_1000m | economic (1) |
+| `job_diversity` | `diversity_jobs` | job_diversity | economic (1) |
+| `public_open_space` | `distance_m_public_space` (soft 300 m) | parks | ambient, built (½) |
+| `lpugs_500m` | `distance_m_lpugs` (≤ 500 m) | lpugs | ambient, built (½) |
+
+The ULI's other indicators are not in the index yet: heat exposure, heat
+sensitivity and adaptive capability (GUHVI) and blue space (no data in the
+scenarios); vegetation (tree canopy instead of NDVI, goalposts to decide);
+major roads within 300 m (the streets do not store their road class); low-stress
+cycling to fresh food.
+
+These keys are computed and written, so the web shows them, but **do not count
+in the index**:
+
+| Key | Pipeline (job code) | What it is | Why it is not scored |
+|---|---|---|---|
+| `population_with_access_<type>` (and `share_with_access_<type>`, read, not written) | population access | The sheet's «% of population with access to X within Y m» | The ULI scores each access indicator once; the share is the same access counted by residents |
+| `net_residential_density`, `commercial_land_share`, `land_use_mix` | `land_use` | The sheet's walkability components | The ULI leaves them out: walkability already measures density |
+| `intersection_density` | `streets` | Street connectivity within 1 km, per km² of a 1 km circle | Walkability's own intersection density (`nh_intersection_density`) is scored inside `walkability` |
+| `daily_living_300m`, `nh_population_density`, `nh_intersection_density` | `walkability` | Walkability's three components | Scored through `walkability`, not on their own |
+| `reachable_jobs` | `diversity` | Workers of the establishments within 500 m | Not a ULI indicator |
+| `bike_lane_coverage`, `protected_bike_lane_coverage` | `streets` | Share of street length within 500 m with a bike lane, any or protected | The ULI scores low-stress cycling to fresh food instead |
+| `street_lighting_coverage` | `streets` | Share of street length within 500 m that is lit | Not a ULI indicator (its personal and road safety is police and fire) |
+| `land_share_near_lpugs`, `green_land_share`, `lpugs_land_share` | `public_space` | The sheet's LPUGS land-area shares | The ULI does not compute them |
+| `diversity_<set>` within 500 m of sets other than those above, `distance_m_<type>` of other `poi_catalog` types | diversity, population access | Other destinations | Not ULI indicators |
+| Built form (`cos`, `cus`, `density`, `population`...) and accessibility (`accessibility_<type>`, `distance_to_<type>`) | `indicators`, `accessibility` | The model's own indicators | Not ULI indicators |
 
 ## Writer
 

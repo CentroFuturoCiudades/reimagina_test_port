@@ -16,6 +16,7 @@ import json
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pandera.pandas as pa
 import psycopg
 from lyra.contracts.errors import MetricInputError
 from lyra.sdk import LocationDependency, MetricParameters, metric
@@ -24,8 +25,7 @@ from pydantic import Field
 from reimagina_test_port.catalogs import lyra_adapter, package_cache
 from reimagina_test_port.catalogs.changes import ChangeError
 from reimagina_test_port.catalogs.contracts import ORDER
-from reimagina_test_port.common.nodes import TableOutput, Unit, as_declared, column
-from reimagina_test_port.common.revision import CODE_REVISION, DATABASE
+from reimagina_test_port.common.nodes import DATABASE, as_declared, table_schema
 from reimagina_test_port.ingestion import baseline_writer, child_writer
 from reimagina_test_port.ingestion.nodes import (
     BASELINE_WRITE_DECLARATION,
@@ -64,6 +64,17 @@ class DiffParameters(MetricParameters):
     scenario_id: str = Field(pattern=UUID_PATTERN, description="Child scenario UUID.")
 
 
+def _column(dtype: str, name: str, unit: str | None, description: str) -> pa.Column:
+    """A nullable column of an output table."""
+    return pa.Column(
+        dtype,
+        name=name,
+        nullable=True,
+        description=description,
+        metadata={"unit": unit},
+    )
+
+
 def _tables(**frames: gpd.GeoDataFrame) -> dict[str, gpd.GeoDataFrame]:
     return {t: frames[lyra_adapter.INPUT_NAMES[t]] for t in ORDER}
 
@@ -75,7 +86,7 @@ BASELINE_LOAD_DECLARATION = BASELINE_WRITE_DECLARATION
 
 @metric(
     name="reimagina_baseline_load",
-    code_revision=CODE_REVISION,
+    code_revision="1",
     origins=(DATABASE,),
     description=(
         "Write a load package (the elements the package providers return for the "
@@ -136,16 +147,16 @@ def baseline_load(
 # --------------------------------------------------------------------- child
 
 _COUNT_COLUMNS = [
-    column("element_type", "string", None, "Catalog."),
-    column("added", "integer", Unit.COUNT, "Elements the child adds."),
-    column("updated", "integer", Unit.COUNT, "Elements the child edits."),
-    column("removed", "integer", Unit.COUNT, "Elements the child removes."),
+    _column("str", "element_type", None, "Catalog."),
+    _column("Int64", "added", "count", "Elements the child adds."),
+    _column("Int64", "updated", "count", "Elements the child edits."),
+    _column("Int64", "removed", "count", "Elements the child removes."),
 ]
-CHILD_LOAD_DECLARATION = TableOutput(
+CHILD_LOAD_DECLARATION = table_schema(
     [
         *_COUNT_COLUMNS,
-        column("attribute_values", "integer", Unit.COUNT, "Attribute rows written."),
-        column("dry_run", "boolean", None, "Whether the changes were rolled back."),
+        _column("Int64", "attribute_values", "count", "Attribute rows written."),
+        _column("boolean", "dry_run", None, "Whether the changes were rolled back."),
     ]
 )
 
@@ -200,7 +211,7 @@ def child_packages(
 
 @metric(
     name="reimagina_child_load",
-    code_revision=CODE_REVISION,
+    code_revision="1",
     origins=(DATABASE,),
     description=(
         "Write a child scenario from the city its base package plus the child's "
@@ -257,33 +268,33 @@ def child_load(
 
 # ---------------------------------------------------------------------- plan
 
-PLAN_SUMMARY_DECLARATION = TableOutput(
+PLAN_SUMMARY_DECLARATION = table_schema(
     [
-        column("input", "string", None, "Argument of the load metric."),
-        column("provider", "string", None, "Provider to ask the ids from."),
-        column("element_type", "string", None, "Catalog."),
-        column("present", "boolean", None, "Whether the package has the catalog."),
-        column("elements", "integer", Unit.COUNT, "Elements the load asks for."),
-        column("added", "integer", Unit.COUNT, "Elements the child adds."),
-        column("updated", "integer", Unit.COUNT, "Elements the child edits."),
-        column("removed", "integer", Unit.COUNT, "Elements the child removes."),
+        _column("str", "input", None, "Argument of the load metric."),
+        _column("str", "provider", None, "Provider to ask the ids from."),
+        _column("str", "element_type", None, "Catalog."),
+        _column("boolean", "present", None, "Whether the package has the catalog."),
+        _column("Int64", "elements", "count", "Elements the load asks for."),
+        _column("Int64", "added", "count", "Elements the child adds."),
+        _column("Int64", "updated", "count", "Elements the child edits."),
+        _column("Int64", "removed", "count", "Elements the child removes."),
     ]
 )
-PLAN_IDS_DECLARATION = TableOutput(
+PLAN_IDS_DECLARATION = table_schema(
     [
-        column("input", "string", None, "Argument of the load metric."),
-        column("provider", "string", None, "Provider of the ids."),
-        column("record_id", "string", None, "Provider id (Lyra reserves location_id)."),
+        _column("str", "input", None, "Argument of the load metric."),
+        _column("str", "provider", None, "Provider of the ids."),
+        _column("str", "record_id", None, "Provider id (Lyra reserves location_id)."),
     ]
 )
-PLAN_INTERVENTIONS_DECLARATION = TableOutput(
+PLAN_INTERVENTIONS_DECLARATION = table_schema(
     [
-        column("catalog", "string", None, "Provider the intervention applies to."),
-        column("intervention_id", "string", None, "Intervention id."),
-        column("revision", "string", None, "Intervention revision."),
-        column("action", "string", None, "``add`` or ``remove``."),
-        column("record_id", "string", None, "Added or removed provider id."),
-        column("row", "string", None, "JSON record of an addition (geometry as WKT)."),
+        _column("str", "catalog", None, "Provider the intervention applies to."),
+        _column("str", "intervention_id", None, "Intervention id."),
+        _column("str", "revision", None, "Intervention revision."),
+        _column("str", "action", None, "``add`` or ``remove``."),
+        _column("str", "record_id", None, "Added or removed provider id."),
+        _column("str", "row", None, "JSON record of an addition (geometry as WKT)."),
     ]
 )
 
@@ -339,7 +350,7 @@ def load_plan_for(scenario_id: str) -> tuple[lyra_adapter.LoadPlan, str]:
 
 @metric(
     name="reimagina_load_plan",
-    code_revision=CODE_REVISION,
+    code_revision="1",
     origins=(DATABASE,),
     description=(
         "What loading a scenario from its load package asks of Lyra: per catalog, "

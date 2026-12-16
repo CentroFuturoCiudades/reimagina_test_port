@@ -139,6 +139,44 @@ INDICATORS = {
         "number",
         "streets",
     ),
+    "block_perimeter_m": ("Perimetro de la manzana", "m", "number", "streets"),
+    "daily_living_300m": (
+        "Vida diaria a 300 m (de 3)",
+        None,
+        "number",
+        "walkability",
+    ),
+    "nh_population_density": (
+        "Densidad de poblacion del vecindario",
+        "hab/km2",
+        "number",
+        "walkability",
+    ),
+    "nh_intersection_density": (
+        "Densidad de intersecciones del vecindario",
+        None,
+        "number",
+        "walkability",
+    ),
+    "walkability": ("Indice de caminabilidad (ULI)", None, "number", "walkability"),
+    "land_share_near_lpugs": (
+        "Superficie a 500 m de un gran espacio verde publico",
+        None,
+        "number",
+        "public_space",
+    ),
+    "green_land_share": (
+        "Superficie a 500 m en espacios publicos verdes",
+        None,
+        "number",
+        "public_space",
+    ),
+    "lpugs_land_share": (
+        "Superficie a 500 m en grandes espacios verdes publicos",
+        None,
+        "number",
+        "public_space",
+    ),
 }
 INDICATOR_ELEMENT_TYPES = ("lot", "block")
 if missing := sorted(set(UNITS) - set(INDICATORS)):
@@ -210,7 +248,7 @@ def attribute_rows(
 
 def indicator_rows() -> list[tuple[str, str, str, str | None, str, str]]:
     """``indicator_catalog`` rows of every indicator, on lots and blocks, and of
-    every composite (its index, around 100) on the composites' elements."""
+    every composite (its index, 0-100) on the composites' elements."""
     return [
         (element_type, key, name, unit, value_type, job_code)
         for element_type in INDICATOR_ELEMENT_TYPES

@@ -2,7 +2,460 @@
   "factory": "reimagina_test_port.plugin:create_plugin",
   "nodes": [
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
+      "description": "The ULI's access indicators as scored (recipe R15): each lot's distance to the nearest destination of a type transformed by the leaf's soft threshold or step, and each block's lots' average weighted by population.",
+      "granularity": "full",
+      "inputs": {
+        "blocks": {
+          "locations": {},
+          "output": "reimagina_built_form_blocks",
+          "parameters": {},
+          "producer": "reimagina_built_form"
+        },
+        "distances": {
+          "locations": {},
+          "output": "reimagina_nearest_poi_distance_lots",
+          "parameters": {},
+          "producer": "reimagina_nearest_poi_distance"
+        },
+        "lots": {
+          "locations": {},
+          "output": "reimagina_built_form_lots",
+          "parameters": {},
+          "producer": "reimagina_built_form"
+        }
+      },
+      "kind": "metric",
+      "location_inputs": {},
+      "name": "reimagina_access_scores",
+      "origins": [],
+      "outputs": {
+        "reimagina_access_scores_blocks": {
+          "checks": [],
+          "columns": [
+            {
+              "checks": [],
+              "description": "id",
+              "dtype": "string[pyarrow]",
+              "name": "id",
+              "nullable": false,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "parent id",
+              "dtype": "string[pyarrow]",
+              "name": "parent_id",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "source record ref",
+              "dtype": "string[pyarrow]",
+              "name": "source_record_ref",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "distance_m_fresh_food transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "fresh_food",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_convenience_store transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "convenience",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_petrol_station transformed by {'steps': [[250, 0]], 'beyond': 1} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "petrol_250m",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_primary_education transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "education",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_health transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "primary_healthcare",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_care transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "care_support",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_community_culture_recreation transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "ccr_any",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_transit_stop transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "pt_any_300m",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_manufacturing transformed by {'steps': [[1000, 1]], 'beyond': 0} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "manufacturing_1000m",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_public_space transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "public_open_space",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_lpugs transformed by {'steps': [[500, 1]], 'beyond': 0} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "lpugs_500m",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_police_station transformed by {'soft_threshold': 2000} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "police_2km",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_fire_station transformed by {'soft_threshold': 3000} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "fire_3km",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [
+                {
+                  "description": null,
+                  "kind": "python",
+                  "name": "geometry",
+                  "options": {
+                    "element_wise": false,
+                    "ignore_na": true
+                  },
+                  "parameters": {}
+                }
+              ],
+              "description": "Geometry.",
+              "dtype": "geometry",
+              "name": "geometry",
+              "nullable": true,
+              "parameters": {
+                "crs": "EPSG:4326"
+              },
+              "unique": false,
+              "unit": null
+            }
+          ],
+          "geometry": "geometry",
+          "granularity": null,
+          "kind": "table",
+          "meaning": null,
+          "ordered": false,
+          "unique": null
+        },
+        "reimagina_access_scores_lots": {
+          "checks": [],
+          "columns": [
+            {
+              "checks": [],
+              "description": "id",
+              "dtype": "string[pyarrow]",
+              "name": "id",
+              "nullable": false,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "parent id",
+              "dtype": "string[pyarrow]",
+              "name": "parent_id",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "source record ref",
+              "dtype": "string[pyarrow]",
+              "name": "source_record_ref",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "distance_m_fresh_food transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "fresh_food",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_convenience_store transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "convenience",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_petrol_station transformed by {'steps': [[250, 0]], 'beyond': 1} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "petrol_250m",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_primary_education transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "education",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_health transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "primary_healthcare",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_care transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "care_support",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_community_culture_recreation transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "ccr_any",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_transit_stop transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "pt_any_300m",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_manufacturing transformed by {'steps': [[1000, 1]], 'beyond': 0} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "manufacturing_1000m",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_public_space transformed by {'soft_threshold': 300} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "public_open_space",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_lpugs transformed by {'steps': [[500, 1]], 'beyond': 0} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "lpugs_500m",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_police_station transformed by {'soft_threshold': 2000} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "police_2km",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_fire_station transformed by {'soft_threshold': 3000} per lot; for a block, its lots' average weighted by population (null without residents).",
+              "dtype": "float64",
+              "name": "fire_3km",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [
+                {
+                  "description": null,
+                  "kind": "python",
+                  "name": "geometry",
+                  "options": {
+                    "element_wise": false,
+                    "ignore_na": true
+                  },
+                  "parameters": {}
+                }
+              ],
+              "description": "Geometry.",
+              "dtype": "geometry",
+              "name": "geometry",
+              "nullable": true,
+              "parameters": {
+                "crs": "EPSG:4326"
+              },
+              "unique": false,
+              "unit": null
+            }
+          ],
+          "geometry": "geometry",
+          "granularity": null,
+          "kind": "table",
+          "meaning": null,
+          "ordered": false,
+          "unique": null
+        }
+      },
+      "parameters_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
+        "properties": {
+          "scenario_id": {
+            "description": "Reimagina scenario UUID.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "title": "Scenario Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id"
+        ],
+        "title": "ScenarioParameters",
+        "type": "object"
+      },
+      "primary_input": null,
+      "private": true,
+      "resources": {},
+      "scope": "unpartitioned"
+    },
+    {
+      "code_revision": "1",
       "description": "Walking accessibility per block, inherited by its lots (exe_reimagina model job). Blocks are origins weighted by the scenario's modelled population; destinations are amenities and establishments, by the poi_catalog rules they meet. Up to five nearest destinations per type within 10 km on the road network at 4.8 km/h. Null means none is reachable.",
       "granularity": "full",
       "inputs": {
@@ -851,7 +1304,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Build a city's baseline elements from the CFC data lake with exe_reimagina's rules: INEGI blocks and census, cadastral lots, normativa, Open Buildings heights, Meta's canopy height (each lot's tree_coverage), the city's amenity layers (normalized into the amenities file) and the DENUE. Blocks are keyed by CVEGEO; lots by their cadastral key. Each DENUE record is an amenity or an establishment by the SCIAN crosswalk; with the amenities file's, they go to the nearest lot within 50 m as a point at its center, and each lot's land use follows from what it holds.",
       "granularity": "full",
       "inputs": {},
@@ -860,8 +1313,8 @@
       "name": "reimagina_baseline",
       "origins": [
         {
-          "description": "The CFC data lake and its caches.",
-          "id": "cfc_data_lake",
+          "description": "The CFC data lake (az://), read live: sources, networks, boundaries.",
+          "id": "cfc-data-lake",
           "revision": null
         }
       ],
@@ -1465,7 +1918,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Add to an existing baseline scenario, with forks or not, from the same build as reimagina_baseline_write (reimagina_baseline and reimagina_baseline_transit_stops; not the streets): insert the elements of element_types (amenities and establishments of categories, if given) it lacks, with their state and attributes, and add or update update_attributes on the elements it has. Nothing else is changed; forks see the new elements through the baseline. Elements whose lot the baseline lacks are left out. One row per element type, attribute and outcome. Compute indicators afterwards with reimagina_scenario_write, the baseline first.",
       "granularity": "full",
       "inputs": {
@@ -1505,8 +1958,8 @@
       "name": "reimagina_baseline_append",
       "origins": [
         {
-          "description": "Reimagina's PostgreSQL and the CFC data lake.",
-          "id": "reimagina_database+cfc_data_lake",
+          "description": "Reimagina's Postgres: scenarios, elements and catalogs, read live.",
+          "id": "reimagina-postgres",
           "revision": null
         }
       ],
@@ -1691,7 +2144,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Return a city's baseline lots, blocks, amenities, establishments, streets, junctions and transit stops as built from the data lake (reimagina_baseline, reimagina_baseline_streets, reimagina_baseline_transit_stops). Nothing is written to Reimagina's database.",
       "granularity": "full",
       "inputs": {
@@ -1741,13 +2194,7 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_baseline_elements",
-      "origins": [
-        {
-          "description": "The CFC data lake and its caches.",
-          "id": "cfc_data_lake",
-          "revision": null
-        }
-      ],
+      "origins": [],
       "outputs": {
         "reimagina_baseline_elements_amenities": {
           "checks": [],
@@ -2708,7 +3155,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Write a load package (the elements the package providers return for the ids given) into an existing baseline scenario of a project, in one transaction, like reimagina_baseline_write does for the data lake's city. Running it again replaces the scenario's rows.",
       "granularity": "full",
       "inputs": {},
@@ -5374,8 +5821,8 @@
       "name": "reimagina_baseline_load",
       "origins": [
         {
-          "description": "Reimagina's PostgreSQL.",
-          "id": "reimagina_database",
+          "description": "Reimagina's Postgres: scenarios, elements and catalogs, read live.",
+          "id": "reimagina-postgres",
           "revision": null
         }
       ],
@@ -5587,7 +6034,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "A city's streets as right_of_way elements, one per street of its street network (reimagina_street_network), with streetlights from the block faces near each street and a bike lane band where the street's midpoint lies near one of the city's bike lanes (sources.street_lighting, sources.bike_lanes). With sources.streets.params.refine, the vehicular streets are fitted to the cadastre's lots instead: one right of way per stretch from intersection to intersection, centred between the lot fronts, with bands of the measured width and the lighting and bike lane matches scaled to it; pedestrian streets stay as above. With sources.streets.params.geometry: osm2streets_native, osm2streets draws every street of the network, its section and the junctions between them (junction elements; empty otherwise), and each street has its axis, width and the direction of each band.",
       "granularity": "full",
       "inputs": {
@@ -5609,8 +6056,8 @@
       "name": "reimagina_baseline_streets",
       "origins": [
         {
-          "description": "The CFC data lake and its caches.",
-          "id": "cfc_data_lake",
+          "description": "The CFC data lake (az://), read live: sources, networks, boundaries.",
+          "id": "cfc-data-lake",
           "revision": null
         }
       ],
@@ -5910,7 +6357,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "A city's public transport stops as bus_stop and station elements, as the ULI's pt_any: its own layer (sources.transit_stops; Mexicali: IMIP's equipment category transp without the freight terminals) pooled with OpenStreetMap's stops by GHSCI's tags (sources.osm_transit_stops, extracted by scripts/osm_transit.py), each at its own point. Empty without either source.",
       "granularity": "full",
       "inputs": {},
@@ -5919,8 +6366,8 @@
       "name": "reimagina_baseline_transit_stops",
       "origins": [
         {
-          "description": "The CFC data lake and its caches.",
-          "id": "cfc_data_lake",
+          "description": "The CFC data lake (az://), read live: sources, networks, boundaries.",
+          "id": "cfc-data-lake",
           "revision": null
         }
       ],
@@ -6072,7 +6519,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Build a city's baseline from the data lake (reimagina_baseline) and write it into an existing baseline scenario of a project: elements, state and attribute values of blocks, lots, amenities, establishments, streets (right_of_way, from reimagina_baseline_streets; left out when the city has none), junctions (junction, from reimagina_baseline_streets; left out when it has none) and transit stops (bus_stop and station, from reimagina_baseline_transit_stops; left out when the city has none), in one transaction. Existing elements are reused unchanged; running it again replaces the scenario's rows. Missing attribute_catalog and indicator_catalog rows are added first; existing ones are left as they are and must be active. Compute indicators afterwards with reimagina_scenario_write.",
       "granularity": "full",
       "inputs": {
@@ -6124,8 +6571,8 @@
       "name": "reimagina_baseline_write",
       "origins": [
         {
-          "description": "Reimagina's PostgreSQL and the CFC data lake.",
-          "id": "reimagina_database+cfc_data_lake",
+          "description": "Reimagina's Postgres: scenarios, elements and catalogs, read live.",
+          "id": "reimagina-postgres",
           "revision": null
         }
       ],
@@ -6352,7 +6799,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Return lot indicators and their block aggregates.",
       "granularity": "full",
       "inputs": {
@@ -6699,7 +7146,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Write a child scenario from the city its base package plus the child's interventions give (the elements the providers return): only what differs from the base is stored, like a fork edited in the app. Running it again replaces the child's rows.",
       "granularity": "full",
       "inputs": {},
@@ -9365,8 +9812,8 @@
       "name": "reimagina_child_load",
       "origins": [
         {
-          "description": "Reimagina's PostgreSQL.",
-          "id": "reimagina_database",
+          "description": "Reimagina's Postgres: scenarios, elements and catalogs, read live.",
+          "id": "reimagina-postgres",
           "revision": null
         }
       ],
@@ -9490,16 +9937,10 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator ambient_environment per block: the weighted Mazziotta-Pareto index (positive) of parks, large_public_green_space, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator ambient_environment per block, 0-100: the weighted Mazziotta-Pareto index (positive) of parks, large_public_green_space, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "large_public_green_space": {
           "locations": {},
           "output": "reimagina_composite_large_public_green_space_blocks",
@@ -9559,7 +10000,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of parks, around 100.",
+              "description": "Composite index of parks, 0-100.",
               "dtype": "float64",
               "name": "parks",
               "nullable": true,
@@ -9569,7 +10010,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of large_public_green_space, around 100.",
+              "description": "Composite index of large_public_green_space, 0-100.",
               "dtype": "float64",
               "name": "large_public_green_space",
               "nullable": true,
@@ -9579,7 +10020,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -9599,7 +10040,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -9673,22 +10114,10 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator built_environment per block: the weighted Mazziotta-Pareto index (positive) of parks, large_public_green_space, walkability, cycling_infrastructure, street_lighting, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator built_environment per block, 0-100: the weighted Mazziotta-Pareto index (positive) of parks, large_public_green_space, walkability, personal_road_safety, pedestrian_infrastructure, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
-        "cycling_infrastructure": {
-          "locations": {},
-          "output": "reimagina_composite_cycling_infrastructure_blocks",
-          "parameters": {},
-          "producer": "reimagina_composite_cycling_infrastructure"
-        },
         "large_public_green_space": {
           "locations": {},
           "output": "reimagina_composite_large_public_green_space_blocks",
@@ -9701,11 +10130,17 @@
           "parameters": {},
           "producer": "reimagina_composite_parks"
         },
-        "street_lighting": {
+        "pedestrian_infrastructure": {
           "locations": {},
-          "output": "reimagina_composite_street_lighting_blocks",
+          "output": "reimagina_composite_pedestrian_infrastructure_blocks",
           "parameters": {},
-          "producer": "reimagina_composite_street_lighting"
+          "producer": "reimagina_composite_pedestrian_infrastructure"
+        },
+        "personal_road_safety": {
+          "locations": {},
+          "output": "reimagina_composite_personal_road_safety_blocks",
+          "parameters": {},
+          "producer": "reimagina_composite_personal_road_safety"
         },
         "walkability": {
           "locations": {},
@@ -9760,7 +10195,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of parks, around 100.",
+              "description": "Composite index of parks, 0-100.",
               "dtype": "float64",
               "name": "parks",
               "nullable": true,
@@ -9770,7 +10205,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of large_public_green_space, around 100.",
+              "description": "Composite index of large_public_green_space, 0-100.",
               "dtype": "float64",
               "name": "large_public_green_space",
               "nullable": true,
@@ -9780,7 +10215,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of walkability, around 100.",
+              "description": "Composite index of walkability, 0-100.",
               "dtype": "float64",
               "name": "walkability",
               "nullable": true,
@@ -9790,9 +10225,9 @@
             },
             {
               "checks": [],
-              "description": "Composite index of cycling_infrastructure, around 100.",
+              "description": "Composite index of personal_road_safety, 0-100.",
               "dtype": "float64",
-              "name": "cycling_infrastructure",
+              "name": "personal_road_safety",
               "nullable": true,
               "parameters": {},
               "unique": false,
@@ -9800,9 +10235,9 @@
             },
             {
               "checks": [],
-              "description": "Composite index of street_lighting, around 100.",
+              "description": "Composite index of pedestrian_infrastructure, 0-100.",
               "dtype": "float64",
-              "name": "street_lighting",
+              "name": "pedestrian_infrastructure",
               "nullable": true,
               "parameters": {},
               "unique": false,
@@ -9810,7 +10245,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -9830,7 +10265,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -9904,197 +10339,21 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "The composites' calibration of a scenario's project: on a baseline, each leaf's AMPI reference (its transformed average), compress stats and, for counts, goalposts, over its blocks; on a fork, the baseline's, read from the JSON its scenario_file row (kind composite_calibration) points to; a fork whose project has none fails.",
+      "code_revision": "1",
+      "description": "Composite indicator community_culture_recreation per block, 0-100: the weighted Mazziotta-Pareto index (positive) of ccr_any, ccr_diversity, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "diversity": {
+        "access_scores": {
           "locations": {},
-          "output": "reimagina_poi_diversity_blocks",
+          "output": "reimagina_access_scores_blocks",
           "parameters": {},
-          "producer": "reimagina_poi_diversity"
-        },
-        "land_use": {
-          "locations": {},
-          "output": "reimagina_land_use_blocks",
-          "parameters": {},
-          "producer": "reimagina_land_use"
-        },
-        "population_access": {
-          "locations": {},
-          "output": "reimagina_population_access_blocks",
-          "parameters": {},
-          "producer": "reimagina_population_access"
-        },
-        "streets": {
-          "locations": {},
-          "output": "reimagina_streets_blocks",
-          "parameters": {},
-          "producer": "reimagina_streets"
-        }
-      },
-      "kind": "metric",
-      "location_inputs": {},
-      "name": "reimagina_composite_calibration",
-      "origins": [
-        {
-          "description": "Reimagina's PostgreSQL and the CFC data lake.",
-          "id": "reimagina_database+cfc_data_lake",
-          "revision": null
-        }
-      ],
-      "outputs": {
-        "reimagina_composite_calibration": {
-          "checks": [],
-          "columns": [
-            {
-              "checks": [],
-              "description": "Leaf name.",
-              "dtype": "string[pyarrow]",
-              "name": "leaf",
-              "nullable": false,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "AMPI reference; missing: the YAML's.",
-              "dtype": "float64",
-              "name": "reference",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "compress's mean; missing: the YAML's.",
-              "dtype": "float64",
-              "name": "compress_mean",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "compress's sd; missing: the YAML's.",
-              "dtype": "float64",
-              "name": "compress_sd",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "compress's minimum; missing: the YAML's.",
-              "dtype": "float64",
-              "name": "compress_minimum",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "compress's maximum; missing: the YAML's.",
-              "dtype": "float64",
-              "name": "compress_maximum",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "A count's goalposts: min.",
-              "dtype": "float64",
-              "name": "goalposts_min",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "A count's goalposts: max.",
-              "dtype": "float64",
-              "name": "goalposts_max",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "computed (a baseline, now) or the URI it was read from (a fork).",
-              "dtype": "string[pyarrow]",
-              "name": "origin",
-              "nullable": false,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            }
-          ],
-          "geometry": null,
-          "granularity": null,
-          "kind": "table",
-          "meaning": null,
-          "ordered": false,
-          "unique": null
-        }
-      },
-      "parameters_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
-        "properties": {
-          "scenario_id": {
-            "description": "Reimagina scenario UUID.",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-            "title": "Scenario Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "scenario_id"
-        ],
-        "title": "ScenarioParameters",
-        "type": "object"
-      },
-      "primary_input": null,
-      "private": false,
-      "resources": {},
-      "scope": "unpartitioned"
-    },
-    {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator community_culture_recreation per block: the weighted Mazziotta-Pareto index (positive) of ccr_any, ccr_any_pct, ccr_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
-      "granularity": "full",
-      "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
+          "producer": "reimagina_access_scores"
         },
         "diversity": {
           "locations": {},
           "output": "reimagina_poi_diversity_blocks",
           "parameters": {},
           "producer": "reimagina_poi_diversity"
-        },
-        "population_access": {
-          "locations": {},
-          "output": "reimagina_population_access_blocks",
-          "parameters": {},
-          "producer": "reimagina_population_access"
         }
       },
       "kind": "metric",
@@ -10143,7 +10402,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_community_culture_recreation from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_community_culture_recreation from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "ccr_any",
               "nullable": true,
@@ -10153,17 +10412,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_community_culture_recreation from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "ccr_any_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "diversity_community_culture_recreation from diversity, normalised (ampi) around 100.",
+              "description": "diversity_community_culture_recreation from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "ccr_diversity",
               "nullable": true,
@@ -10173,7 +10422,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -10193,7 +10442,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -10267,204 +10516,21 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator cycling_infrastructure per block: the weighted Mazziotta-Pareto index (positive) of bike_lane_coverage, protected_bike_lane_coverage, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator daily_services per block, 0-100: the weighted Mazziotta-Pareto index (positive) of fresh_food, convenience, petrol_250m, fresh_food_diversity, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
+        "access_scores": {
           "locations": {},
-          "output": "reimagina_composite_calibration",
+          "output": "reimagina_access_scores_blocks",
           "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
-        "streets": {
-          "locations": {},
-          "output": "reimagina_streets_blocks",
-          "parameters": {},
-          "producer": "reimagina_streets"
-        }
-      },
-      "kind": "metric",
-      "location_inputs": {},
-      "name": "reimagina_composite_cycling_infrastructure",
-      "origins": [],
-      "outputs": {
-        "reimagina_composite_cycling_infrastructure_blocks": {
-          "checks": [],
-          "columns": [
-            {
-              "checks": [],
-              "description": "id",
-              "dtype": "string[pyarrow]",
-              "name": "id",
-              "nullable": false,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "parent id",
-              "dtype": "string[pyarrow]",
-              "name": "parent_id",
-              "nullable": true,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "source record ref",
-              "dtype": "string[pyarrow]",
-              "name": "source_record_ref",
-              "nullable": true,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "bike_lane_coverage from streets, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "bike_lane_coverage",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "protected_bike_lane_coverage from streets, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "protected_bike_lane_coverage",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
-              "dtype": "float64",
-              "name": "index",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Weighted mean of the children.",
-              "dtype": "float64",
-              "name": "mean",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
-              "dtype": "float64",
-              "name": "penalty",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Children with a value.",
-              "dtype": "Int64",
-              "name": "n",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "count"
-            },
-            {
-              "checks": [
-                {
-                  "description": null,
-                  "kind": "python",
-                  "name": "geometry",
-                  "options": {
-                    "element_wise": false,
-                    "ignore_na": true
-                  },
-                  "parameters": {}
-                }
-              ],
-              "description": "Geometry.",
-              "dtype": "geometry",
-              "name": "geometry",
-              "nullable": true,
-              "parameters": {
-                "crs": "EPSG:4326"
-              },
-              "unique": false,
-              "unit": null
-            }
-          ],
-          "geometry": "geometry",
-          "granularity": null,
-          "kind": "table",
-          "meaning": null,
-          "ordered": false,
-          "unique": null
-        }
-      },
-      "parameters_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
-        "properties": {
-          "scenario_id": {
-            "description": "Reimagina scenario UUID.",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-            "title": "Scenario Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "scenario_id"
-        ],
-        "title": "ScenarioParameters",
-        "type": "object"
-      },
-      "primary_input": null,
-      "private": false,
-      "resources": {},
-      "scope": "unpartitioned"
-    },
-    {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator daily_services per block: the weighted Mazziotta-Pareto index (positive) of fresh_food, fresh_food_pct, convenience, convenience_pct, petrol_250m, petrol_250m_pct, fresh_food_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
-      "granularity": "full",
-      "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
+          "producer": "reimagina_access_scores"
         },
         "diversity": {
           "locations": {},
           "output": "reimagina_poi_diversity_blocks",
           "parameters": {},
           "producer": "reimagina_poi_diversity"
-        },
-        "population_access": {
-          "locations": {},
-          "output": "reimagina_population_access_blocks",
-          "parameters": {},
-          "producer": "reimagina_population_access"
         }
       },
       "kind": "metric",
@@ -10513,7 +10579,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_fresh_food from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_fresh_food from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "fresh_food",
               "nullable": true,
@@ -10523,17 +10589,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_fresh_food from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "fresh_food_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "distance_m_convenience_store from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_convenience_store from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "convenience",
               "nullable": true,
@@ -10543,17 +10599,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_convenience_store from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "convenience_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "distance_m_petrol_station from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_petrol_station from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "petrol_250m",
               "nullable": true,
@@ -10563,17 +10609,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_petrol_station from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "petrol_250m_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "diversity_fresh_food from diversity, normalised (ampi) around 100.",
+              "description": "diversity_fresh_food from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "fresh_food_diversity",
               "nullable": true,
@@ -10583,7 +10619,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -10603,7 +10639,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -10677,16 +10713,10 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator economic_development per block: the weighted Mazziotta-Pareto index (positive) of daily_services, employment, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator economic_development per block, 0-100: the weighted Mazziotta-Pareto index (positive) of daily_services, employment, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "daily_services": {
           "locations": {},
           "output": "reimagina_composite_daily_services_blocks",
@@ -10746,7 +10776,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of daily_services, around 100.",
+              "description": "Composite index of daily_services, 0-100.",
               "dtype": "float64",
               "name": "daily_services",
               "nullable": true,
@@ -10756,7 +10786,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of employment, around 100.",
+              "description": "Composite index of employment, 0-100.",
               "dtype": "float64",
               "name": "employment",
               "nullable": true,
@@ -10766,7 +10796,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -10786,7 +10816,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -10860,27 +10890,21 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator employment per block: the weighted Mazziotta-Pareto index (positive) of manufacturing_1000m, manufacturing_1000m_pct, reachable_jobs, job_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator employment per block, 0-100: the weighted Mazziotta-Pareto index (positive) of manufacturing_1000m, job_diversity, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
+        "access_scores": {
           "locations": {},
-          "output": "reimagina_composite_calibration",
+          "output": "reimagina_access_scores_blocks",
           "parameters": {},
-          "producer": "reimagina_composite_calibration"
+          "producer": "reimagina_access_scores"
         },
         "diversity": {
           "locations": {},
           "output": "reimagina_poi_diversity_blocks",
           "parameters": {},
           "producer": "reimagina_poi_diversity"
-        },
-        "population_access": {
-          "locations": {},
-          "output": "reimagina_population_access_blocks",
-          "parameters": {},
-          "producer": "reimagina_population_access"
         }
       },
       "kind": "metric",
@@ -10929,7 +10953,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_manufacturing from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_manufacturing from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "manufacturing_1000m",
               "nullable": true,
@@ -10939,27 +10963,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_manufacturing from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "manufacturing_1000m_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "reachable_jobs from diversity, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "reachable_jobs",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "diversity_jobs from diversity, normalised (ampi) around 100.",
+              "description": "diversity_jobs from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "job_diversity",
               "nullable": true,
@@ -10969,7 +10973,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -10989,7 +10993,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -11063,27 +11067,21 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator health_education_care per block: the weighted Mazziotta-Pareto index (positive) of education, education_pct, primary_healthcare, primary_healthcare_pct, care_support, care_support_pct, education_diversity, health_diversity, care_diversity, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator health_education_care per block, 0-100: the weighted Mazziotta-Pareto index (positive) of education, primary_healthcare, care_support, education_diversity, health_diversity, care_diversity, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
+        "access_scores": {
           "locations": {},
-          "output": "reimagina_composite_calibration",
+          "output": "reimagina_access_scores_blocks",
           "parameters": {},
-          "producer": "reimagina_composite_calibration"
+          "producer": "reimagina_access_scores"
         },
         "diversity": {
           "locations": {},
           "output": "reimagina_poi_diversity_blocks",
           "parameters": {},
           "producer": "reimagina_poi_diversity"
-        },
-        "population_access": {
-          "locations": {},
-          "output": "reimagina_population_access_blocks",
-          "parameters": {},
-          "producer": "reimagina_population_access"
         }
       },
       "kind": "metric",
@@ -11132,7 +11130,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_primary_education from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_primary_education from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "education",
               "nullable": true,
@@ -11142,17 +11140,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_primary_education from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "education_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "distance_m_health from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_health from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "primary_healthcare",
               "nullable": true,
@@ -11162,17 +11150,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_health from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "primary_healthcare_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "distance_m_care from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_care from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "care_support",
               "nullable": true,
@@ -11182,17 +11160,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_care from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "care_support_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "diversity_education from diversity, normalised (ampi) around 100.",
+              "description": "diversity_education from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "education_diversity",
               "nullable": true,
@@ -11202,7 +11170,7 @@
             },
             {
               "checks": [],
-              "description": "diversity_health from diversity, normalised (ampi) around 100.",
+              "description": "diversity_health from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "health_diversity",
               "nullable": true,
@@ -11212,7 +11180,7 @@
             },
             {
               "checks": [],
-              "description": "diversity_care from diversity, normalised (ampi) around 100.",
+              "description": "diversity_care from diversity, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "care_diversity",
               "nullable": true,
@@ -11222,7 +11190,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -11242,7 +11210,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -11316,8 +11284,8 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator index per block: the weighted Mazziotta-Pareto index (positive) of social_infrastructure, mobility_transport, economic_development, ambient_environment, built_environment, safety, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator index per block, 0-100: the weighted Mazziotta-Pareto index (positive) of social_infrastructure, mobility_transport, economic_development, ambient_environment, built_environment, safety, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI), with the user domain_weights.",
       "granularity": "full",
       "inputs": {
         "ambient_environment": {
@@ -11331,12 +11299,6 @@
           "output": "reimagina_composite_built_environment_blocks",
           "parameters": {},
           "producer": "reimagina_composite_built_environment"
-        },
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
         },
         "economic_development": {
           "locations": {},
@@ -11409,7 +11371,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of social_infrastructure, around 100.",
+              "description": "Composite index of social_infrastructure, 0-100.",
               "dtype": "float64",
               "name": "social_infrastructure",
               "nullable": true,
@@ -11419,7 +11381,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of mobility_transport, around 100.",
+              "description": "Composite index of mobility_transport, 0-100.",
               "dtype": "float64",
               "name": "mobility_transport",
               "nullable": true,
@@ -11429,7 +11391,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of economic_development, around 100.",
+              "description": "Composite index of economic_development, 0-100.",
               "dtype": "float64",
               "name": "economic_development",
               "nullable": true,
@@ -11439,7 +11401,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of ambient_environment, around 100.",
+              "description": "Composite index of ambient_environment, 0-100.",
               "dtype": "float64",
               "name": "ambient_environment",
               "nullable": true,
@@ -11449,7 +11411,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of built_environment, around 100.",
+              "description": "Composite index of built_environment, 0-100.",
               "dtype": "float64",
               "name": "built_environment",
               "nullable": true,
@@ -11459,7 +11421,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of safety, around 100.",
+              "description": "Composite index of safety, 0-100.",
               "dtype": "float64",
               "name": "safety",
               "nullable": true,
@@ -11469,7 +11431,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -11489,7 +11451,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -11540,10 +11502,80 @@
         }
       },
       "parameters_schema": {
+        "$defs": {
+          "IndexDomainWeights": {
+            "additionalProperties": false,
+            "description": "The user's weight of each domain of index.",
+            "properties": {
+              "ambient_environment": {
+                "default": 1.0,
+                "description": "Weight of ambient_environment: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Ambient Environment",
+                "type": "number"
+              },
+              "built_environment": {
+                "default": 1.0,
+                "description": "Weight of built_environment: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Built Environment",
+                "type": "number"
+              },
+              "economic_development": {
+                "default": 1.0,
+                "description": "Weight of economic_development: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Economic Development",
+                "type": "number"
+              },
+              "mobility_transport": {
+                "default": 1.0,
+                "description": "Weight of mobility_transport: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Mobility Transport",
+                "type": "number"
+              },
+              "safety": {
+                "default": 1.0,
+                "description": "Weight of safety: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Safety",
+                "type": "number"
+              },
+              "social_infrastructure": {
+                "default": 1.0,
+                "description": "Weight of social_infrastructure: 0 (left out) to 3.",
+                "maximum": 3.0,
+                "minimum": 0,
+                "title": "Social Infrastructure",
+                "type": "number"
+              }
+            },
+            "title": "IndexDomainWeights",
+            "type": "object"
+          }
+        },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
-        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
+        "description": "The graph's parameters, plus the user's domain weights.",
         "properties": {
+          "domain_weights": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/IndexDomainWeights"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Weight of each domain of index, 0 to 3, 1 if not given; 0 leaves it out and only their ratios matter. Omitted: every domain 1, the published index."
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -11554,7 +11586,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParameters",
+        "title": "IndexParameters",
         "type": "object"
       },
       "primary_input": null,
@@ -11563,21 +11595,15 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator large_public_green_space per block: the weighted Mazziotta-Pareto index (positive) of lpugs_500m, lpugs_500m_pct, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator large_public_green_space per block, 0-100: the weighted Mazziotta-Pareto index (positive) of lpugs_500m, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
+        "access_scores": {
           "locations": {},
-          "output": "reimagina_composite_calibration",
+          "output": "reimagina_access_scores_blocks",
           "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
-        "population_access": {
-          "locations": {},
-          "output": "reimagina_population_access_blocks",
-          "parameters": {},
-          "producer": "reimagina_population_access"
+          "producer": "reimagina_access_scores"
         }
       },
       "kind": "metric",
@@ -11626,7 +11652,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_lpugs from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_lpugs from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "lpugs_500m",
               "nullable": true,
@@ -11636,17 +11662,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_lpugs from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "lpugs_500m_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -11666,7 +11682,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -11740,39 +11756,33 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator mobility_transport per block: the weighted Mazziotta-Pareto index (positive) of daily_services, walkability, cycling_infrastructure, street_lighting, public_transport, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator mobility_transport per block, 0-100: the weighted Mazziotta-Pareto index (positive) of daily_services, walkability, personal_road_safety, pedestrian_infrastructure, public_transport, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
-        "cycling_infrastructure": {
-          "locations": {},
-          "output": "reimagina_composite_cycling_infrastructure_blocks",
-          "parameters": {},
-          "producer": "reimagina_composite_cycling_infrastructure"
-        },
         "daily_services": {
           "locations": {},
           "output": "reimagina_composite_daily_services_blocks",
           "parameters": {},
           "producer": "reimagina_composite_daily_services"
         },
+        "pedestrian_infrastructure": {
+          "locations": {},
+          "output": "reimagina_composite_pedestrian_infrastructure_blocks",
+          "parameters": {},
+          "producer": "reimagina_composite_pedestrian_infrastructure"
+        },
+        "personal_road_safety": {
+          "locations": {},
+          "output": "reimagina_composite_personal_road_safety_blocks",
+          "parameters": {},
+          "producer": "reimagina_composite_personal_road_safety"
+        },
         "public_transport": {
           "locations": {},
           "output": "reimagina_composite_public_transport_blocks",
           "parameters": {},
           "producer": "reimagina_composite_public_transport"
-        },
-        "street_lighting": {
-          "locations": {},
-          "output": "reimagina_composite_street_lighting_blocks",
-          "parameters": {},
-          "producer": "reimagina_composite_street_lighting"
         },
         "walkability": {
           "locations": {},
@@ -11827,7 +11837,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of daily_services, around 100.",
+              "description": "Composite index of daily_services, 0-100.",
               "dtype": "float64",
               "name": "daily_services",
               "nullable": true,
@@ -11837,7 +11847,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of walkability, around 100.",
+              "description": "Composite index of walkability, 0-100.",
               "dtype": "float64",
               "name": "walkability",
               "nullable": true,
@@ -11847,9 +11857,9 @@
             },
             {
               "checks": [],
-              "description": "Composite index of cycling_infrastructure, around 100.",
+              "description": "Composite index of personal_road_safety, 0-100.",
               "dtype": "float64",
-              "name": "cycling_infrastructure",
+              "name": "personal_road_safety",
               "nullable": true,
               "parameters": {},
               "unique": false,
@@ -11857,9 +11867,9 @@
             },
             {
               "checks": [],
-              "description": "Composite index of street_lighting, around 100.",
+              "description": "Composite index of pedestrian_infrastructure, 0-100.",
               "dtype": "float64",
-              "name": "street_lighting",
+              "name": "pedestrian_infrastructure",
               "nullable": true,
               "parameters": {},
               "unique": false,
@@ -11867,7 +11877,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of public_transport, around 100.",
+              "description": "Composite index of public_transport, 0-100.",
               "dtype": "float64",
               "name": "public_transport",
               "nullable": true,
@@ -11877,7 +11887,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -11897,7 +11907,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -11971,21 +11981,15 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator parks per block: the weighted Mazziotta-Pareto index (positive) of public_open_space, public_open_space_pct, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator parks per block, 0-100: the weighted Mazziotta-Pareto index (positive) of public_open_space, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
+        "access_scores": {
           "locations": {},
-          "output": "reimagina_composite_calibration",
+          "output": "reimagina_access_scores_blocks",
           "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
-        "population_access": {
-          "locations": {},
-          "output": "reimagina_population_access_blocks",
-          "parameters": {},
-          "producer": "reimagina_population_access"
+          "producer": "reimagina_access_scores"
         }
       },
       "kind": "metric",
@@ -12034,7 +12038,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_public_space from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_public_space from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "public_open_space",
               "nullable": true,
@@ -12044,17 +12048,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_public_space from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "public_open_space_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -12074,7 +12068,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -12148,21 +12142,347 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator public_transport per block: the weighted Mazziotta-Pareto index (positive) of pt_any_300m, pt_any_300m_pct, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator pedestrian_infrastructure per block, 0-100: the weighted Mazziotta-Pareto index (positive) of block_size, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
+        "streets": {
           "locations": {},
-          "output": "reimagina_composite_calibration",
+          "output": "reimagina_streets_blocks",
           "parameters": {},
-          "producer": "reimagina_composite_calibration"
+          "producer": "reimagina_streets"
+        }
+      },
+      "kind": "metric",
+      "location_inputs": {},
+      "name": "reimagina_composite_pedestrian_infrastructure",
+      "origins": [],
+      "outputs": {
+        "reimagina_composite_pedestrian_infrastructure_blocks": {
+          "checks": [],
+          "columns": [
+            {
+              "checks": [],
+              "description": "id",
+              "dtype": "string[pyarrow]",
+              "name": "id",
+              "nullable": false,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "parent id",
+              "dtype": "string[pyarrow]",
+              "name": "parent_id",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "source record ref",
+              "dtype": "string[pyarrow]",
+              "name": "source_record_ref",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "block_perimeter_m from streets, scored 0-100 against its goalposts (100 at the better one).",
+              "dtype": "float64",
+              "name": "block_size",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "dtype": "float64",
+              "name": "index",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Weighted mean of the children.",
+              "dtype": "float64",
+              "name": "mean",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
+              "dtype": "float64",
+              "name": "penalty",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Children with a value.",
+              "dtype": "Int64",
+              "name": "n",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [
+                {
+                  "description": null,
+                  "kind": "python",
+                  "name": "geometry",
+                  "options": {
+                    "element_wise": false,
+                    "ignore_na": true
+                  },
+                  "parameters": {}
+                }
+              ],
+              "description": "Geometry.",
+              "dtype": "geometry",
+              "name": "geometry",
+              "nullable": true,
+              "parameters": {
+                "crs": "EPSG:4326"
+              },
+              "unique": false,
+              "unit": null
+            }
+          ],
+          "geometry": "geometry",
+          "granularity": null,
+          "kind": "table",
+          "meaning": null,
+          "ordered": false,
+          "unique": null
+        }
+      },
+      "parameters_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
+        "properties": {
+          "scenario_id": {
+            "description": "Reimagina scenario UUID.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "title": "Scenario Id",
+            "type": "string"
+          }
         },
-        "population_access": {
+        "required": [
+          "scenario_id"
+        ],
+        "title": "ScenarioParameters",
+        "type": "object"
+      },
+      "primary_input": null,
+      "private": false,
+      "resources": {},
+      "scope": "unpartitioned"
+    },
+    {
+      "code_revision": "1",
+      "description": "Composite indicator personal_road_safety per block, 0-100: the weighted Mazziotta-Pareto index (positive) of police_2km, fire_3km, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
+      "granularity": "full",
+      "inputs": {
+        "access_scores": {
           "locations": {},
-          "output": "reimagina_population_access_blocks",
+          "output": "reimagina_access_scores_blocks",
           "parameters": {},
-          "producer": "reimagina_population_access"
+          "producer": "reimagina_access_scores"
+        }
+      },
+      "kind": "metric",
+      "location_inputs": {},
+      "name": "reimagina_composite_personal_road_safety",
+      "origins": [],
+      "outputs": {
+        "reimagina_composite_personal_road_safety_blocks": {
+          "checks": [],
+          "columns": [
+            {
+              "checks": [],
+              "description": "id",
+              "dtype": "string[pyarrow]",
+              "name": "id",
+              "nullable": false,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "parent id",
+              "dtype": "string[pyarrow]",
+              "name": "parent_id",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "source record ref",
+              "dtype": "string[pyarrow]",
+              "name": "source_record_ref",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "distance_m_police_station from access_scores, scored 0-100 against its goalposts (100 at the better one).",
+              "dtype": "float64",
+              "name": "police_2km",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "distance_m_fire_station from access_scores, scored 0-100 against its goalposts (100 at the better one).",
+              "dtype": "float64",
+              "name": "fire_3km",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "dtype": "float64",
+              "name": "index",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Weighted mean of the children.",
+              "dtype": "float64",
+              "name": "mean",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
+              "dtype": "float64",
+              "name": "penalty",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Children with a value.",
+              "dtype": "Int64",
+              "name": "n",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [
+                {
+                  "description": null,
+                  "kind": "python",
+                  "name": "geometry",
+                  "options": {
+                    "element_wise": false,
+                    "ignore_na": true
+                  },
+                  "parameters": {}
+                }
+              ],
+              "description": "Geometry.",
+              "dtype": "geometry",
+              "name": "geometry",
+              "nullable": true,
+              "parameters": {
+                "crs": "EPSG:4326"
+              },
+              "unique": false,
+              "unit": null
+            }
+          ],
+          "geometry": "geometry",
+          "granularity": null,
+          "kind": "table",
+          "meaning": null,
+          "ordered": false,
+          "unique": null
+        }
+      },
+      "parameters_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
+        "properties": {
+          "scenario_id": {
+            "description": "Reimagina scenario UUID.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "title": "Scenario Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id"
+        ],
+        "title": "ScenarioParameters",
+        "type": "object"
+      },
+      "primary_input": null,
+      "private": false,
+      "resources": {},
+      "scope": "unpartitioned"
+    },
+    {
+      "code_revision": "1",
+      "description": "Composite indicator public_transport per block, 0-100: the weighted Mazziotta-Pareto index (positive) of pt_any_300m, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
+      "granularity": "full",
+      "inputs": {
+        "access_scores": {
+          "locations": {},
+          "output": "reimagina_access_scores_blocks",
+          "parameters": {},
+          "producer": "reimagina_access_scores"
         }
       },
       "kind": "metric",
@@ -12211,7 +12531,7 @@
             },
             {
               "checks": [],
-              "description": "distance_m_transit_stop from population_access, normalised (ampi) around 100.",
+              "description": "distance_m_transit_stop from access_scores, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
               "name": "pt_any_300m",
               "nullable": true,
@@ -12221,17 +12541,7 @@
             },
             {
               "checks": [],
-              "description": "share_with_access_transit_stop from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "pt_any_300m_pct",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -12251,7 +12561,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -12325,27 +12635,21 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator safety per block: the weighted Mazziotta-Pareto index (positive) of cycling_infrastructure, street_lighting, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator safety per block, 0-100: the weighted Mazziotta-Pareto index (positive) of pedestrian_infrastructure, personal_road_safety, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
+        "pedestrian_infrastructure": {
           "locations": {},
-          "output": "reimagina_composite_calibration",
+          "output": "reimagina_composite_pedestrian_infrastructure_blocks",
           "parameters": {},
-          "producer": "reimagina_composite_calibration"
+          "producer": "reimagina_composite_pedestrian_infrastructure"
         },
-        "cycling_infrastructure": {
+        "personal_road_safety": {
           "locations": {},
-          "output": "reimagina_composite_cycling_infrastructure_blocks",
+          "output": "reimagina_composite_personal_road_safety_blocks",
           "parameters": {},
-          "producer": "reimagina_composite_cycling_infrastructure"
-        },
-        "street_lighting": {
-          "locations": {},
-          "output": "reimagina_composite_street_lighting_blocks",
-          "parameters": {},
-          "producer": "reimagina_composite_street_lighting"
+          "producer": "reimagina_composite_personal_road_safety"
         }
       },
       "kind": "metric",
@@ -12394,9 +12698,9 @@
             },
             {
               "checks": [],
-              "description": "Composite index of cycling_infrastructure, around 100.",
+              "description": "Composite index of pedestrian_infrastructure, 0-100.",
               "dtype": "float64",
-              "name": "cycling_infrastructure",
+              "name": "pedestrian_infrastructure",
               "nullable": true,
               "parameters": {},
               "unique": false,
@@ -12404,9 +12708,9 @@
             },
             {
               "checks": [],
-              "description": "Composite index of street_lighting, around 100.",
+              "description": "Composite index of personal_road_safety, 0-100.",
               "dtype": "float64",
-              "name": "street_lighting",
+              "name": "personal_road_safety",
               "nullable": true,
               "parameters": {},
               "unique": false,
@@ -12414,7 +12718,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -12434,7 +12738,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -12508,16 +12812,10 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator social_infrastructure per block: the weighted Mazziotta-Pareto index (positive) of daily_services, health_education_care, community_culture_recreation, walkability, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator social_infrastructure per block, 0-100: the weighted Mazziotta-Pareto index (positive) of daily_services, health_education_care, community_culture_recreation, walkability, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
         "community_culture_recreation": {
           "locations": {},
           "output": "reimagina_composite_community_culture_recreation_blocks",
@@ -12589,7 +12887,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of daily_services, around 100.",
+              "description": "Composite index of daily_services, 0-100.",
               "dtype": "float64",
               "name": "daily_services",
               "nullable": true,
@@ -12599,7 +12897,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of health_education_care, around 100.",
+              "description": "Composite index of health_education_care, 0-100.",
               "dtype": "float64",
               "name": "health_education_care",
               "nullable": true,
@@ -12609,7 +12907,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of community_culture_recreation, around 100.",
+              "description": "Composite index of community_culture_recreation, 0-100.",
               "dtype": "float64",
               "name": "community_culture_recreation",
               "nullable": true,
@@ -12619,7 +12917,7 @@
             },
             {
               "checks": [],
-              "description": "Composite index of walkability, around 100.",
+              "description": "Composite index of walkability, 0-100.",
               "dtype": "float64",
               "name": "walkability",
               "nullable": true,
@@ -12629,7 +12927,7 @@
             },
             {
               "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -12649,7 +12947,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -12723,220 +13021,15 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator street_lighting per block: the weighted Mazziotta-Pareto index (positive) of street_lighting_coverage, police_2km, fire_3km, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
+      "code_revision": "1",
+      "description": "Composite indicator walkability per block, 0-100: the weighted Mazziotta-Pareto index (positive) of walkability_300m, each scored against the fixed goalposts of composite_config.yaml (the ULI's 0-100 AMPI).",
       "granularity": "full",
       "inputs": {
-        "calibration": {
+        "walkability_uli": {
           "locations": {},
-          "output": "reimagina_composite_calibration",
+          "output": "reimagina_walkability_blocks",
           "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
-        "population_access": {
-          "locations": {},
-          "output": "reimagina_population_access_blocks",
-          "parameters": {},
-          "producer": "reimagina_population_access"
-        },
-        "streets": {
-          "locations": {},
-          "output": "reimagina_streets_blocks",
-          "parameters": {},
-          "producer": "reimagina_streets"
-        }
-      },
-      "kind": "metric",
-      "location_inputs": {},
-      "name": "reimagina_composite_street_lighting",
-      "origins": [],
-      "outputs": {
-        "reimagina_composite_street_lighting_blocks": {
-          "checks": [],
-          "columns": [
-            {
-              "checks": [],
-              "description": "id",
-              "dtype": "string[pyarrow]",
-              "name": "id",
-              "nullable": false,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "parent id",
-              "dtype": "string[pyarrow]",
-              "name": "parent_id",
-              "nullable": true,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "source record ref",
-              "dtype": "string[pyarrow]",
-              "name": "source_record_ref",
-              "nullable": true,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "street_lighting_coverage from streets, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "street_lighting_coverage",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "distance_m_police_station from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "police_2km",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "distance_m_fire_station from population_access, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "fire_3km",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
-              "dtype": "float64",
-              "name": "index",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Weighted mean of the children.",
-              "dtype": "float64",
-              "name": "mean",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
-              "dtype": "float64",
-              "name": "penalty",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Children with a value.",
-              "dtype": "Int64",
-              "name": "n",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "count"
-            },
-            {
-              "checks": [
-                {
-                  "description": null,
-                  "kind": "python",
-                  "name": "geometry",
-                  "options": {
-                    "element_wise": false,
-                    "ignore_na": true
-                  },
-                  "parameters": {}
-                }
-              ],
-              "description": "Geometry.",
-              "dtype": "geometry",
-              "name": "geometry",
-              "nullable": true,
-              "parameters": {
-                "crs": "EPSG:4326"
-              },
-              "unique": false,
-              "unit": null
-            }
-          ],
-          "geometry": "geometry",
-          "granularity": null,
-          "kind": "table",
-          "meaning": null,
-          "ordered": false,
-          "unique": null
-        }
-      },
-      "parameters_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
-        "properties": {
-          "scenario_id": {
-            "description": "Reimagina scenario UUID.",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-            "title": "Scenario Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "scenario_id"
-        ],
-        "title": "ScenarioParameters",
-        "type": "object"
-      },
-      "primary_input": null,
-      "private": false,
-      "resources": {},
-      "scope": "unpartitioned"
-    },
-    {
-      "code_revision": "0.1.0",
-      "description": "Composite indicator walkability per block: the weighted Mazziotta-Pareto index (positive) of net_residential_density, commercial_land_share, land_use_mix, intersection_density, each normalised (AMPI or MPI) as composite_config.yaml says, with its project calibration.",
-      "granularity": "full",
-      "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        },
-        "land_use": {
-          "locations": {},
-          "output": "reimagina_land_use_blocks",
-          "parameters": {},
-          "producer": "reimagina_land_use"
-        },
-        "streets": {
-          "locations": {},
-          "output": "reimagina_streets_blocks",
-          "parameters": {},
-          "producer": "reimagina_streets"
+          "producer": "reimagina_walkability"
         }
       },
       "kind": "metric",
@@ -12985,9 +13078,9 @@
             },
             {
               "checks": [],
-              "description": "net_residential_density from land_use, normalised (ampi) around 100.",
+              "description": "walkability from walkability_uli, scored 0-100 against its goalposts (100 at the better one).",
               "dtype": "float64",
-              "name": "net_residential_density",
+              "name": "walkability_300m",
               "nullable": true,
               "parameters": {},
               "unique": false,
@@ -12995,37 +13088,7 @@
             },
             {
               "checks": [],
-              "description": "commercial_land_share from land_use, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "commercial_land_share",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "land_use_mix from land_use, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "land_use_mix",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "intersection_density from streets, normalised (ampi) around 100.",
-              "dtype": "float64",
-              "name": "intersection_density",
-              "nullable": true,
-              "parameters": {},
-              "unique": false,
-              "unit": "dimensionless"
-            },
-            {
-              "checks": [],
-              "description": "Mazziotta-Pareto composite: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
+              "description": "Mazziotta-Pareto composite, 0-100: the mean less its imbalance penalty (plus, if negative); null when fewer children than min_valid have a value.",
               "dtype": "float64",
               "name": "index",
               "nullable": true,
@@ -13045,7 +13108,7 @@
             },
             {
               "checks": [],
-              "description": "Imbalance penalty: SD \u00d7 SD / mean.",
+              "description": "Imbalance penalty, 0.6 \u00d7 SD\u00b2 / (70 + 0.6 \u00d7 mean): SD\u00b2 / mean on the 70-130 scale, relabelled to 0-100.",
               "dtype": "float64",
               "name": "penalty",
               "nullable": true,
@@ -13119,7 +13182,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Walkability components per block from what its lots are (ULI 'Net residential density', 'Commercial land use proportion' and 'Land use mix'): homes per hectare of the lots that hold homes (built form's num_housing_units, as density and population), the share of lot area in commerce or office, and the normalised entropy of land uses by area.",
       "granularity": "full",
       "inputs": {
@@ -13272,7 +13335,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "What loading a scenario from its load package asks of Lyra: per catalog, the ids to request from the package providers and, for a child, the interventions over its base's package, plus the counts. The caller starts reimagina_baseline_load or reimagina_child_load with them (Lyra takes the ids and interventions in the job).",
       "granularity": "full",
       "inputs": {},
@@ -13281,8 +13344,8 @@
       "name": "reimagina_load_plan",
       "origins": [
         {
-          "description": "Reimagina's PostgreSQL.",
-          "id": "reimagina_database",
+          "description": "Reimagina's Postgres: scenarios, elements and catalogs, read live.",
+          "id": "reimagina-postgres",
           "revision": null
         }
       ],
@@ -13538,7 +13601,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Calculate built-form indicators for every lot.",
       "granularity": "full",
       "inputs": {
@@ -13729,7 +13792,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Where each lot joins the road network, as GHSCI: points are their own entry and polygons are entered anywhere along their outline (a point every 20 m within 30 m of a street), each joining the street at its projection on the nearest segment. Shared by the nearest POI distances and the diversity.",
       "granularity": "full",
       "inputs": {
@@ -13845,7 +13908,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Walking distance over the road network from each lot to the nearest POI of each poi_catalog type, as GHSCI: points are their own entry and polygons are entered anywhere along their outline (a point every 20 m within 30 m of a street); entries join the street at their projection on the nearest segment, every street two-way.",
       "granularity": "full",
       "inputs": {
@@ -14140,7 +14203,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Diversity of each set of destinations within walking distance: the Shannon entropy of its subcategories, by category, among the POIs within 500 m over the road network, over ln k, k being how many subcategories the set has; and the workers of the establishments within 500 m (reachable jobs). Lots count the POIs their entries reach, walked as in reimagina_nearest_poi_distance; blocks average their lots weighted by population. Job diversity is the ULI's instead: the entropy of the categories of the establishments of each lot, and of each block's lots, over ln of the categories there.",
       "granularity": "full",
       "inputs": {
@@ -14491,7 +14554,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Residents with a POI of each poi_catalog type within its coverage distance over the road network, and the average distance to the nearest one (ULI 'Percentage of population with access to <poi> within X meters' and 'Average distance to closest <poi>'). Lots within the distance count their built-form population; blocks add up their lots and average their distances weighted by population.",
       "granularity": "full",
       "inputs": {
@@ -15617,7 +15680,178 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
+      "description": "Large public green space (LPUGS) land-area shares per block, the ULI sheet's 'LPUGS Accessibility' and 'LPUGS Availability': the share of its lot area within 500 m over the road network of an LPUGS, and of the land within 500 m over the road network of the block, the share in green public spaces (at least 15% canopy) and in LPUGS.",
+      "granularity": "full",
+      "inputs": {
+        "blocks": {
+          "locations": {},
+          "output": "reimagina_built_form_blocks",
+          "parameters": {},
+          "producer": "reimagina_built_form"
+        },
+        "distances": {
+          "locations": {},
+          "output": "reimagina_nearest_poi_distance_lots",
+          "parameters": {},
+          "producer": "reimagina_nearest_poi_distance"
+        },
+        "edges": {
+          "locations": {},
+          "output": "reimagina_road_network_edges",
+          "parameters": {},
+          "producer": "reimagina_road_network"
+        },
+        "lots": {
+          "locations": {},
+          "output": "reimagina_scenario_lots",
+          "parameters": {},
+          "producer": "reimagina_scenario"
+        },
+        "nodes": {
+          "locations": {},
+          "output": "reimagina_road_network_nodes",
+          "parameters": {},
+          "producer": "reimagina_road_network"
+        },
+        "pois": {
+          "locations": {},
+          "output": "reimagina_scenario_pois",
+          "parameters": {},
+          "producer": "reimagina_scenario_pois"
+        }
+      },
+      "kind": "metric",
+      "location_inputs": {},
+      "name": "reimagina_public_space",
+      "origins": [],
+      "outputs": {
+        "reimagina_public_space_blocks": {
+          "checks": [],
+          "columns": [
+            {
+              "checks": [],
+              "description": "id",
+              "dtype": "string[pyarrow]",
+              "name": "id",
+              "nullable": false,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "parent id",
+              "dtype": "string[pyarrow]",
+              "name": "parent_id",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "source record ref",
+              "dtype": "string[pyarrow]",
+              "name": "source_record_ref",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "Share (0-1) of the block's lot area in lots within 500 m over the road network of an LPUGS. Null without lot area.",
+              "dtype": "float64",
+              "name": "land_share_near_lpugs",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Of the lot area within 500 m over the road network of the block, the share (0-1) in public spaces with at least 15% canopy. Null without block geometry or land within reach.",
+              "dtype": "float64",
+              "name": "green_land_share",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Of the lot area within 500 m over the road network of the block, the share (0-1) in LPUGS. Null without block geometry or land within reach.",
+              "dtype": "float64",
+              "name": "lpugs_land_share",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [
+                {
+                  "description": null,
+                  "kind": "python",
+                  "name": "geometry",
+                  "options": {
+                    "element_wise": false,
+                    "ignore_na": true
+                  },
+                  "parameters": {}
+                }
+              ],
+              "description": "Geometry.",
+              "dtype": "geometry",
+              "name": "geometry",
+              "nullable": true,
+              "parameters": {
+                "crs": "EPSG:4326"
+              },
+              "unique": false,
+              "unit": null
+            }
+          ],
+          "geometry": "geometry",
+          "granularity": null,
+          "kind": "table",
+          "meaning": null,
+          "ordered": false,
+          "unique": null
+        }
+      },
+      "parameters_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
+        "properties": {
+          "scenario_id": {
+            "description": "Reimagina scenario UUID.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "title": "Scenario Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id"
+        ],
+        "title": "ScenarioParameters",
+        "type": "object"
+      },
+      "primary_input": null,
+      "private": false,
+      "resources": {},
+      "scope": "unpartitioned"
+    },
+    {
+      "code_revision": "1",
       "description": "Acquire the road network H5 of the scenario's project (projects.road_network_uri) as node and edge tables.",
       "granularity": "full",
       "inputs": {},
@@ -15626,8 +15860,8 @@
       "name": "reimagina_road_network",
       "origins": [
         {
-          "description": "Reimagina's PostgreSQL and the CFC data lake.",
-          "id": "reimagina_database+cfc_data_lake",
+          "description": "Reimagina's Postgres and the CFC data lake, read live.",
+          "id": "reimagina-postgres+cfc-data-lake",
           "revision": null
         }
       ],
@@ -15749,7 +15983,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Acquire a scenario's effective lots and blocks from Reimagina.",
       "granularity": "full",
       "inputs": {},
@@ -15758,8 +15992,8 @@
       "name": "reimagina_scenario",
       "origins": [
         {
-          "description": "Reimagina's PostgreSQL.",
-          "id": "reimagina_database",
+          "description": "Reimagina's Postgres: scenarios, elements and catalogs, read live.",
+          "id": "reimagina-postgres",
           "revision": null
         }
       ],
@@ -16011,7 +16245,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Compute a scenario's accessibility and write it to Reimagina's element_state_indicator_value, under the same rules as reimagina_scenario_indicators. Only blocks are written: a lot's accessibility is its block's. A fork keeps the baseline's accessibility_<type> where its own differs by less than 0.001. Built-form values are not touched.",
       "granularity": "full",
       "inputs": {
@@ -16128,141 +16362,10 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Save a baseline's composite calibration (reimagina_composite_calibration) as its project's JSON in the lake, overwriting it, and point the baseline's scenario_file row (kind composite_calibration) at it. A fork saves nothing: it reads its project's. A dry run saves nothing either.",
+      "code_revision": "1",
+      "description": "Compute a scenario's composite indicators and write each one's index to Reimagina's element_state_indicator_value as composite_<name> (composite_ambient_environment, composite_built_environment, composite_community_culture_recreation, composite_daily_services, composite_economic_development, composite_employment, composite_health_education_care, composite_index, composite_large_public_green_space, composite_mobility_transport, composite_parks, composite_pedestrian_infrastructure, composite_personal_road_safety, composite_public_transport, composite_safety, composite_social_infrastructure, composite_walkability), on blocks, under the same rules as reimagina_scenario_indicators. Elements outside the composites' boundary get none. Other indicators are not touched. Their indicator_catalog and indicator_input rows are registered from the tree first, in the same transaction. The index is the published one: every domain weighs 1.",
       "granularity": "full",
       "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_composite_calibration"
-        }
-      },
-      "kind": "metric",
-      "location_inputs": {},
-      "name": "reimagina_scenario_composite_calibration",
-      "origins": [
-        {
-          "description": "Reimagina's PostgreSQL and the CFC data lake.",
-          "id": "reimagina_database+cfc_data_lake",
-          "revision": null
-        }
-      ],
-      "outputs": {
-        "reimagina_scenario_composite_calibration": {
-          "checks": [],
-          "columns": [
-            {
-              "checks": [],
-              "description": "The project's calibration JSON; missing without one.",
-              "dtype": "string[pyarrow]",
-              "name": "uri",
-              "nullable": true,
-              "parameters": {
-                "storage": "pyarrow"
-              },
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "Leaves set.",
-              "dtype": "int64",
-              "name": "leaves",
-              "nullable": false,
-              "parameters": {},
-              "unique": false,
-              "unit": "count"
-            },
-            {
-              "checks": [],
-              "description": "Whether this run uploaded it and pointed scenario_file at it.",
-              "dtype": "bool",
-              "name": "saved",
-              "nullable": false,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            },
-            {
-              "checks": [],
-              "description": "Whether nothing was uploaded or written.",
-              "dtype": "bool",
-              "name": "dry_run",
-              "nullable": false,
-              "parameters": {},
-              "unique": false,
-              "unit": null
-            }
-          ],
-          "geometry": null,
-          "granularity": null,
-          "kind": "table",
-          "meaning": null,
-          "ordered": false,
-          "unique": null
-        }
-      },
-      "parameters_schema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "description": "Scenario to write, with exe_reimagina's job options.",
-        "properties": {
-          "dry_run": {
-            "default": false,
-            "description": "Compute and count the changes, then roll them back.",
-            "title": "Dry Run",
-            "type": "boolean"
-          },
-          "full": {
-            "default": false,
-            "description": "Send every value instead of only those a fork may have changed. Slower; for after the baseline's values were computed another way.",
-            "title": "Full",
-            "type": "boolean"
-          },
-          "job_run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "UUID of the Reimagina job_run that requested this run; recorded on written values when that job_run exists.",
-            "title": "Job Run Id"
-          },
-          "scenario_id": {
-            "description": "Reimagina scenario UUID.",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-            "title": "Scenario Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "scenario_id"
-        ],
-        "title": "WriteParameters",
-        "type": "object"
-      },
-      "primary_input": null,
-      "private": false,
-      "resources": {},
-      "scope": "unpartitioned"
-    },
-    {
-      "code_revision": "0.1.0",
-      "description": "Compute a scenario's composite indicators and write each one's index to Reimagina's element_state_indicator_value as composite_<name> (composite_ambient_environment, composite_built_environment, composite_community_culture_recreation, composite_cycling_infrastructure, composite_daily_services, composite_economic_development, composite_employment, composite_health_education_care, composite_index, composite_large_public_green_space, composite_mobility_transport, composite_parks, composite_public_transport, composite_safety, composite_social_infrastructure, composite_street_lighting, composite_walkability), on blocks, under the same rules as reimagina_scenario_indicators. Elements outside the composites' boundary get none. Other indicators are not touched. Their indicator_catalog and indicator_input rows are registered from the tree first, in the same transaction. Runs after the project's calibration is saved (reimagina_scenario_composite_calibration).",
-      "granularity": "full",
-      "inputs": {
-        "calibration": {
-          "locations": {},
-          "output": "reimagina_scenario_composite_calibration",
-          "parameters": {},
-          "producer": "reimagina_scenario_composite_calibration"
-        },
         "composite_ambient_environment": {
           "locations": {},
           "output": "reimagina_composite_ambient_environment_blocks",
@@ -16280,12 +16383,6 @@
           "output": "reimagina_composite_community_culture_recreation_blocks",
           "parameters": {},
           "producer": "reimagina_composite_community_culture_recreation"
-        },
-        "composite_cycling_infrastructure": {
-          "locations": {},
-          "output": "reimagina_composite_cycling_infrastructure_blocks",
-          "parameters": {},
-          "producer": "reimagina_composite_cycling_infrastructure"
         },
         "composite_daily_services": {
           "locations": {},
@@ -16335,6 +16432,18 @@
           "parameters": {},
           "producer": "reimagina_composite_parks"
         },
+        "composite_pedestrian_infrastructure": {
+          "locations": {},
+          "output": "reimagina_composite_pedestrian_infrastructure_blocks",
+          "parameters": {},
+          "producer": "reimagina_composite_pedestrian_infrastructure"
+        },
+        "composite_personal_road_safety": {
+          "locations": {},
+          "output": "reimagina_composite_personal_road_safety_blocks",
+          "parameters": {},
+          "producer": "reimagina_composite_personal_road_safety"
+        },
         "composite_public_transport": {
           "locations": {},
           "output": "reimagina_composite_public_transport_blocks",
@@ -16352,12 +16461,6 @@
           "output": "reimagina_composite_social_infrastructure_blocks",
           "parameters": {},
           "producer": "reimagina_composite_social_infrastructure"
-        },
-        "composite_street_lighting": {
-          "locations": {},
-          "output": "reimagina_composite_street_lighting_blocks",
-          "parameters": {},
-          "producer": "reimagina_composite_street_lighting"
         },
         "composite_walkability": {
           "locations": {},
@@ -16472,7 +16575,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Compute a scenario's built-form indicators and write them to Reimagina's element_state_indicator_value. Only keys active in indicator_catalog are written; a fork stores only values that differ from its baseline; unchanged values are not rewritten, so repeating it changes nothing. Accessibility values are not touched.",
       "granularity": "full",
       "inputs": {
@@ -16595,7 +16698,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Compute a scenario's net residential density, commercial land share and land use mix and write it to Reimagina's element_state_indicator_value, under the same rules as reimagina_scenario_indicators. Only blocks are written; other indicators are not touched.",
       "granularity": "full",
       "inputs": {
@@ -16712,7 +16815,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Compute a scenario's diversity of each set of destinations and write it and its reachable jobs to Reimagina's element_state_indicator_value as diversity_<set> and reachable_jobs, under the same rules as reimagina_scenario_indicators. Only blocks are written.",
       "granularity": "full",
       "inputs": {
@@ -16829,7 +16932,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Acquire a scenario's present amenities and establishments, one row per active poi_catalog type whose rule they meet.",
       "granularity": "full",
       "inputs": {},
@@ -16838,8 +16941,8 @@
       "name": "reimagina_scenario_pois",
       "origins": [
         {
-          "description": "Reimagina's PostgreSQL.",
-          "id": "reimagina_database",
+          "description": "Reimagina's Postgres: scenarios, elements and catalogs, read live.",
+          "id": "reimagina-postgres",
           "revision": null
         }
       ],
@@ -16940,6 +17043,26 @@
             },
             {
               "checks": [],
+              "description": "The element's area (a public space's); missing without a value.",
+              "dtype": "float64",
+              "name": "area_m2",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "meter ** 2"
+            },
+            {
+              "checks": [],
+              "description": "The element's canopy (0-100, a public space's); missing without a value.",
+              "dtype": "float64",
+              "name": "tree_coverage",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "percent"
+            },
+            {
+              "checks": [],
               "description": "The element's lot; missing without one.",
               "dtype": "string[pyarrow]",
               "name": "parent_id",
@@ -16983,7 +17106,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Compute a scenario's population access and write it to Reimagina's element_state_indicator_value, under the same rules as reimagina_scenario_indicators. Only blocks are written, and only the keys of poi_types, so a partial run keeps the stored values of the other types.",
       "granularity": "full",
       "inputs": {
@@ -17133,7 +17256,124 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
+      "description": "Compute a scenario's LPUGS land-area shares and write it to Reimagina's element_state_indicator_value, under the same rules as reimagina_scenario_indicators. Only blocks are written; other indicators are not touched.",
+      "granularity": "full",
+      "inputs": {
+        "blocks": {
+          "locations": {},
+          "output": "reimagina_public_space_blocks",
+          "parameters": {},
+          "producer": "reimagina_public_space"
+        }
+      },
+      "kind": "metric",
+      "location_inputs": {},
+      "name": "reimagina_scenario_public_space",
+      "origins": [],
+      "outputs": {
+        "reimagina_scenario_public_space": {
+          "checks": [],
+          "columns": [
+            {
+              "checks": [],
+              "description": "Blocks and lots of the scenario.",
+              "dtype": "int64",
+              "name": "elements",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
+              "description": "Values inserted or changed; unchanged values are not rewritten.",
+              "dtype": "int64",
+              "name": "values_written",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
+              "description": "Scenario values removed because they match the baseline, are empty in a baseline scenario, or belong to an absent element.",
+              "dtype": "int64",
+              "name": "values_cleared",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
+              "description": "Whether the changes were rolled back.",
+              "dtype": "bool",
+              "name": "dry_run",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": null
+            }
+          ],
+          "geometry": null,
+          "granularity": null,
+          "kind": "table",
+          "meaning": null,
+          "ordered": false,
+          "unique": null
+        }
+      },
+      "parameters_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Scenario to write, with exe_reimagina's job options.",
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "description": "Compute and count the changes, then roll them back.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "full": {
+            "default": false,
+            "description": "Send every value instead of only those a fork may have changed. Slower; for after the baseline's values were computed another way.",
+            "title": "Full",
+            "type": "boolean"
+          },
+          "job_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "UUID of the Reimagina job_run that requested this run; recorded on written values when that job_run exists.",
+            "title": "Job Run Id"
+          },
+          "scenario_id": {
+            "description": "Reimagina scenario UUID.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "title": "Scenario Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id"
+        ],
+        "title": "WriteParameters",
+        "type": "object"
+      },
+      "primary_input": null,
+      "private": false,
+      "resources": {},
+      "scope": "unpartitioned"
+    },
+    {
+      "code_revision": "1",
       "description": "Acquire a scenario's present streets (right_of_way): whether their bands.use has a bike lane and a protected one, and their streetlights.",
       "granularity": "full",
       "inputs": {},
@@ -17142,8 +17382,8 @@
       "name": "reimagina_scenario_rights_of_way",
       "origins": [
         {
-          "description": "Reimagina's PostgreSQL.",
-          "id": "reimagina_database",
+          "description": "Reimagina's Postgres: scenarios, elements and catalogs, read live.",
+          "id": "reimagina-postgres",
           "revision": null
         }
       ],
@@ -17249,7 +17489,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Compute a scenario's bike lane and street lighting coverage and street connectivity and write it to Reimagina's element_state_indicator_value, under the same rules as reimagina_scenario_indicators. Only blocks are written; other indicators are not touched.",
       "granularity": "full",
       "inputs": {
@@ -17366,8 +17606,125 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "Compute and write a scenario's built-form indicators, accessibility, population access, POI diversity, land use, streets and composites: reimagina_scenario_indicators, reimagina_scenario_accessibility, reimagina_scenario_population_access, reimagina_scenario_poi_diversity, reimagina_scenario_land_use, reimagina_scenario_streets and reimagina_scenario_composites, each in its own transaction. The result adds up all of them.",
+      "code_revision": "1",
+      "description": "Compute a scenario's walkability and its components and write it to Reimagina's element_state_indicator_value, under the same rules as reimagina_scenario_indicators. Only blocks are written; other indicators are not touched.",
+      "granularity": "full",
+      "inputs": {
+        "blocks": {
+          "locations": {},
+          "output": "reimagina_walkability_blocks",
+          "parameters": {},
+          "producer": "reimagina_walkability"
+        }
+      },
+      "kind": "metric",
+      "location_inputs": {},
+      "name": "reimagina_scenario_walkability",
+      "origins": [],
+      "outputs": {
+        "reimagina_scenario_walkability": {
+          "checks": [],
+          "columns": [
+            {
+              "checks": [],
+              "description": "Blocks and lots of the scenario.",
+              "dtype": "int64",
+              "name": "elements",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
+              "description": "Values inserted or changed; unchanged values are not rewritten.",
+              "dtype": "int64",
+              "name": "values_written",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
+              "description": "Scenario values removed because they match the baseline, are empty in a baseline scenario, or belong to an absent element.",
+              "dtype": "int64",
+              "name": "values_cleared",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
+              "description": "Whether the changes were rolled back.",
+              "dtype": "bool",
+              "name": "dry_run",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": null
+            }
+          ],
+          "geometry": null,
+          "granularity": null,
+          "kind": "table",
+          "meaning": null,
+          "ordered": false,
+          "unique": null
+        }
+      },
+      "parameters_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Scenario to write, with exe_reimagina's job options.",
+        "properties": {
+          "dry_run": {
+            "default": false,
+            "description": "Compute and count the changes, then roll them back.",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "full": {
+            "default": false,
+            "description": "Send every value instead of only those a fork may have changed. Slower; for after the baseline's values were computed another way.",
+            "title": "Full",
+            "type": "boolean"
+          },
+          "job_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "UUID of the Reimagina job_run that requested this run; recorded on written values when that job_run exists.",
+            "title": "Job Run Id"
+          },
+          "scenario_id": {
+            "description": "Reimagina scenario UUID.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "title": "Scenario Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id"
+        ],
+        "title": "WriteParameters",
+        "type": "object"
+      },
+      "primary_input": null,
+      "private": false,
+      "resources": {},
+      "scope": "unpartitioned"
+    },
+    {
+      "code_revision": "1",
+      "description": "Compute and write a scenario's built-form indicators, accessibility, population access, POI diversity, land use, streets, public space, walkability and composites: reimagina_scenario_indicators, reimagina_scenario_accessibility, reimagina_scenario_population_access, reimagina_scenario_poi_diversity, reimagina_scenario_land_use, reimagina_scenario_streets, reimagina_scenario_public_space, reimagina_scenario_walkability and reimagina_scenario_composites, each in its own transaction. The result adds up all of them.",
       "granularity": "full",
       "inputs": {
         "accessibility": {
@@ -17406,23 +17763,29 @@
           "parameters": {},
           "producer": "reimagina_scenario_population_access"
         },
+        "public_space": {
+          "locations": {},
+          "output": "reimagina_scenario_public_space",
+          "parameters": {},
+          "producer": "reimagina_scenario_public_space"
+        },
         "streets": {
           "locations": {},
           "output": "reimagina_scenario_streets",
           "parameters": {},
           "producer": "reimagina_scenario_streets"
+        },
+        "walkability": {
+          "locations": {},
+          "output": "reimagina_scenario_walkability",
+          "parameters": {},
+          "producer": "reimagina_scenario_walkability"
         }
       },
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_scenario_write",
-      "origins": [
-        {
-          "description": "Reimagina's PostgreSQL.",
-          "id": "reimagina_database",
-          "revision": null
-        }
-      ],
+      "origins": [],
       "outputs": {
         "reimagina_scenario_write": {
           "checks": [],
@@ -17525,7 +17888,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Build a city's street network from scratch: OpenStreetMap's ways over the convex hull of the city's blocks plus a margin, within its municipality (sources.streets.boundary_uri), with the city's filter (Mexicali: the ULI's pedestrian network), in its metric CRS. With streets_uri, those streets replace the network inside their zone (zone_uri, or their convex hull) and are sewn to it, as exe_reimagina's Condesa network. The OpenStreetMap download is saved in the lake beside the H5s and read from there by later runs (refresh_osm downloads it again). With network_uri, a file of street lines is the network instead (no download).",
       "granularity": "full",
       "inputs": {},
@@ -17534,8 +17897,8 @@
       "name": "reimagina_street_network",
       "origins": [
         {
-          "description": "The CFC data lake and its caches.",
-          "id": "cfc_data_lake",
+          "description": "The CFC data lake (az://), read live: sources, networks, boundaries.",
+          "id": "cfc-data-lake",
           "revision": null
         }
       ],
@@ -17788,7 +18151,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Return a city's street network as built (reimagina_street_network), to inspect it. Nothing is uploaded or written to Reimagina's database.",
       "granularity": "full",
       "inputs": {
@@ -17808,13 +18171,7 @@
       "kind": "metric",
       "location_inputs": {},
       "name": "reimagina_street_network_tables",
-      "origins": [
-        {
-          "description": "The CFC data lake and its caches.",
-          "id": "cfc_data_lake",
-          "revision": null
-        }
-      ],
+      "origins": [],
       "outputs": {
         "reimagina_street_network_tables_edges": {
           "checks": [],
@@ -18064,7 +18421,7 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
+      "code_revision": "1",
       "description": "Save a city's street network (reimagina_street_network) as the pandana H5 the indicators read, upload it to the city's output_prefix in the lake, named by its contents (an existing file is never overwritten), and set the project's road_network_uri to it. Recompute indicators afterwards with reimagina_scenario_write.",
       "granularity": "full",
       "inputs": {
@@ -18086,8 +18443,8 @@
       "name": "reimagina_street_network_write",
       "origins": [
         {
-          "description": "Reimagina's PostgreSQL and the CFC data lake.",
-          "id": "reimagina_database+cfc_data_lake",
+          "description": "Reimagina's Postgres and the CFC data lake, read live.",
+          "id": "reimagina-postgres+cfc-data-lake",
           "revision": null
         }
       ],
@@ -18243,8 +18600,8 @@
       "scope": "unpartitioned"
     },
     {
-      "code_revision": "0.1.0",
-      "description": "What the streets around each block are like (ULI 'Bicycle lanes coverage', 'Protected bicycle lanes coverage' and 'Presence of street lighting'): of the length of the streets (right_of_way) within 500 m of the block, the share whose bands include a bike lane, of any kind and protected only, and the share that is lit; and how connected they are ('Street connectivity'): intersections per km\u00b2 within 1 km over the road network, from the node nearest the block.",
+      "code_revision": "1",
+      "description": "What the streets around each block are like (ULI 'Bicycle lanes coverage', 'Protected bicycle lanes coverage' and 'Presence of street lighting'): of the length of the streets (right_of_way) within 500 m of the block, the share whose bands include a bike lane, of any kind and protected only, and the share that is lit; and how connected they are ('Street connectivity'): intersections per km\u00b2 within 1 km over the road network, from the node nearest the block; and the block's size ('Block size'): its perimeter.",
       "granularity": "full",
       "inputs": {
         "blocks": {
@@ -18355,6 +18712,191 @@
               "parameters": {},
               "unique": false,
               "unit": "count / kilometer ** 2"
+            },
+            {
+              "checks": [],
+              "description": "Length of the block's outline (its perimeter). Null without geometry.",
+              "dtype": "float64",
+              "name": "block_perimeter_m",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "meter"
+            },
+            {
+              "checks": [
+                {
+                  "description": null,
+                  "kind": "python",
+                  "name": "geometry",
+                  "options": {
+                    "element_wise": false,
+                    "ignore_na": true
+                  },
+                  "parameters": {}
+                }
+              ],
+              "description": "Geometry.",
+              "dtype": "geometry",
+              "name": "geometry",
+              "nullable": true,
+              "parameters": {
+                "crs": "EPSG:4326"
+              },
+              "unique": false,
+              "unit": null
+            }
+          ],
+          "geometry": "geometry",
+          "granularity": null,
+          "kind": "table",
+          "meaning": null,
+          "ordered": false,
+          "unique": null
+        }
+      },
+      "parameters_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Select a Reimagina scenario; forks fall back to their baseline.",
+        "properties": {
+          "scenario_id": {
+            "description": "Reimagina scenario UUID.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "title": "Scenario Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_id"
+        ],
+        "title": "ScenarioParameters",
+        "type": "object"
+      },
+      "primary_input": null,
+      "private": false,
+      "resources": {},
+      "scope": "unpartitioned"
+    },
+    {
+      "code_revision": "1",
+      "description": "The ULI's walkability per block in absolute form (Carl Higgs' proposal): the mean of daily living within 300 m over 3 (fresh food, convenience store, public transport stop), neighbourhood population density over 5,700 per km\u00b2 and neighbourhood intersection density over 100 per km\u00b2, each capped at 1. The neighbourhood is GHSCI's: the 100 m cells holding a road network node within 1 km of the block's. No thermal attenuation.",
+      "granularity": "full",
+      "inputs": {
+        "blocks": {
+          "locations": {},
+          "output": "reimagina_built_form_blocks",
+          "parameters": {},
+          "producer": "reimagina_built_form"
+        },
+        "distances": {
+          "locations": {},
+          "output": "reimagina_nearest_poi_distance_lots",
+          "parameters": {},
+          "producer": "reimagina_nearest_poi_distance"
+        },
+        "edges": {
+          "locations": {},
+          "output": "reimagina_road_network_edges",
+          "parameters": {},
+          "producer": "reimagina_road_network"
+        },
+        "lots": {
+          "locations": {},
+          "output": "reimagina_built_form_lots",
+          "parameters": {},
+          "producer": "reimagina_built_form"
+        },
+        "nodes": {
+          "locations": {},
+          "output": "reimagina_road_network_nodes",
+          "parameters": {},
+          "producer": "reimagina_road_network"
+        }
+      },
+      "kind": "metric",
+      "location_inputs": {},
+      "name": "reimagina_walkability",
+      "origins": [],
+      "outputs": {
+        "reimagina_walkability_blocks": {
+          "checks": [],
+          "columns": [
+            {
+              "checks": [],
+              "description": "id",
+              "dtype": "string[pyarrow]",
+              "name": "id",
+              "nullable": false,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "parent id",
+              "dtype": "string[pyarrow]",
+              "name": "parent_id",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "source record ref",
+              "dtype": "string[pyarrow]",
+              "name": "source_record_ref",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "How many of a fresh food store, a convenience store and a public transport stop are within 300 m over the road network (0-3); its lots' average weighted by population. Null without residents.",
+              "dtype": "float64",
+              "name": "daily_living_300m",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
+              "description": "Mean population density (persons/km\u00b2) of the 100 m cells holding a road network node within 1 km of the block's.",
+              "dtype": "float64",
+              "name": "nh_population_density",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "Mean intersection density (per km\u00b2) of the 100 m cells holding a road network node within 1 km of the block's.",
+              "dtype": "float64",
+              "name": "nh_intersection_density",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "count / kilometer ** 2"
+            },
+            {
+              "checks": [],
+              "description": "Mean of daily living over 3, population density over 5,700 and intersection density over 100, each capped at 1 (0-1). Null where one is.",
+              "dtype": "float64",
+              "name": "walkability",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
             },
             {
               "checks": [

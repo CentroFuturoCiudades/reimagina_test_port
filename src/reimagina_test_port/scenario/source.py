@@ -25,6 +25,8 @@ logger = logging.getLogger(__name__)
 DSN_ENV_VAR = "REIMAGINA_POSTGRES_DSN"
 SCHEMA = "reimagina_urbano"
 CRS = "EPSG:4326"
+# A public space's area and canopy (read_pois), for its land (public_space).
+AREA_KEYS = ("area_m2", "tree_coverage")
 
 _TABLES = {
     name: sql.Identifier(SCHEMA, name)
@@ -36,7 +38,6 @@ _TABLES = {
         "attribute_catalog",
         "element_state_attribute_value",
         "poi_catalog",
-        "scenario_file",
     )
 }
 
@@ -172,25 +173,6 @@ _BASELINE_QUERY = sql.SQL(
 ).format(**_TABLES)
 
 
-_PROJECT_QUERY = sql.SQL(
-    "SELECT project_id::text, parent_scenario_id::text FROM {scenarios} "
-    "WHERE id = %s::uuid AND deleted_at IS NULL"
-).format(**_TABLES)
-
-# A file of the scenario's project: its own row, else its project's baseline's.
-_PROJECT_FILE_QUERY = sql.SQL(
-    """
-    SELECT f.uri FROM {scenarios} s
-    JOIN {scenarios} b ON b.project_id = s.project_id AND b.deleted_at IS NULL
-         AND (b.id = s.id OR b.parent_scenario_id IS NULL)
-    JOIN {scenario_file} f ON f.scenario_id = b.id AND f.kind = %(kind)s
-    WHERE s.id = %(scenario)s::uuid AND s.deleted_at IS NULL
-    ORDER BY (b.id = s.id) DESC, f.updated_at DESC
-    LIMIT 1
-    """
-).format(**_TABLES)
-
-
 class ScenarioNotFoundError(LookupError):
     """The scenario does not exist or was deleted."""
 
@@ -283,7 +265,8 @@ def _elements(
 def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
     """Present amenities, establishments and transit stops (bus_stop, station),
     one row per poi_catalog type whose rule they meet: id, poi_type, capacity,
-    category, element_type, num_workers, parent_id (its lot), geometry."""
+    category, element_type, num_workers, area_m2, tree_coverage, parent_id (its
+    lot), geometry."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
         params = {
             "scenario": scenario_id,
@@ -301,8 +284,9 @@ def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
                     "%s reads its parent's %s", poi_type, sorted(parent_keys)
                 )
         # category also gives the subcategory of the diversity sets, num_workers
-        # the reachable jobs; a transit stop has no category, only its source.
-        params["keys"] = sorted(own | {"category", "num_workers", "source"})
+        # the reachable jobs, area_m2 and tree_coverage a public space's land
+        # (public_space); a transit stop has no category, only its source.
+        params["keys"] = sorted(own | {"category", "num_workers", *AREA_KEYS, "source"})
         elements, attributes = _elements(cur, params)
     rows = [
         (
@@ -311,6 +295,7 @@ def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
             values.get("category"),
             element_type,
             values.get("num_workers"),
+            *(values.get(key) for key in AREA_KEYS),
             parent_id,
             geometry,
         )
@@ -326,11 +311,13 @@ def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
             "category",
             "element_type",
             "num_workers",
+            *AREA_KEYS,
             "parent_id",
             "geometry",
         ],
     )
-    frame["num_workers"] = pd.to_numeric(frame["num_workers"]).astype("float64")
+    for key in ("num_workers", *AREA_KEYS):
+        frame[key] = pd.to_numeric(frame[key]).astype("float64")
     frame.insert(2, "capacity", pd.Series(dtype="float64", index=frame.index))
     return gpd.GeoDataFrame(
         frame.drop(columns="geometry"), geometry=_geometry(frame["geometry"]), crs=CRS
@@ -371,27 +358,6 @@ def read_road_network_uri(scenario_id: str) -> str | None:
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
         _baseline_id(cur, scenario_id)
         cur.execute(_ROAD_NETWORK_QUERY, (scenario_id,))
-        row = cur.fetchone()
-    return None if row is None else row[0]
-
-
-def read_project(scenario_id: str) -> tuple[str, str | None]:
-    """The scenario's project and its parent scenario (None: a baseline)."""
-    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
-        cur.execute(_PROJECT_QUERY, (scenario_id,))
-        row = cur.fetchone()
-    if row is None:
-        msg = f"Scenario {scenario_id!r} does not exist."
-        raise ScenarioNotFoundError(msg)
-    return row[0], row[1]
-
-
-def read_project_file(scenario_id: str, kind: str) -> str | None:
-    """The URI of the scenario's ``kind`` file in scenario_file: its own, else
-    its project baseline's; None when neither has one."""
-    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
-        _baseline_id(cur, scenario_id)
-        cur.execute(_PROJECT_FILE_QUERY, {"scenario": scenario_id, "kind": kind})
         row = cur.fetchone()
     return None if row is None else row[0]
 

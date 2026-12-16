@@ -3,15 +3,17 @@
 leaves read and the outputs of its child composites. Lyra then runs the tree
 bottom-up: a composite runs once its children have. With a ``boundary`` (a
 GeoParquet URL) in the config, every composite also depends on
-reimagina_composite_boundary and keeps only the elements inside it. In the
-scenario graph every composite also depends on reimagina_composite_calibration:
-its leaves take their project's reference, compress stats and goalposts
-(calibration.py) instead of the YAML's."""
+reimagina_composite_boundary and keeps only the elements inside it.
+
+Every score is on the ULI's 0–100 scale against the YAML's fixed goalposts
+(composite.py), so no element's score depends on another's, nor on its project's
+baseline. A tree's root (the index) takes the user's ``domain_weights``: one per
+child (domain), 0 to 3, 1 by default; 0 leaves the domain out."""
 
 import copy
 import inspect
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -21,13 +23,13 @@ import pandera.pandas as pa
 import yaml
 from lyra.contracts.errors import MetricInputError
 from lyra.sdk import Dependency, MetricParameters, RunContext, metric
+from pydantic import BaseModel, Field, create_model, model_validator
 
 from reimagina_test_port.common import lake
-from reimagina_test_port.common.nodes import TableOutput, Unit, column, timed
-from reimagina_test_port.common.revision import CODE_REVISION, LAKE
+from reimagina_test_port.common.nodes import LAKE, table_schema, timed
 from reimagina_test_port.common.schema import IDENTITY, UNITS, identity_columns
 from reimagina_test_port.indicators.accessibility.nodes import ACCESSIBILITY_KEYS
-from reimagina_test_port.indicators.composites import calibration as calibrations
+from reimagina_test_port.indicators.composites import access_scores
 from reimagina_test_port.indicators.composites.composite import (
     build_composite,
     normalize_indicators,
@@ -40,7 +42,9 @@ from reimagina_test_port.indicators.population_access.nodes import (
     REACHABLE_JOBS_KEY,
     SHARE_KEYS,
 )
+from reimagina_test_port.indicators.public_space import calculation as public_space
 from reimagina_test_port.indicators.streets import calculation as streets
+from reimagina_test_port.indicators.walkability import calculation as walkability
 
 CONFIG = Path(__file__).with_name("composite_config.yaml")
 # A leaf's source -> its Lyra output prefix and columns; the output is
@@ -54,12 +58,15 @@ SOURCES = {
     ),
     "land_use": ("reimagina_land_use", land_use.KEYS),
     "streets": ("reimagina_streets", streets.KEYS),
+    "lpugs_land": ("reimagina_public_space", public_space.KEYS),
+    "walkability_uli": ("reimagina_walkability", walkability.KEYS),
     "diversity": ("reimagina_poi_diversity", [*DIVERSITY_KEYS, REACHABLE_JOBS_KEY]),
+    # A distance as the ULI scores it, averaged to the block (access_scores.py).
+    access_scores.SOURCE: (access_scores.PREFIX, DISTANCE_KEYS),
 }
 ELEMENTS = ("blocks", "lots")
 LEAF_KEYS = {
-    "name", "source", "variable", "polarity", "method", "transform", "reference",
-    "goalposts", "mean", "sd", "compress", "weight",
+    "name", "source", "variable", "polarity", "transform", "goalposts", "weight",
 }  # fmt: skip
 COMPOSITE_KEYS = {
     "name", "label", "phenomenon", "min_valid", "weight", "children", "flatten",
@@ -67,10 +74,11 @@ COMPOSITE_KEYS = {
 RESULT = ["index", "mean", "penalty", "n"]
 # Child names become output columns and handler arguments: none of these.
 RESERVED = {*RESULT, *IDENTITY, "geometry", *SOURCES, "parameters", "context",
-            "location", "bounds", "boundary", "calibration"}  # fmt: skip
+            "location", "bounds", "boundary"}  # fmt: skip
 NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 BOUNDARY = "reimagina_composite_boundary"
-CALIBRATION = "reimagina_composite_calibration"
+# A user's weight of a domain: 0 (left out) to 3, 1 by default (Carl's R15).
+DOMAIN_WEIGHT_MAX = 3.0
 
 
 class CompositeConfigError(ValueError):
@@ -104,13 +112,8 @@ def leaf_arguments(leaf: dict) -> dict[str, Any]:
     """``normalize_indicators``'s arguments from a leaf."""
     return {
         "polarity": leaf.get("polarity", "positive"),
-        "method": leaf.get("method", "ampi"),
         "transform": leaf.get("transform"),
-        "reference": leaf.get("reference"),
         "goalposts": leaf.get("goalposts"),
-        "mean": leaf.get("mean"),
-        "sd": leaf.get("sd"),
-        "compress": leaf.get("compress", False),
     }
 
 
@@ -313,6 +316,14 @@ def by_id(table: pd.DataFrame, key: str, ids: pd.Series) -> pd.Series:
     return pd.Series(values.reindex(ids).to_numpy(), dtype="float64")
 
 
+def inside(grain: gpd.GeoDataFrame, boundary: gpd.GeoDataFrame | None):
+    """The elements whose representative point lies inside ``boundary``."""
+    if boundary is None:
+        return grain
+    area = boundary.to_crs(grain.crs).geometry.union_all()
+    return grain[grain.geometry.representative_point().within(area)]
+
+
 def read_boundary(uri: str) -> gpd.GeoDataFrame:
     """The GeoParquet at ``uri`` (``az://`` or a local path), its polygons merged
     into one row, EPSG:4326; its CRS comes from the file."""
@@ -329,18 +340,18 @@ def composite_table(
     node: dict,
     tables: dict[str, gpd.GeoDataFrame],
     boundary: gpd.GeoDataFrame | None = None,
-    calibration: dict[str, dict] | None = None,
     parts: list[tuple[str | None, str, float]] | None = None,
+    weights: Mapping[str, float] | None = None,
 ) -> gpd.GeoDataFrame:
-    """Each child's score (leaves normalised, child composites' index), then
-    the Mazziotta-Pareto composite, per element of the first input. With
-    ``parts`` (``flattened_parts``), the composite combines those leaves'
-    scores, read from the child composites' tables, instead of the children's. With a
-    boundary, only the elements whose representative point lies inside it, so
-    the others are out of any normalisation statistics (compress: true) too.
-    With a ``calibration`` (by leaf name), a leaf takes its values from it, and
-    one it lacks (no value on the baseline) is missing, never the YAML's."""
-    grain = calibrations.inside(next(iter(tables.values())), boundary)
+    """Each child's 0–100 score (leaves against their goalposts, child
+    composites' index), then the Mazziotta-Pareto composite, per element of the
+    first input. With ``parts`` (``flattened_parts``), the composite combines
+    those leaves' scores, read from the child composites' tables, instead of the
+    children's. With a boundary, only the elements whose representative point
+    lies inside it. ``weights`` (the user's, by child name; 1 for the others)
+    multiply the children's own; 0 leaves a child out."""
+    weights = weights or {}
+    grain = inside(next(iter(tables.values())), boundary)
     result = grain[IDENTITY + ["geometry"]].reset_index(drop=True)
     ids = result["id"].astype(str)
     scores = []
@@ -348,16 +359,21 @@ def composite_table(
         name = child_name(child)
         if reads_composite(child):
             score = by_id(tables[name], "index", ids)
+        elif child["source"] == access_scores.SOURCE:
+            # Transformed per lot and averaged already: only the goalposts.
+            values = by_id(tables[child["source"]], name, ids)
+            score = normalize_indicators(
+                values, **(leaf_arguments(child) | {"transform": None})
+            )
         else:
             values = by_id(tables[child["source"]], child["variable"], ids)
-            if calibration is not None and name not in calibration:
-                score = pd.Series(float("nan"), index=values.index)
-            else:
-                leaf = calibrations.calibrated(child, calibration or {})
-                score = normalize_indicators(values, **leaf_arguments(leaf))
+            score = normalize_indicators(values, **leaf_arguments(child))
         result[name] = score.to_numpy()
         scores.append(score.rename(name))
-    weights = [float(child.get("weight", 1)) for child in node["children"]]
+    own_weights = [
+        float(child.get("weight", 1)) * weights.get(child_name(child), 1.0)
+        for child in node["children"]
+    ]
     if parts is not None:
         own = {score.name: score for score in scores}
         scores = [
@@ -366,10 +382,13 @@ def composite_table(
             else by_id(tables[composite], leaf, ids).rename(leaf)
             for composite, leaf, _ in parts
         ]
-        weights = [weight for _, _, weight in parts]
+        own_weights = [
+            weight * weights.get(composite or leaf, 1.0)
+            for composite, leaf, weight in parts
+        ]
     combined = build_composite(
         scores,
-        weights=weights,
+        weights=own_weights,
         phenomenon=node.get("phenomenon", "positive"),
         min_valid=min_valid(node),
     )
@@ -381,37 +400,105 @@ def composite_table(
 def composite_declaration(node: dict) -> pa.DataFrameSchema:
     """Identity, each child's score, the composite and geometry."""
     children = [
-        column(
-            child_name(child),
-            "number",
-            Unit.SCORE,
-            f"Composite index of {child_name(child)}, around 100."
+        pa.Column(
+            "float64",
+            name=child_name(child),
+            nullable=True,
+            description=f"Composite index of {child_name(child)}, 0-100."
             if reads_composite(child)
-            else f"{child['variable']} from {child['source']}, normalised "
-            f"({child.get('method', 'ampi')}) around 100.",
+            else f"{child['variable']} from {child['source']}, scored 0-100 "
+            "against its goalposts (100 at the better one).",
+            metadata={"unit": "dimensionless"},
         )
         for child in node["children"]
     ]
-    return TableOutput(
+    return table_schema(
         columns=[
             *identity_columns(),
             *children,
-            column(
-                "index",
-                "number",
-                Unit.SCORE,
-                "Mazziotta-Pareto composite: the "
+            pa.Column(
+                "float64",
+                name="index",
+                nullable=True,
+                description="Mazziotta-Pareto composite, 0-100: the "
                 "mean less its imbalance penalty (plus, if negative); null when "
                 "fewer children than min_valid have a value.",
+                metadata={"unit": "dimensionless"},
             ),
-            column("mean", "number", Unit.SCORE, "Weighted mean of the children."),
-            column(
-                "penalty", "number", Unit.SCORE, "Imbalance penalty: SD × SD / mean."
+            pa.Column(
+                "float64",
+                name="mean",
+                nullable=True,
+                description="Weighted mean of the children.",
+                metadata={"unit": "dimensionless"},
             ),
-            column("n", "integer", Unit.COUNT, "Children with a value."),
+            pa.Column(
+                "float64",
+                name="penalty",
+                nullable=True,
+                description="Imbalance penalty, 0.6 × SD² / (70 + 0.6 × mean): SD² / mean on "
+                "the 70-130 scale, relabelled to 0-100.",
+                metadata={"unit": "dimensionless"},
+            ),
+            pa.Column(
+                "Int64",
+                name="n",
+                nullable=True,
+                description="Children with a value.",
+                metadata={"unit": "count"},
+            ),
         ],
         geometry="geometry",
     )
+
+
+def weighted_parameters(
+    parameters_type: type[MetricParameters], node: dict
+) -> type[MetricParameters]:
+    """A tree root's parameters: ``parameters_type`` and ``domain_weights``, the
+    user's weight of each of its children (domains), 0 to 3, 1 if not given.
+    Indicator weights stay the YAML's: users weigh domains only (R15)."""
+    names = [child_name(child) for child in node["children"]]
+
+    def one_counts(weights: BaseModel) -> BaseModel:
+        if not any(getattr(weights, name) > 0 for name in names):
+            msg = "at least one domain needs a weight above 0"
+            raise ValueError(msg)
+        return weights
+
+    weights = create_model(
+        f"{node['name'].title().replace('_', '')}DomainWeights",
+        __base__=MetricParameters,  # extra keys (unknown domains) are refused
+        __doc__=f"The user's weight of each domain of {node['name']}.",
+        __validators__={"one_counts": model_validator(mode="after")(one_counts)},
+        **{
+            name: (
+                float,
+                Field(
+                    default=1.0,
+                    ge=0,
+                    le=DOMAIN_WEIGHT_MAX,
+                    description=f"Weight of {name}: 0 (left out) to "
+                    f"{DOMAIN_WEIGHT_MAX:g}.",
+                ),
+            )
+            for name in names
+        },
+    )
+
+    class IndexParameters(parameters_type):  # ty: ignore[unsupported-base]
+        """The graph's parameters, plus the user's domain weights."""
+
+        domain_weights: weights | None = Field(  # ty: ignore[invalid-type-form]
+            default=None,
+            description=(
+                f"Weight of each domain of {node['name']}, 0 to "
+                f"{DOMAIN_WEIGHT_MAX:g}, 1 if not given; 0 leaves it out and only "
+                "their ratios matter. Omitted: every domain 1, the published index."
+            ),
+        )
+
+    return IndexParameters
 
 
 def composite_metric(
@@ -419,28 +506,26 @@ def composite_metric(
     element: str,
     parameters_type: type[MetricParameters],
     boundary: bool,
-    calibration: bool = False,
     parts: list[tuple[str | None, str, float]] | None = None,
+    root: bool = False,
 ):
-    """The Lyra metric of one composite; ``parts`` when it is flattened."""
+    """The Lyra metric of one composite; ``parts`` when it is flattened. A
+    ``root`` (a tree's index) takes the user's domain weights."""
     children = composite_inputs(node, element)
     inputs = children | (
         {"boundary": Dependency(BOUNDARY, producer=BOUNDARY)} if boundary else {}
     )
-    if calibration:
-        inputs["calibration"] = Dependency(CALIBRATION, producer=CALIBRATION)
     output = output_name(node["name"], element)
+    if root:
+        parameters_type = weighted_parameters(parameters_type, node)
 
     def handler(**arguments: Any) -> gpd.GeoDataFrame:
         tables = {key: arguments[key] for key in children}
-        calibrated = arguments.get("calibration")
+        weights = getattr(arguments["parameters"], "domain_weights", None)
+        weights = None if weights is None else weights.model_dump()
         with timed(f"composite {node['name']}", arguments["context"].logger):
             return composite_table(
-                node,
-                tables,
-                arguments.get("boundary"),
-                None if calibrated is None else calibrations.from_table(calibrated),
-                parts,
+                node, tables, arguments.get("boundary"), parts, weights
             )
 
     # Lyra binds dependencies by argument name: one per input of this composite.
@@ -453,14 +538,15 @@ def composite_metric(
     handler.__annotations__ = {"parameters": parameters_type, "context": RunContext}
     names = ", ".join(child_name(child) for child in node["children"])
     return metric(
+        code_revision="1",
         name=f"reimagina_composite_{node['name']}",
-        code_revision=CODE_REVISION,
         description=(
-            f"Composite indicator {node['name']} per {element[:-1]}: the weighted "
-            f"Mazziotta-Pareto index ({node.get('phenomenon', 'positive')}) of "
-            f"{names}, each normalised (AMPI or MPI) as composite_config.yaml "
-            f"says{', inside its boundary' if boundary else ''}"
-            f"{', with its project calibration' if calibration else ''}."
+            f"Composite indicator {node['name']} per {element[:-1]}, 0-100: the "
+            f"weighted Mazziotta-Pareto index "
+            f"({node.get('phenomenon', 'positive')}) of {names}, each scored "
+            "against the fixed goalposts of composite_config.yaml (the ULI's "
+            f"0-100 AMPI){', inside its boundary' if boundary else ''}"
+            f"{', with the user domain_weights' if root else ''}."
         ),
         inputs=inputs,
         outputs={output: composite_declaration(node)},
@@ -483,12 +569,12 @@ def boundary_dataset(uri: str, parameters_type: type[MetricParameters]):
     handler.__annotations__ = {"parameters": parameters_type}
     return metric(
         private=True,
+        code_revision="1",
         name=BOUNDARY,
-        code_revision=CODE_REVISION,
         origins=(LAKE,),
         description=f"The area composite indicators are read over: {uri}.",
-        outputs={BOUNDARY: TableOutput(
-            columns=[column("name", "string", None, "The boundary's URL.")],
+        outputs={BOUNDARY: table_schema(
+            columns=[pa.Column("str", name="name", nullable=True, description="The boundary's URL.", metadata={"unit": None})],
             geometry="geometry",
             crs="EPSG:4326",  # read_boundary's, in any graph
         )},
@@ -530,17 +616,17 @@ def composite_metrics(
     parameters_type: type[MetricParameters],
     config: dict | None = None,
     missing: Collection[str] = (),
-    calibration: bool = False,
 ) -> list:
     """One metric per composite of ``config`` (by default composite_config.yaml),
     and the boundary dataset when it names one. ``missing`` names the sources
-    this graph lacks: their leaves are left out (``without_sources``). With
-    ``calibration``, each composite depends on reimagina_composite_calibration,
-    which the graph defines."""
-    element, composites, boundary = check_tree(
-        without_sources(load_config() if config is None else config, missing)
-    )
+    this graph lacks: their leaves are left out (``without_sources``). Each
+    tree's root takes the user's domain weights."""
+    config = without_sources(load_config() if config is None else config, missing)
+    element, composites, boundary = check_tree(config)
+    roots = {tree["name"] for tree in config["trees"]}
     nodes = [boundary_dataset(boundary, parameters_type)] if boundary else []
+    if scores := access_scores.access_scores_metric(parameters_type, config, missing):
+        nodes.append(scores)
     by_name = {node["name"]: node for node in composites}
     return nodes + [
         composite_metric(
@@ -548,8 +634,8 @@ def composite_metrics(
             element,
             parameters_type,
             boundary is not None,
-            calibration,
             flattened_parts(node, by_name) if node.get("flatten") else None,
+            root=node["name"] in roots,
         )
         for node in composites
     ]
