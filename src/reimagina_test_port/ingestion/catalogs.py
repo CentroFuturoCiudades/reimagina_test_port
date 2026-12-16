@@ -136,6 +136,25 @@ INDICATORS = {
         "streets",
     ),
     "block_perimeter_m": ("Perimetro de la manzana", "m", "number", "streets"),
+    "daily_living_300m": (
+        "Vida diaria a 300 m (de 3)",
+        None,
+        "number",
+        "walkability",
+    ),
+    "nh_population_density": (
+        "Densidad de poblacion del vecindario",
+        "hab/km2",
+        "number",
+        "walkability",
+    ),
+    "nh_intersection_density": (
+        "Densidad de intersecciones del vecindario",
+        None,
+        "number",
+        "walkability",
+    ),
+    "walkability": ("Indice de caminabilidad (ULI)", None, "number", "walkability"),
     "land_share_near_lpugs": (
         "Superficie a 500 m de un gran espacio verde publico",
         None,
