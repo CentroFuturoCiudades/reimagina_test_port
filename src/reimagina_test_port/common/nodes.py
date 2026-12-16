@@ -27,6 +27,12 @@ LAKE = Origin(
     id="cfc-data-lake",
     description="The CFC data lake (az://), read live: sources, networks, boundaries.",
 )
+# One origin for a node that reads or writes both: Lyra keeps a node's origins in
+# a set, so two would come out of the manifest in a different order each run.
+DATABASE_AND_LAKE = Origin(
+    id="reimagina-postgres+cfc-data-lake",
+    description="Reimagina's Postgres and the CFC data lake, read live.",
+)
 SNAPSHOTS = Origin(
     id="reimagina-snapshots",
     description="Bundled or prepared GeoParquet snapshots, read live.",

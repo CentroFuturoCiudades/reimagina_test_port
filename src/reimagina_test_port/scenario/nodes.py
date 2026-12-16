@@ -21,7 +21,7 @@ from pydantic import Field
 
 from reimagina_test_port.common.nodes import (
     DATABASE,
-    LAKE,
+    DATABASE_AND_LAKE,
     as_declared,
     table_schema,
     timed,
@@ -203,10 +203,7 @@ def scenario_pois(
     private=True,
     code_revision="1",
     name="reimagina_road_network",
-    origins=(
-        DATABASE,
-        LAKE,
-    ),
+    origins=(DATABASE_AND_LAKE,),
     description=(
         "Acquire the road network H5 of the scenario's project "
         "(projects.road_network_uri) as node and edge tables."

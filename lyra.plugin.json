@@ -9924,13 +9924,8 @@
       "name": "reimagina_road_network",
       "origins": [
         {
-          "description": "Reimagina's Postgres: scenarios, elements and catalogs, read live.",
-          "id": "reimagina-postgres",
-          "revision": null
-        },
-        {
-          "description": "The CFC data lake (az://), read live: sources, networks, boundaries.",
-          "id": "cfc-data-lake",
+          "description": "Reimagina's Postgres and the CFC data lake, read live.",
+          "id": "reimagina-postgres+cfc-data-lake",
           "revision": null
         }
       ],
@@ -12512,13 +12507,8 @@
       "name": "reimagina_street_network_write",
       "origins": [
         {
-          "description": "Reimagina's Postgres: scenarios, elements and catalogs, read live.",
-          "id": "reimagina-postgres",
-          "revision": null
-        },
-        {
-          "description": "The CFC data lake (az://), read live: sources, networks, boundaries.",
-          "id": "cfc-data-lake",
+          "description": "Reimagina's Postgres and the CFC data lake, read live.",
+          "id": "reimagina-postgres+cfc-data-lake",
           "revision": null
         }
       ],

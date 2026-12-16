@@ -19,6 +19,7 @@ from pydantic import Field
 from reimagina_test_port.common.nodes import (
     CRS,
     DATABASE,
+    DATABASE_AND_LAKE,
     LAKE,
     as_declared,
     table_schema,
@@ -1183,10 +1184,7 @@ NETWORK_WRITE_DECLARATION = table_schema(
 @metric(
     code_revision="1",
     name="reimagina_street_network_write",
-    origins=(
-        DATABASE,
-        LAKE,
-    ),
+    origins=(DATABASE_AND_LAKE,),
     description=(
         "Save a city's street network (reimagina_street_network) as the pandana "
         "H5 the indicators read, upload it to the city's output_prefix in the "
