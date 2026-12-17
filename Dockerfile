@@ -47,7 +47,8 @@ RUN python -c "import reimagina_test_port.plugin" \
     && python -c "from importlib.metadata import entry_points; names = {e.dist.name for e in entry_points(group='lyra.plugins')}; assert 'reimagina-test-port' in names, names" \
     && python -c "from reimagina_test_port.ingestion import street_geometry as s; assert s.available(), 'osm2streets'" \
     && python -c "import reimagina_test_port.indicators.accessibility.model, reimagina_test_port.ingestion.baseline" \
-    && python -c "import lyra.server.main, lyra.server.worker_launcher"
+    && python -c "import lyra.server.main, lyra.server.worker_launcher" \
+    && python -m reimagina_test_port.defaults
 # Datos durables (resultados en SQLite, config) en /lyra_data, compartido por API
 # y workers.
 RUN mkdir -p /lyra_data/config /lyra_data/secrets /lyra_data/cache/jobs /lyra_data/logs
