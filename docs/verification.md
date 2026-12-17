@@ -47,6 +47,23 @@ REIMAGINA_TEST_DSN=postgresql://postgres:postgres@localhost:54329/postgres \
 docker rm -f reimagina-test-postgis
 ```
 
+## Azure packages (Azurite)
+
+`tests/test_package_storage.py` reads load packages from `az://` against Azurite, the
+Azure Storage emulator. Those tests are skipped unless `REIMAGINA_TEST_AZURITE` is a
+connection string:
+
+```sh
+docker run -d --name reimagina-test-azurite -p 10000:10000 \
+  mcr.microsoft.com/azure-storage/azurite azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
+REIMAGINA_TEST_AZURITE='DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;' \
+  uv run pytest tests/test_package_storage.py
+docker rm -f reimagina-test-azurite
+```
+
+(The key is Azurite's published development key.) Real Azure access (the managed
+identity's role, a SAS) is not covered.
+
 `tests/expected.json` freezes independently generated original calculation results
 for every lot and block, with density in viv/ha. Regenerate the
 synthetic GeoParquet and reference values only when deliberately updating fixtures:

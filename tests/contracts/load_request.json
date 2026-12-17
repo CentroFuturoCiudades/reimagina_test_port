@@ -1,0 +1,466 @@
+{
+ "description": "The load contract: for each case, the plan job's request, its result tables as Lyra's HTTP result gives them (JSON records), and the load job's request built from them (ingestion/load_job.load_request). An API that launches loads must build the same load_request from the same plan_result.",
+ "cases": [
+  {
+   "name": "baseline",
+   "plan_request": {
+    "metric": "reimagina_load_plan",
+    "parameters": {
+     "scenario_id": "20000000-0000-0000-0000-000000000000"
+    }
+   },
+   "plan_result": {
+    "reimagina_load_plan_summary": [
+     {
+      "input": "blocks",
+      "provider": "reimagina_package_block",
+      "element_type": "block",
+      "present": true,
+      "elements": 2,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "lots",
+      "provider": "reimagina_package_lot",
+      "element_type": "lot",
+      "present": true,
+      "elements": 3,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "amenities",
+      "provider": "reimagina_package_amenity",
+      "element_type": "amenity",
+      "present": true,
+      "elements": 1,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "establishments",
+      "provider": "reimagina_package_establishment",
+      "element_type": "establishment",
+      "present": true,
+      "elements": 2,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "rights_of_way",
+      "provider": "reimagina_package_right_of_way",
+      "element_type": "right_of_way",
+      "present": false,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "junctions",
+      "provider": "reimagina_package_junction",
+      "element_type": "junction",
+      "present": false,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "bus_stops",
+      "provider": "reimagina_package_bus_stop",
+      "element_type": "bus_stop",
+      "present": false,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "stations",
+      "provider": "reimagina_package_station",
+      "element_type": "station",
+      "present": false,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     }
+    ],
+    "reimagina_load_plan_ids": [
+     {
+      "input": "blocks",
+      "provider": "reimagina_package_block",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:b1"
+     },
+     {
+      "input": "blocks",
+      "provider": "reimagina_package_block",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:b2"
+     },
+     {
+      "input": "lots",
+      "provider": "reimagina_package_lot",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l1"
+     },
+     {
+      "input": "lots",
+      "provider": "reimagina_package_lot",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l2"
+     },
+     {
+      "input": "lots",
+      "provider": "reimagina_package_lot",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l3"
+     },
+     {
+      "input": "amenities",
+      "provider": "reimagina_package_amenity",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:a1"
+     },
+     {
+      "input": "establishments",
+      "provider": "reimagina_package_establishment",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:e1"
+     },
+     {
+      "input": "establishments",
+      "provider": "reimagina_package_establishment",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:e2"
+     }
+    ],
+    "reimagina_load_plan_interventions": []
+   },
+   "options": {
+    "project_id": "10000000-0000-0000-0000-000000000000",
+    "scenario_id": "20000000-0000-0000-0000-000000000000",
+    "child": false
+   },
+   "load_request": {
+    "metric": "reimagina_baseline_load",
+    "parameters": {
+     "project_id": "10000000-0000-0000-0000-000000000000",
+     "scenario_id": "20000000-0000-0000-0000-000000000000",
+     "catalogs": [
+      "block",
+      "lot",
+      "amenity",
+      "establishment"
+     ]
+    },
+    "inputs": {
+     "blocks": {
+      "provider": "reimagina_package_block",
+      "ids": [
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:b1",
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:b2"
+      ]
+     },
+     "lots": {
+      "provider": "reimagina_package_lot",
+      "ids": [
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l1",
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l2",
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l3"
+      ]
+     },
+     "amenities": {
+      "provider": "reimagina_package_amenity",
+      "ids": [
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:a1"
+      ]
+     },
+     "establishments": {
+      "provider": "reimagina_package_establishment",
+      "ids": [
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:e1",
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:e2"
+      ]
+     },
+     "rights_of_way": {
+      "provider": "reimagina_package_right_of_way",
+      "ids": []
+     },
+     "junctions": {
+      "provider": "reimagina_package_junction",
+      "ids": []
+     },
+     "bus_stops": {
+      "provider": "reimagina_package_bus_stop",
+      "ids": []
+     },
+     "stations": {
+      "provider": "reimagina_package_station",
+      "ids": []
+     }
+    },
+    "interventions": []
+   }
+  },
+  {
+   "name": "child",
+   "plan_request": {
+    "metric": "reimagina_load_plan",
+    "parameters": {
+     "scenario_id": "30000000-0000-0000-0000-000000000000"
+    }
+   },
+   "plan_result": {
+    "reimagina_load_plan_summary": [
+     {
+      "input": "blocks",
+      "provider": "reimagina_package_block",
+      "element_type": "block",
+      "present": false,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "lots",
+      "provider": "reimagina_package_lot",
+      "element_type": "lot",
+      "present": true,
+      "elements": 3,
+      "added": 1,
+      "updated": 1,
+      "removed": 1
+     },
+     {
+      "input": "amenities",
+      "provider": "reimagina_package_amenity",
+      "element_type": "amenity",
+      "present": true,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 1
+     },
+     {
+      "input": "establishments",
+      "provider": "reimagina_package_establishment",
+      "element_type": "establishment",
+      "present": false,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "rights_of_way",
+      "provider": "reimagina_package_right_of_way",
+      "element_type": "right_of_way",
+      "present": false,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "junctions",
+      "provider": "reimagina_package_junction",
+      "element_type": "junction",
+      "present": false,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "bus_stops",
+      "provider": "reimagina_package_bus_stop",
+      "element_type": "bus_stop",
+      "present": false,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     },
+     {
+      "input": "stations",
+      "provider": "reimagina_package_station",
+      "element_type": "station",
+      "present": false,
+      "elements": 0,
+      "added": 0,
+      "updated": 0,
+      "removed": 0
+     }
+    ],
+    "reimagina_load_plan_ids": [
+     {
+      "input": "lots",
+      "provider": "reimagina_package_lot",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l3"
+     },
+     {
+      "input": "lots",
+      "provider": "reimagina_package_lot",
+      "record_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:@6d86804e-0316-558b-948b-0c81e47afd4a"
+     },
+     {
+      "input": "lots",
+      "provider": "reimagina_package_lot",
+      "record_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:l1"
+     }
+    ],
+    "reimagina_load_plan_interventions": [
+     {
+      "catalog": "reimagina_package_lot",
+      "intervention_id": "83f9a67824ee0087-lot",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
+      "action": "remove",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l1",
+      "row": null
+     },
+     {
+      "catalog": "reimagina_package_lot",
+      "intervention_id": "83f9a67824ee0087-lot",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
+      "action": "remove",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l2",
+      "row": null
+     },
+     {
+      "catalog": "reimagina_package_lot",
+      "intervention_id": "83f9a67824ee0087-lot",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
+      "action": "add",
+      "record_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:@6d86804e-0316-558b-948b-0c81e47afd4a",
+      "row": "{\"location_id\": \"+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:@6d86804e-0316-558b-948b-0c81e47afd4a\", \"parent_id\": \"b2\", \"source_record_ref\": \"child:6d86804e-0316-558b-948b-0c81e47afd4a\", \"land_use\": \"commerce\", \"cos\": 0.3, \"num_levels\": 2.0, \"area\": 100.0, \"housing.unit_size_m2\": null, \"housing.people_per_household\": null, \"occupancy_rate\": null, \"commerce_type\": null, \"housing.floor_share\": 100.0, \"tree_coverage\": null, \"geometry\": \"POLYGON ((2.9 0, 2.9 0.4, 2.6 0.4, 2.6 0, 2.9 0))\"}"
+     },
+     {
+      "catalog": "reimagina_package_lot",
+      "intervention_id": "83f9a67824ee0087-lot",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
+      "action": "add",
+      "record_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:l1",
+      "row": "{\"location_id\": \"+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:l1\", \"parent_id\": \"b1\", \"source_record_ref\": null, \"land_use\": \"office\", \"cos\": 0.9, \"num_levels\": 2.0, \"area\": 100.0, \"housing.unit_size_m2\": null, \"housing.people_per_household\": null, \"occupancy_rate\": null, \"commerce_type\": null, \"housing.floor_share\": 100.0, \"tree_coverage\": null, \"geometry\": \"POLYGON ((0.4 0, 0.4 0.4, 0 0.4, 0 0, 0.4 0))\"}"
+     },
+     {
+      "catalog": "reimagina_package_amenity",
+      "intervention_id": "83f9a67824ee0087-amenity",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
+      "action": "remove",
+      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:a1",
+      "row": null
+     }
+    ]
+   },
+   "options": {
+    "project_id": "10000000-0000-0000-0000-000000000000",
+    "scenario_id": "30000000-0000-0000-0000-000000000000",
+    "child": true
+   },
+   "load_request": {
+    "metric": "reimagina_child_load",
+    "parameters": {
+     "project_id": "10000000-0000-0000-0000-000000000000",
+     "scenario_id": "30000000-0000-0000-0000-000000000000",
+     "catalogs": [
+      "lot",
+      "amenity"
+     ]
+    },
+    "inputs": {
+     "blocks": {
+      "provider": "reimagina_package_block",
+      "ids": []
+     },
+     "lots": {
+      "provider": "reimagina_package_lot",
+      "ids": [
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l3",
+       "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:@6d86804e-0316-558b-948b-0c81e47afd4a",
+       "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:l1"
+      ]
+     },
+     "amenities": {
+      "provider": "reimagina_package_amenity",
+      "ids": []
+     },
+     "establishments": {
+      "provider": "reimagina_package_establishment",
+      "ids": []
+     },
+     "rights_of_way": {
+      "provider": "reimagina_package_right_of_way",
+      "ids": []
+     },
+     "junctions": {
+      "provider": "reimagina_package_junction",
+      "ids": []
+     },
+     "bus_stops": {
+      "provider": "reimagina_package_bus_stop",
+      "ids": []
+     },
+     "stations": {
+      "provider": "reimagina_package_station",
+      "ids": []
+     }
+    },
+    "interventions": [
+     {
+      "id": "83f9a67824ee0087-lot",
+      "catalog": "reimagina_package_lot",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
+      "add": [
+       {
+        "location_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:@6d86804e-0316-558b-948b-0c81e47afd4a",
+        "parent_id": "b2",
+        "source_record_ref": "child:6d86804e-0316-558b-948b-0c81e47afd4a",
+        "land_use": "commerce",
+        "cos": 0.3,
+        "num_levels": 2.0,
+        "area": 100.0,
+        "housing.unit_size_m2": null,
+        "housing.people_per_household": null,
+        "occupancy_rate": null,
+        "commerce_type": null,
+        "housing.floor_share": 100.0,
+        "tree_coverage": null,
+        "geometry": "POLYGON ((2.9 0, 2.9 0.4, 2.6 0.4, 2.6 0, 2.9 0))"
+       },
+       {
+        "location_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:l1",
+        "parent_id": "b1",
+        "source_record_ref": null,
+        "land_use": "office",
+        "cos": 0.9,
+        "num_levels": 2.0,
+        "area": 100.0,
+        "housing.unit_size_m2": null,
+        "housing.people_per_household": null,
+        "occupancy_rate": null,
+        "commerce_type": null,
+        "housing.floor_share": 100.0,
+        "tree_coverage": null,
+        "geometry": "POLYGON ((0.4 0, 0.4 0.4, 0 0.4, 0 0, 0.4 0))"
+       }
+      ],
+      "remove": [
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l1",
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l2"
+      ]
+     },
+     {
+      "id": "83f9a67824ee0087-amenity",
+      "catalog": "reimagina_package_amenity",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
+      "add": [],
+      "remove": [
+       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:a1"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

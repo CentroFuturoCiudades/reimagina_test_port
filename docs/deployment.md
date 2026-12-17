@@ -139,3 +139,134 @@ deploy identities are Terraform in reimagina_urbano_api (`infra/modules/lyra`,
 `infra/envs/dev`, `infra/envs/stg`, `infra/envs/prod`). There `lyra.toml` arrives as the `LYRA_TOML` secret, which
 the image's entrypoint (`docker/entrypoint.sh`) writes to
 `/lyra_data/config/lyra.toml`; Compose mounts the file instead.
+
+## Load packages
+
+The load metrics (in `create_plugin`) read each scenario's package from the
+folder registered in `scenario_file` (`kind = load_package`), a local path or an
+`az://<container>/<path>` URI, and keep a validated copy in a local cache by content
+hash. The worker needs:
+
+| Variable | Meaning |
+|---|---|
+| `REIMAGINA_PACKAGE_CACHE` | Cache directory (ephemeral disk; least recently used packages are pruned) |
+| `REIMAGINA_PACKAGE_ACCOUNT` | Storage account of the uploads. Not set: the data lake's account (`cfcetlsadls`) |
+| `REIMAGINA_PACKAGE_SAS_TOKEN` | Optional SAS token for that account (read and list). Not set: the managed identity (`DefaultAzureCredential`), which needs *Storage Blob Data Reader* on the container |
+| `REIMAGINA_PACKAGE_CONNECTION_STRING` | Local runs only (Azurite or a key); wins over the others |
+
+### Full and changes packages
+
+A **baseline** loads a full package: the whole city, one parquet per catalog with
+the package's own ids. A **child** loads a **changes package**: only what it adds,
+edits or deletes against its base. Its `manifest.json` says so:
+
+```json
+{"format": 1, "kind": "changes", "name": "plan maestro",
+ "catalogs": {"lot": "lots.parquet", "amenity": "amenities.parquet"}}
+```
+
+A catalog it does not list is the base's. Each file has one row per element:
+
+| Column | `add` | `edit` | `delete` |
+|---|---|---|---|
+| `element_id` (UUID) | new; not in the base | in the base | in the base |
+| `op` | `add` | `edit` | `delete` |
+| `parent_element_id` (UUID) | required when the catalog has a parent: an element of the base or one the package adds | optional: moves the element | ignored |
+| attributes | what it has; the catalog's required columns must exist | only what changes | ignored |
+| `geometry` | required | optional: replaces it | ignored |
+| `source_record_ref`, `element_type` | optional | optional | ignored |
+
+- The ids are the **database's** (`element_id`, `parent_element_id`, as the API
+  names them): the base's elements are `uuid5(project, type, id)` of its package's
+  ids, so a changes package only applies to the project it was made for. What it adds
+  keeps its `element_id`.
+- An `edit` changes only the values that come, as the API's `attribute_delta`: an
+  empty value, geometry or parent leaves the base's, so it cannot empty an attribute.
+- A `delete` removes what hangs from the element too (a block's lots, a lot's
+  amenities and establishments), as the API deletes in a fork.
+- The geometry may be GeoParquet or WKB in a plain parquet (read as EPSG:4326).
+
+The plan job applies it to the base's package (`catalogs/apply.py`) and refuses an
+id the base lacks or already has, a parent that does not exist, or an element added
+or moved under one it deletes.
+
+Packages are taken as they come: nothing is converted or repaired on load. A
+package without `manifest.json`, a value outside its vocabulary, an element whose
+parent is not there or an invalid geometry is an error in the package's report.
+The only value filled in is an establishment's `scian_sector`, from its
+`scian_code`, when the file has none.
+
+### Uploading a package by hand
+
+Until the API uploads to Azure itself, `scripts/upload_package.py` does what its
+upload and confirmation do: it validates the folder (which must have its
+`manifest.json`), copies the package (the manifest and its catalog files) to
+`az://projects/load-packages/<project>/scenarios/<scenario>/uploads/<package>/` and
+points the scenario's `scenario_file` row at it, with no hash (the load job records
+it). Then load the scenario (next section).
+
+```sh
+# dry run: validation, destination and the SQL
+uv run python scripts/upload_package.py PKG --project P --scenario S
+# upload (az login with Storage Blob Data Contributor), then run the printed SQL
+REIMAGINA_PACKAGE_ACCOUNT=reimaginaurbanostorage \
+  uv run python scripts/upload_package.py PKG --project P --scenario S --apply
+# or upload and register in REIMAGINA_POSTGRES_DSN's database
+  ... --apply --register
+```
+
+The scenario must exist first (a child, once its base is loaded). The script needs
+`REIMAGINA_PACKAGE_ACCOUNT` or `REIMAGINA_PACKAGE_CONNECTION_STRING`: unlike the
+worker, it never falls back to the data lake. Each upload goes to a new package id;
+uploading to one that has files is refused.
+
+### Loading a scenario
+
+`scripts/load_scenario.py` loads a scenario from its registered package with Lyra's
+local runner, on this machine: the plan job (`reimagina_load_plan`), then the load
+job it describes (`reimagina_baseline_load` for a baseline, `reimagina_child_load`
+for a child). A baseline loads its whole package; a child loads its changes package
+over its base's, so load the base first and create the child after.
+
+```sh
+# dry run: the plan (added, edited and removed per catalog) and the counts
+uv run python scripts/load_scenario.py SCENARIO
+# write it
+REIMAGINA_PACKAGE_ACCOUNT=reimaginaurbanostorage \
+  uv run python scripts/load_scenario.py SCENARIO --apply
+```
+
+It prints the database it uses (host, port and name) first. It needs
+`REIMAGINA_POSTGRES_DSN` (read from `deploy/.env` when not set) and reads
+`az://` packages as the worker does (`REIMAGINA_PACKAGE_ACCOUNT`, then
+`REIMAGINA_PACKAGE_SAS_TOKEN` or `az login`).
+
+### The load contract (for an API)
+
+An API that launches loads on a Lyra server runs the same two jobs
+(`ingestion/load_job.py`):
+
+1. `POST /jobs` with `{"metric": "reimagina_load_plan", "parameters":
+   {"scenario_id": S}}`. Its result has three tables:
+   - `reimagina_load_plan_summary`: one row per catalog (`input`, `provider`,
+     `element_type`, `present`, `elements`, `added`, `updated`, `removed`);
+   - `reimagina_load_plan_ids`: `input`, `provider`, `record_id`;
+   - `reimagina_load_plan_interventions`: `catalog`, `intervention_id`, `revision`,
+     `action` (`add` or `remove`), `record_id`, `row` (the added record as JSON).
+2. `POST /jobs` with what `load_job.load_request` builds from those tables:
+   `metric` (`reimagina_child_load` when the scenario has a parent, else
+   `reimagina_baseline_load`), `parameters` (`project_id`, `scenario_id`, `catalogs`:
+   the summary's `present` element types, and optionally `dry_run`), `inputs` (one
+   per summary row: `{"provider", "ids"}` with its `record_id`s) and `interventions`
+   (one per `catalog`, `intervention_id` and `revision`: `{"id", "catalog",
+   "revision", "add": [rows], "remove": [record_ids]}`).
+
+`tests/contracts/load_request.json` is the example to test an API against: for a
+baseline and a child, the plan job's request, its result tables as JSON records (as
+Lyra's HTTP result gives them) and the load request built from them. The same
+`plan_result` must give the same `load_request`; `tests/test_load_job.py` checks it
+here and that the example has the plan job's tables and columns.
+`scripts/load_scenario.py --request-out request.json` writes the second request for
+a real scenario. Until Lyra can select a whole
+catalog or read interventions by reference, the ids and the added records travel in
+the request, so this only suits small cities.

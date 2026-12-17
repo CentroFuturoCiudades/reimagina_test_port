@@ -5,16 +5,18 @@
 blocks, and each composite of composite_config.yaml on its elements. The scenario
 writer registers the rows of the keys it writes too (``register_indicators``,
 ``composites.catalog``), so an indicator added to the plugin does not wait for the
-next baseline. A row already there is left
-as it is (``ON CONFLICT DO NOTHING``): the
-API's migrations own existing rows, so an existing enum without a value the
-baseline uses still fails the contract check. Types, units and names follow the
+next baseline. A row already there keeps its type, unit and status (``ON CONFLICT
+DO NOTHING``); only an active enum with ``enum_values`` gets the plugin's values it
+lacks, appended (the API's migrations seeded ``lot.land_use`` without
+``industrial``, and since its ``938e211`` the pipeline registers the attributes).
+A value outside the plugin's list still fails the contract check. Types, units and names follow the
 API's seed (alembic ``c8e1a4d92f37``) and ``urban_fabric.md``.
 
 ``element_type`` is the API's enum: a type the baseline writes and the enum lacks
 fails, naming it, instead of being added here.
 """
 
+import logging
 from collections.abc import Iterable, Mapping
 
 import psycopg
@@ -36,6 +38,8 @@ from reimagina_test_port.ingestion.crosswalk import (
 )
 from reimagina_test_port.scenario.contract import ContractError, returned
 from reimagina_test_port.scenario.source import SCHEMA
+
+logger = logging.getLogger(__name__)
 
 # (element_type, key) -> (value_type, enum_values, unit), where the plugin's kind
 # ("number" or "text") is not enough.
@@ -194,6 +198,25 @@ _INSERT_ATTRIBUTE = sql.SQL(
     element_type=sql.Identifier(SCHEMA, "element_type"),
     value_type=sql.Identifier(SCHEMA, "attribute_value_type"),
 )
+# An existing enum gets the plugin's values it lacks, appended in the plugin's
+# order; none is removed. Without enum_values it restricts nothing (the contract),
+# so it stays as it is, and so do deprecated rows and other value types.
+_EXTEND_ENUM = sql.SQL(
+    """
+    UPDATE {table} SET
+        enum_values = enum_values || ARRAY(
+            SELECT v FROM unnest(%(values)s::text[]) WITH ORDINALITY AS t(v, i)
+            WHERE v <> ALL(enum_values) ORDER BY i
+        )
+    WHERE element_type = %(element_type)s::{element_type} AND key = %(key)s
+        AND value_type = 'enum' AND status = 'active'
+        AND enum_values IS NOT NULL AND NOT %(values)s::text[] <@ enum_values
+    RETURNING id
+    """
+).format(
+    table=sql.Identifier(SCHEMA, "attribute_catalog"),
+    element_type=sql.Identifier(SCHEMA, "element_type"),
+)
 _INSERT_INDICATOR = sql.SQL(
     """
     INSERT INTO {table} (element_type, key, name, unit, value_type, scope, job_code)
@@ -254,6 +277,10 @@ def upsert(
 ) -> dict[str, int]:
     """Add the missing catalog rows; returns ``attributes_added``, ``indicators_added``.
 
+    An existing enum also gets the plugin's values it lacks (an older catalog, as
+    the API's migration of ``lot.land_use`` without ``industrial``); the other
+    existing rows stay as they are.
+
     Raises:
         ContractError: when ``element_type`` lacks a type of ``attributes``.
     """
@@ -270,6 +297,13 @@ def upsert(
     for row in attribute_rows(attributes):
         cur.execute(_INSERT_ATTRIBUTE, row)
         added["attributes_added"] += cur.fetchone() is not None
+        element_type, key, _, enum, _ = row
+        if enum:
+            cur.execute(
+                _EXTEND_ENUM, {"element_type": element_type, "key": key, "values": enum}
+            )
+            if cur.fetchone() is not None:
+                logger.info("attribute_catalog: %s.%s enum extended", element_type, key)
     for row in indicator_rows():
         cur.execute(_INSERT_INDICATOR, row)
         added["indicators_added"] += cur.fetchone() is not None

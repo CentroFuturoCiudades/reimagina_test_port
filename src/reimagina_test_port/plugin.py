@@ -15,6 +15,7 @@ Production (``create_plugin``) runs over Reimagina scenarios; the snapshot graph
 from lyra.sdk import PluginDefinition
 
 from reimagina_test_port import snapshot
+from reimagina_test_port.catalogs import lyra_adapter
 from reimagina_test_port.common.nodes import geometry_crs
 from reimagina_test_port.common.vocabulary import DESTINATION_COVERAGE_M
 from reimagina_test_port.indicators.accessibility.nodes import accessibility_metric
@@ -28,14 +29,21 @@ from reimagina_test_port.indicators.population_access.nodes import (
 from reimagina_test_port.indicators.public_space import nodes as public_space_nodes
 from reimagina_test_port.indicators.streets import nodes as streets_nodes
 from reimagina_test_port.indicators.walkability import nodes as walkability_nodes
+from reimagina_test_port.ingestion import load_nodes
 from reimagina_test_port.ingestion import nodes as ingestion_nodes
 from reimagina_test_port.scenario import nodes as scenario_nodes
 from reimagina_test_port.scenario import source as scenario_source
 
 
 def create_plugin() -> PluginDefinition:
-    """Production graph over Reimagina scenarios; registers without connecting."""
+    """Production graph over Reimagina scenarios; registers without connecting.
+
+    Includes the load metrics and their package providers (one resource per
+    catalog): their only setting, the cache directory, is optional
+    (``REIMAGINA_PACKAGE_CACHE``), so the deployment's ``lyra.toml`` needs no
+    ``[resources]``."""
     return PluginDefinition(
+        resources=lyra_adapter.resources(),
         metrics=[
             scenario_nodes.scenario_dataset,
             scenario_nodes.scenario_pois,
@@ -90,7 +98,8 @@ def create_plugin() -> PluginDefinition:
             ingestion_nodes.street_network,
             ingestion_nodes.street_network_tables,
             ingestion_nodes.street_network_write,
-        ]
+            *load_nodes.LOAD_METRICS,
+        ],
     )
 
 

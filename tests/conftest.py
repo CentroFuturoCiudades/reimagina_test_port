@@ -1,6 +1,7 @@
 """All tests are isolated from service and network connections.
 
-Tests marked ``postgis`` may connect, and only to ``REIMAGINA_TEST_DSN``.
+Tests marked ``postgis`` may connect, and only to ``REIMAGINA_TEST_DSN``; those marked
+``azurite``, only to ``REIMAGINA_TEST_AZURITE`` (the Azure Storage emulator).
 """
 
 import socket
@@ -15,7 +16,10 @@ def no_services(request, monkeypatch, tmp_path):
             "External service access is forbidden; mock the acquisition boundary"
         )
 
-    if request.node.get_closest_marker("postgis") is None:
+    allowed = request.node.get_closest_marker(
+        "postgis"
+    ) or request.node.get_closest_marker("azurite")
+    if allowed is None:
         for name in ("connect", "connect_ex", "sendto"):
             monkeypatch.setattr(socket.socket, name, forbidden)
         for name in ("create_connection", "getaddrinfo"):
