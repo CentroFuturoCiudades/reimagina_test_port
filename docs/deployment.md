@@ -327,7 +327,8 @@ tables when it wrote anything. A child is created once its base is loaded, and i
 that needs loading but has forks is reported as `blocked`: it never deletes forks.
 Indicator runs are `job_run` rows (`job_name` `reimagina_scenario_write`,
 `execution_name` `test_port:<code hash>`). A database lock keeps two runs from
-overlapping. It does not read `deploy/.env` (`REIMAGINA_POSTGRES_DSN` must be set).
+overlapping: the second waits for the first (up to 15 minutes; a deploy starts
+two revisions in a row, and the first one's run dies with it). It does not read `deploy/.env` (`REIMAGINA_POSTGRES_DSN` must be set).
 
 ### Default projects in dev
 

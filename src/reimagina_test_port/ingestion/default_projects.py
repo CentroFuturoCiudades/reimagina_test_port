@@ -26,12 +26,14 @@ At the end, if anything was written, the element and indicator tables are
 analyzed. A baseline whose package changed but that already has forks is
 ``blocked``: loading it would need its forks deleted first, which this never does.
 Nothing is written in a dry run. Runs take a lock in the database: a second run
-at the same time does nothing.
+at the same time waits for the first (up to ``LOCK_WAIT_SECONDS``), then finds
+done what it did.
 """
 
 import hashlib
 import logging
 import tempfile
+import time
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -66,6 +68,11 @@ FAILED = "failed"  # a step failed
 INDICATORS_METRIC = "reimagina_scenario_write"
 NETWORK_METRIC = "reimagina_street_network_write"
 LOCK_NAME = "reimagina_default_projects"
+# How long a run waits for another one to finish. A deploy starts two revisions in
+# a row: the first one's run dies with it and its lock goes with its connection,
+# seconds later; the second one's run must wait for it instead of giving up.
+LOCK_WAIT_SECONDS = 15 * 60
+_LOCK_POLL_SECONDS = 5
 _PACKAGE = Path(__file__).resolve().parents[1]
 # What does not change the indicators: loading, packages and these modules.
 _NOT_INDICATORS = ("ingestion", "catalogs", "local.py", "snapshot.py")
@@ -272,6 +279,7 @@ def ensure(
     h5_uri: Callable[[str, Path], str] | None = None,
     dsn: str | None = None,
     storage_options: Mapping[str, Any] | None = None,
+    lock_wait: float = LOCK_WAIT_SECONDS,
 ) -> list[Step]:
     """Bring the template's projects up to date; what was (or, in a dry run, would
     be) done, one step per project and per scenario.
@@ -279,7 +287,8 @@ def ensure(
     ``users`` maps an email to its role on each project (admin, editor or viewer);
     every user must exist. ``load``, ``indicators`` and ``network`` run the jobs
     (default: with Lyra here), ``h5_uri`` gives where a network file's H5 goes
-    from this machine; ``storage_options`` reads the template's files.
+    from this machine; ``storage_options`` reads the template's files. A run
+    waits up to ``lock_wait`` seconds for another one to finish.
     """
     run = _Run(
         template=template,
@@ -295,10 +304,15 @@ def ensure(
         options=storage_options,
     )
     with psycopg.connect(run.dsn, autocommit=True) as lock:
-        if apply and not _value(
-            lock, sql.SQL("SELECT pg_try_advisory_lock(hashtext(%s))"), (LOCK_NAME,)
-        ):
-            return [Step("*", None, [BLOCKED], "another run holds the lock")]
+        if apply and not _acquire(lock, lock_wait):
+            return [
+                Step(
+                    "*",
+                    None,
+                    [BLOCKED],
+                    f"another run held the lock for {lock_wait:.0f} s",
+                )
+            ]
         try:
             steps: list[Step] = []
             for project in template.projects:
@@ -311,6 +325,21 @@ def ensure(
                 lock.execute(
                     sql.SQL("SELECT pg_advisory_unlock(hashtext(%s))"), (LOCK_NAME,)
                 )
+
+
+def _acquire(conn: psycopg.Connection, wait: float) -> bool:
+    """Take the runs' lock, waiting up to ``wait`` seconds for another run."""
+    deadline = time.monotonic() + wait
+    query = sql.SQL("SELECT pg_try_advisory_lock(hashtext(%s))")
+    waited = False
+    while not _value(conn, query, (LOCK_NAME,)):
+        if time.monotonic() >= deadline:
+            return False
+        if not waited:
+            logger.info("another run holds the lock: waiting up to %.0f s", wait)
+            waited = True
+        time.sleep(_LOCK_POLL_SECONDS)
+    return True
 
 
 def _analyze(dsn: str) -> None:
