@@ -9,10 +9,10 @@ is ``"kind": "changes"``: one row per element it adds, edits or deletes (``op``)
 named by its database id (``element_id``, ``parent_element_id``, UUIDs); a catalog it
 lacks is its base's. ``catalogs.apply`` applies it to the base's package.
 
-A folder without a manifest (the ones made before it existed) is read by the
-catalogs' default file names, with a warning. The result is the validated tables, a
-structured report (errors stop a load; warnings do not) and the package's content
-hash, which names it in Lyra and in the blob storage.
+A folder without ``manifest.json`` is an error. Nothing is converted: what does not
+meet the contract is reported. The result is the validated tables, a structured
+report (errors stop a load; warnings do not) and the package's content hash, which
+names it in Lyra and in the blob storage.
 
 What Lyra's schemas do not check is checked here: ids across catalogs, parents,
 vocabularies and ranges.
@@ -35,7 +35,6 @@ import shapely
 
 from reimagina_test_port.catalogs.contracts import CATALOGS, ORDER, Catalog
 from reimagina_test_port.catalogs.ids import DATABASE_ID, element_uuid
-from reimagina_test_port.ingestion import crosswalk
 
 MANIFEST = "manifest.json"
 FORMAT = 1
@@ -171,55 +170,13 @@ class Package:
 # ------------------------------------------------------------------- manifest
 
 
-def build_manifest(folder: Path, name: str) -> dict[str, Any]:
-    """A manifest for a folder with the default file names; ``write_manifest`` saves it."""
-    return {
-        "format": FORMAT,
-        "name": name,
-        "catalogs": {
-            element_type: catalog.filename
-            for element_type, catalog in CATALOGS.items()
-            if (folder / catalog.filename).exists()
-        },
-    }
-
-
-def write_manifest(folder: Path, name: str) -> Path:
-    path = folder / MANIFEST
-    path.write_text(json.dumps(build_manifest(folder, name), indent=2) + "\n")
-    return path
-
-
-def write_changes(
-    tables: Mapping[str, gpd.GeoDataFrame], folder: Path, name: str
-) -> Path:
-    """A changes package in ``folder``: one GeoParquet per catalog with rows and a
-    manifest of kind ``changes``. Returns the folder."""
-    folder.mkdir(parents=True, exist_ok=True)
-    catalogs = {}
-    for element_type in ORDER:
-        table = tables.get(element_type)
-        if table is None or not len(table):
-            continue
-        filename = CATALOGS[element_type].filename
-        table.to_parquet(folder / filename)
-        catalogs[element_type] = filename
-    manifest = {"format": FORMAT, "kind": CHANGES, "name": name, "catalogs": catalogs}
-    (folder / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
-    return folder
-
-
 def _manifest(folder: Path, report: Report) -> dict[str, Any] | None:
     path = folder / MANIFEST
     if not path.exists():
         report.add(
-            "warning",
-            "no_manifest",
-            None,
-            "no manifest.json: the catalogs' default file names are used",
-            count=1,
+            "error", "no_manifest", None, "the package has no manifest.json", count=1
         )
-        return build_manifest(folder, folder.name)
+        return None
     try:
         manifest = json.loads(path.read_text())
     except ValueError as exc:
@@ -319,19 +276,13 @@ def read_package(
     source: str | Path,
     *,
     vocabularies: Mapping[tuple[str, str], tuple[str, ...]] | None = None,
-    on_orphans: Literal["error", "drop"] = "error",
-    clear_unknown_values: bool = False,
-    upgrade_legacy: bool = False,
     repair_geometries: bool = False,
 ) -> Package:
     """Read, normalize and validate the package at ``source`` (folder or zip).
 
     ``vocabularies`` replaces a catalog's closed vocabularies, as ``{(element_type,
-    attribute): values}`` (the database's ``attribute_catalog``). With ``on_orphans="drop"``
-    elements whose parent is absent are dropped (children too) and reported as a
-    warning; with ``clear_unknown_values`` a value outside its vocabulary is emptied
-    and reported as a warning. ``upgrade_legacy`` fixes what folders made before the
-    current vocabularies hold (``manufacturing`` split by SCIAN sector), as a warning.
+    attribute): values}`` (the database's ``attribute_catalog``). An element whose
+    parent is not in the package and a value outside its vocabulary are errors.
     A geometry that is not valid (self-intersections: Lyra refuses it) is an error;
     with ``repair_geometries`` it is made valid (keeping the polygonal parts) and
     reported as a warning.
@@ -342,29 +293,14 @@ def read_package(
     if path.suffix.lower() == ".zip":
         with tempfile.TemporaryDirectory(prefix="package_") as tmp:
             return _read_folder(
-                _extract(path, Path(tmp)),
-                vocabularies,
-                on_orphans,
-                clear_unknown_values,
-                upgrade_legacy,
-                repair_geometries,
+                _extract(path, Path(tmp)), vocabularies, repair_geometries
             )
-    return _read_folder(
-        path,
-        vocabularies,
-        on_orphans,
-        clear_unknown_values,
-        upgrade_legacy,
-        repair_geometries,
-    )
+    return _read_folder(path, vocabularies, repair_geometries)
 
 
 def _read_folder(
     folder: Path,
     vocabularies: Mapping[tuple[str, str], tuple[str, ...]] | None,
-    on_orphans: str,
-    clear_unknown: bool,
-    upgrade_legacy: bool,
     repair_geometries: bool = False,
 ) -> Package:
     report = Report()
@@ -411,17 +347,10 @@ def _read_folder(
         if kind == CHANGES:
             table = _normalize_changes(catalog, frame, report)
             if table is not None:
-                _check_changes(
-                    catalog,
-                    table,
-                    vocabularies,
-                    clear_unknown,
-                    report,
-                    repair_geometries,
-                )
+                _check_changes(catalog, table, vocabularies, report, repair_geometries)
                 tables[element_type] = table
             continue
-        table = _normalize(catalog, frame, report, upgrade_legacy)
+        table = _normalize(catalog, frame, report)
         if table is not None:
             tables[element_type] = table
 
@@ -432,14 +361,9 @@ def _read_folder(
         )
     for element_type, table in list(tables.items()):
         _check_table(
-            CATALOGS[element_type],
-            table,
-            vocabularies,
-            clear_unknown,
-            report,
-            repair_geometries,
+            CATALOGS[element_type], table, vocabularies, report, repair_geometries
         )
-    _check_relations(tables, on_orphans, report)
+    _check_relations(tables, report)
     report.counts = {t: len(table) for t, table in tables.items()}
     return Package(manifest["name"], _content_hash(files), tables, report, files)
 
@@ -466,11 +390,10 @@ def _json_text(value: Any) -> Any:
 
 
 # Folders made before manufacturing was split by SCIAN sector (31, 32, 33).
-MANUFACTURING = dict(zip(("31", "32", "33"), crosswalk.MANUFACTURING_CATEGORIES))
 
 
 def _normalize(
-    catalog: Catalog, frame: gpd.GeoDataFrame, report: Report, upgrade_legacy: bool
+    catalog: Catalog, frame: gpd.GeoDataFrame, report: Report
 ) -> gpd.GeoDataFrame | None:
     """The table in EPSG:4326 with the identity and attribute columns, nulls for the
     optional ones the file lacks. Structural problems are reported and the table
@@ -527,19 +450,6 @@ def _normalize(
         table["scian_sector"] = table["scian_sector"].where(
             table["scian_sector"].notna(), derived.astype(object)
         )
-    if upgrade_legacy and element_type == "establishment":
-        old = table["category"] == "manufacturing"
-        if old.any():
-            table.loc[old, "category"] = table.loc[old, "scian_sector"].map(
-                MANUFACTURING
-            )
-            report.add(
-                "warning",
-                "legacy_upgraded",
-                element_type,
-                "category 'manufacturing' split by SCIAN sector",
-                table["id"][old],
-            )
     keep = ["id", "parent_id", "source_record_ref", *catalog.attributes, "geometry"]
     return gpd.GeoDataFrame(table[keep], geometry="geometry", crs=CRS)
 
@@ -668,7 +578,6 @@ def _check_changes(
     catalog: Catalog,
     table: gpd.GeoDataFrame,
     vocabularies: Mapping[tuple[str, str], tuple[str, ...]] | None,
-    clear_unknown: bool,
     report: Report,
     repair_geometries: bool,
 ) -> None:
@@ -751,7 +660,7 @@ def _check_changes(
             f"geometries other than {sorted(catalog.geometry_types)}",
             ids[wrong],
         )
-    _check_values(catalog, table, vocabularies, clear_unknown, report)
+    _check_values(catalog, table, vocabularies, report)
 
 
 # ------------------------------------------------------------------- checking
@@ -807,7 +716,6 @@ def _check_table(
     catalog: Catalog,
     table: gpd.GeoDataFrame,
     vocabularies: Mapping[tuple[str, str], tuple[str, ...]] | None,
-    clear_unknown: bool,
     report: Report,
     repair_geometries: bool = False,
 ) -> None:
@@ -864,14 +772,13 @@ def _check_table(
             f"geometries other than {sorted(catalog.geometry_types)}",
             ids[wrong],
         )
-    _check_values(catalog, table, vocabularies, clear_unknown, report)
+    _check_values(catalog, table, vocabularies, report)
 
 
 def _check_values(
     catalog: Catalog,
     table: gpd.GeoDataFrame,
     vocabularies: Mapping[tuple[str, str], tuple[str, ...]] | None,
-    clear_unknown: bool,
     report: Report,
 ) -> None:
     """Ranges and closed vocabularies of the values present (nulls pass)."""
@@ -900,28 +807,16 @@ def _check_values(
         if not len(unknown):
             continue
         shown = sorted({str(v) for v in values.loc[unknown]})
-        if clear_unknown:
-            table[key] = values.where(~values.index.isin(unknown), None)
-            report.add(
-                "warning",
-                "value_cleared",
-                element_type,
-                f"{key} outside its catalog, written empty: {shown[:EXAMPLES]}",
-                ids[unknown],
-            )
-        else:
-            report.add(
-                "error",
-                "value_not_in_catalog",
-                element_type,
-                f"{key} outside its catalog: {shown[:EXAMPLES]}",
-                ids[unknown],
-            )
+        report.add(
+            "error",
+            "value_not_in_catalog",
+            element_type,
+            f"{key} outside its catalog: {shown[:EXAMPLES]}",
+            ids[unknown],
+        )
 
 
-def _check_relations(
-    tables: dict[str, gpd.GeoDataFrame], on_orphans: str, report: Report
-) -> None:
+def _check_relations(tables: dict[str, gpd.GeoDataFrame], report: Report) -> None:
     seen: dict[str, str] = {}
     shared: list[str] = []
     for element_type in ORDER:
@@ -957,18 +852,7 @@ def _check_relations(
         orphan = table.index[
             table["parent_id"].notna() & ~table["parent_id"].isin(known)
         ]
-        if not len(orphan):
-            continue
-        if on_orphans == "drop":
-            report.add(
-                "warning",
-                "orphan_dropped",
-                element_type,
-                f"dropped: their {catalog.parent_type} is not in the package",
-                table["id"][orphan],
-            )
-            tables[element_type] = table.drop(index=orphan)
-        else:
+        if len(orphan):
             report.add(
                 "error",
                 "orphan",

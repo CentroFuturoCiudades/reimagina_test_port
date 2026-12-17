@@ -12,17 +12,14 @@ id, marked ``@<uuid>`` (``ids.database_id``).
 - ``add`` adds the element; its parent is an element of the base or one it adds.
 
 The result has only the catalogs that change (the package's and those a cascade
-reaches); ``catalogs.changes.diff`` then finds the same changes as from a full
-package, and the rest of the load does not know the difference.
+reaches); ``catalogs.changes.diff`` then finds the child's changes against its base.
 """
 
-import math
 from collections.abc import Mapping
 
 import geopandas as gpd
 import pandas as pd
 
-from reimagina_test_port.catalogs.changes import diff
 from reimagina_test_port.catalogs.contracts import CATALOGS, ORDER
 from reimagina_test_port.catalogs.ids import database_id, element_uuid
 
@@ -121,15 +118,6 @@ def apply_changes(
     if problems:
         raise ChangesError(problems)
     return out
-
-
-def _is_null(value) -> bool:
-    """A missing value: None, NaN or an empty geometry."""
-    if value is None or value is pd.NA:
-        return True
-    if isinstance(value, float):
-        return math.isnan(value)
-    return bool(getattr(value, "is_empty", False))
 
 
 def _parent_ids(
@@ -233,116 +221,3 @@ def _target(
         ignore_index=True,
     )
     return gpd.GeoDataFrame(combined, geometry="geometry", crs=4326)
-
-
-# --------------------------------------------------------------- the way there
-
-
-def added_uuid(project_id: str, element_type: str, location_id: str) -> str:
-    """A database id for an element a child adds, stable across runs and never one
-    of the base's (``element_uuid`` of ``+<id>``)."""
-    return element_uuid(project_id, element_type, "+" + location_id)
-
-
-def changes_between(
-    base: Mapping[str, gpd.GeoDataFrame],
-    target: Mapping[str, gpd.GeoDataFrame],
-    project_id: str,
-) -> dict[str, gpd.GeoDataFrame]:
-    """The changes package's tables (``element_id``, ``op``, ``parent_element_id``,
-    ...) that turn the base package into ``target`` (a whole city, package ids), for
-    the catalogs of ``target``.
-
-    An added element gets ``added_uuid``; an edit carries only what changed.
-
-    Raises:
-        ChangesError: ``target`` empties a value of an element of the base (an
-            attribute, its geometry or its parent). An edit cannot: give it a value
-            in ``target`` instead.
-    """
-    changes = diff(base, target)
-    changes.raise_for_problems()
-    problems: list[str] = []
-    new_ids: dict[str, dict[str, str]] = {}
-    for element_type, catalog in changes.catalogs.items():
-        if catalog.changed:
-            rows = catalog.update.set_index("id")
-            emptied = sorted(
-                f"{i} ({', '.join(c for c in columns if _is_null(rows.loc[i, c]))})"
-                for i, columns in catalog.changed.items()
-                if any(_is_null(rows.loc[i, c]) for c in columns)
-            )
-            _problem(
-                problems,
-                emptied,
-                f"{element_type}(s) of the base with an emptied value, which an edit "
-                "cannot do (give them a value)",
-            )
-        new_ids[element_type] = {
-            i: added_uuid(project_id, element_type, i) for i in catalog.add["id"]
-        }
-    if problems:
-        raise ChangesError(problems)
-
-    def parent_uuid(element_type: str, value):
-        parent_type = CATALOGS[element_type].parent_type
-        if parent_type is None or value is None:
-            return None
-        if value in new_ids.get(parent_type, {}):
-            return new_ids[parent_type][value]
-        return element_uuid(project_id, parent_type, value)
-
-    out = {}
-    for element_type, catalog in changes.catalogs.items():
-        attributes = list(CATALOGS[element_type].attributes)
-        adds, updates, removes = catalog.add, catalog.update, catalog.remove
-        rows = []
-        for record in adds.to_dict("records"):
-            rows.append(
-                {
-                    **{k: record[k] for k in attributes},
-                    "element_id": new_ids[element_type][record["id"]],
-                    "op": "add",
-                    "parent_element_id": parent_uuid(element_type, record["parent_id"]),
-                    "source_record_ref": record["source_record_ref"],
-                    "geometry": record["geometry"],
-                }
-            )
-        for record in updates.to_dict("records"):
-            columns = catalog.changed[record["id"]]
-            rows.append(
-                {
-                    **{k: record[k] if k in columns else None for k in attributes},
-                    "element_id": element_uuid(project_id, element_type, record["id"]),
-                    "op": "edit",
-                    "parent_element_id": parent_uuid(element_type, record["parent_id"])
-                    if "parent_id" in columns
-                    else None,
-                    "source_record_ref": None,
-                    "geometry": record["geometry"] if "geometry" in columns else None,
-                }
-            )
-        for identifier in removes:
-            rows.append(
-                {
-                    **dict.fromkeys(attributes),
-                    "element_id": element_uuid(project_id, element_type, identifier),
-                    "op": "delete",
-                    "parent_element_id": None,
-                    "source_record_ref": None,
-                    "geometry": None,
-                }
-            )
-        columns = [
-            "element_id",
-            "element_type",
-            "op",
-            "parent_element_id",
-            "source_record_ref",
-            *attributes,
-            "geometry",
-        ]
-        frame = pd.DataFrame(rows).reindex(columns=columns)
-        frame["element_type"] = element_type
-        out[element_type] = gpd.GeoDataFrame(frame, geometry="geometry", crs=4326)
-    return out

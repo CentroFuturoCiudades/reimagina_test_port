@@ -6,11 +6,12 @@ from pathlib import Path
 
 import geopandas as gpd
 import pytest
+from package_fixtures import changes_between, write_changes, write_manifest
 from shapely.geometry import Point, Polygon, box
 
 from reimagina_test_port.catalogs import contracts, package
 from reimagina_test_port.catalogs.ids import element_uuid
-from reimagina_test_port.catalogs.package import read_package, write_manifest
+from reimagina_test_port.catalogs.package import read_package
 
 CRS = "EPSG:4326"
 
@@ -214,16 +215,6 @@ def test_orphans_and_missing_parents(tmp_path):
     orphan = edit(source["lots"], parent_id=["b1", "b1", "gone"])
     folder = build(tmp_path / "p", lots=orphan)
     assert errors(folder) == {"orphan"}
-    # Dropped: the lot, and the establishments of that lot, with a warning.
-    result = read_package(folder, on_orphans="drop")
-    assert result.report.ok
-    assert result.report.codes("warning") >= {"orphan_dropped"}
-    assert result.report.counts == {
-        "block": 2,
-        "lot": 2,
-        "amenity": 1,
-        "establishment": 0,
-    }
     # A lot with no parent_id at all.
     parentless = edit(source["lots"], parent_id=["b1", None, "b2"])
     assert "missing_parent_id" in errors(build(tmp_path / "q", lots=parentless))
@@ -234,9 +225,6 @@ def test_vocabularies_and_ranges(tmp_path):
     odd = edit(source["lots"], land_use=["single_family", "castle", "commerce"])
     folder = build(tmp_path / "p", lots=odd)
     assert errors(folder) == {"value_not_in_catalog"}
-    cleared = read_package(folder, clear_unknown_values=True)
-    assert cleared.report.ok and "value_cleared" in cleared.report.codes("warning")
-    assert cleared.tables["lot"]["land_use"].isna().tolist() == [False, True, False]
     # The database's own catalog can replace the static one.
     allowed = {("lot", "land_use"): ("single_family", "castle", "commerce")}
     assert read_package(folder, vocabularies=allowed).report.ok
@@ -283,21 +271,16 @@ def test_invalid_geometries_can_be_repaired(tmp_path):
     assert table.geometry.iloc[0].equals(source["lots"].geometry.iloc[0])
 
 
-def test_legacy_manufacturing(tmp_path):
+def test_an_old_category_is_an_error(tmp_path):
+    """Packages made before ``manufacturing`` was split by SCIAN sector are not
+    converted: the category is outside the vocabulary."""
     source = tables_of(build(tmp_path / "x"))
     old = edit(
         source["establishments"],
         category=["manufacturing", "pharmacy"],
         scian_code=["311811", "464111"],
     )
-    folder = build(tmp_path / "p", establishments=old)
-    assert errors(folder) == {"value_not_in_catalog"}
-    result = read_package(folder, upgrade_legacy=True)
-    assert result.report.ok
-    assert result.tables["establishment"]["category"].tolist() == [
-        "manufacturing_food_textile",
-        "pharmacy",
-    ]
+    assert errors(build(tmp_path / "p", establishments=old)) == {"value_not_in_catalog"}
 
 
 # -------------------------------------------------------------------- manifest
@@ -322,12 +305,9 @@ def test_manifest_problems(base):
     assert errors(base) == {"bad_manifest"}
 
 
-def test_a_folder_without_manifest_is_read_with_a_warning(base):
+def test_a_folder_without_manifest_is_an_error(base):
     (base / "manifest.json").unlink()
-    result = read_package(base)
-    assert result.report.ok
-    assert result.report.codes("warning") == {"no_manifest"}
-    assert result.name == base.name
+    assert errors(base) == {"no_manifest"}
 
 
 def test_a_zip(base, tmp_path):
@@ -375,9 +355,6 @@ def test_ids_belong_to_the_project(base):
 def changes_folder(base: Path, target: Path, folder: Path, project_id: str) -> Path:
     """The changes package that turns the full package ``base`` into ``target`` (a
     whole city with the same ids), by ``project_id``'s database ids."""
-    from reimagina_test_port.catalogs.apply import changes_between
-    from reimagina_test_port.catalogs.package import write_changes
-
     tables = changes_between(
         read_package(base).tables, read_package(target).tables, project_id
     )

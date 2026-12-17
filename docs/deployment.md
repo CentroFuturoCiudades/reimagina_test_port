@@ -181,24 +181,26 @@ A catalog it does not list is the base's. Each file has one row per element:
   ids, so a changes package only applies to the project it was made for. What it adds
   keeps its `element_id`.
 - An `edit` changes only the values that come, as the API's `attribute_delta`: an
-  empty value, geometry or parent leaves the base's. It cannot empty an attribute:
-  give it a value. (Deleting and adding the element again would also delete what
-  hangs from it.)
+  empty value, geometry or parent leaves the base's, so it cannot empty an attribute.
 - A `delete` removes what hangs from the element too (a block's lots, a lot's
   amenities and establishments), as the API deletes in a fork.
 - The geometry may be GeoParquet or WKB in a plain parquet (read as EPSG:4326).
 
 The plan job applies it to the base's package (`catalogs/apply.py`) and refuses an
 id the base lacks or already has, a parent that does not exist, or an element added
-or moved under one it deletes. `scripts/changes_package.py BASE CHILD --project P
---out DIR` makes one from a child's whole city (with the base's ids); it stops if
-the city empties a value of an element of the base.
+or moved under one it deletes.
+
+Packages are taken as they come: nothing is converted or repaired on load. A
+package without `manifest.json`, a value outside its vocabulary, an element whose
+parent is not there or an invalid geometry is an error in the package's report.
+The only value filled in is an establishment's `scian_sector`, from its
+`scian_code`, when the file has none.
 
 ### Uploading a package by hand
 
 Until the API uploads to Azure itself, `scripts/upload_package.py` does what its
-upload and confirmation do: it validates the folder, copies the package (its
-catalog files and `manifest.json`) to
+upload and confirmation do: it validates the folder (which must have its
+`manifest.json`), copies the package (the manifest and its catalog files) to
 `az://projects/load-packages/<project>/scenarios/<scenario>/uploads/<package>/` and
 points the scenario's `scenario_file` row at it, with no hash (the load job records
 it). Then load the scenario (next section).

@@ -7,18 +7,18 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 import pytest
+from package_fixtures import changes_between, write_changes
 from shapely.geometry import Point, box
 from test_catalogs import build
 
 from reimagina_test_port.catalogs.apply import (
     ChangesError,
     apply_changes,
-    changes_between,
 )
 from reimagina_test_port.catalogs.changes import diff
 from reimagina_test_port.catalogs.contracts import CATALOGS
 from reimagina_test_port.catalogs.ids import element_uuid
-from reimagina_test_port.catalogs.package import read_package, write_changes
+from reimagina_test_port.catalogs.package import read_package
 
 PROJECT = "10000000-0000-0000-0000-000000000000"
 FILES = {c.filename: t for t, c in CATALOGS.items()}
@@ -253,7 +253,7 @@ def test_changes_that_do_not_fit_the_base_are_refused(tmp_path, base, files, mes
 
 
 def test_changes_between_two_cities_give_back_the_second(tmp_path, base):
-    """What ``scripts/changes_package.py`` writes applies back to the same city."""
+    """The tests' changes packages (``package_fixtures``) apply back to the city."""
     target = {t: table.copy() for t, table in base.items()}
     lots = target["lot"]
     lots.loc[lots["id"] == "l1", "land_use"] = "office"
@@ -275,17 +275,6 @@ def test_changes_between_two_cities_give_back_the_second(tmp_path, base):
 
     assert changed(applied) == changed(target)
     assert set(applied["lot"]["id"]) == {"l1", "l3"}
-
-
-def test_a_city_that_empties_a_value_is_refused(base):
-    """An edit cannot empty a value; writing it as a deletion plus an addition would
-    also delete, in cascade, what hangs from the element (l2's amenity)."""
-    target = {t: table.copy() for t, table in base.items()}
-    lots = target["lot"]
-    lots.loc[lots["id"] == "l2", "cos"] = None
-    lots.loc[lots["id"] == "l1", "land_use"] = "office"  # a valid edit alongside
-    with pytest.raises(ChangesError, match=r"1 lot\(s\).*emptied.*'l2 \(cos\)'"):
-        changes_between(base, target, PROJECT)
 
 
 def test_edits_of_several_elements_change_each_only_what_it_brings(tmp_path, base):

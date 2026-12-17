@@ -9,15 +9,12 @@ records the hash. ``ingestion.load_job.load_scenario`` (or an API's load) then
 loads the scenario.
 
 The package is validated here first, so a bad one never reaches the storage. Only
-the package's files go up: its catalog files and its ``manifest.json``, written
-from the folder's name when the folder has none (the package's name is the
-manifest's, and the remote folder is named after the package id).
+the package's files go up: its ``manifest.json`` and the catalog files it names
+(the remote folder is named after the package id).
 """
 
-import json
 import logging
 import os
-import tempfile
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -33,7 +30,6 @@ from reimagina_test_port.catalogs.package import (
     FULL,
     MANIFEST,
     Package,
-    build_manifest,
     read_package,
 )
 from reimagina_test_port.scenario.source import SCHEMA
@@ -94,12 +90,13 @@ def storage_options(env: Mapping[str, str] | None = None) -> dict[str, Any]:
     return package_cache.storage_options(env)
 
 
-def prepare(folder: Path, uri: str, **read_options: Any) -> Upload:
-    """Validate the package in ``folder``; raises ``PackageError`` when invalid."""
+def prepare(folder: Path, uri: str) -> Upload:
+    """Validate the package in ``folder`` (with its ``manifest.json``); raises
+    ``PackageError`` when invalid."""
     if not folder.is_dir():
         msg = f"{folder} is not a folder (zip packages: extract them first)."
         raise UploadError(msg)
-    package = read_package(folder, **read_options)
+    package = read_package(folder)
     package.report.raise_for_errors()
     return Upload(uri, package, (MANIFEST, *sorted(package.files)))
 
@@ -117,17 +114,9 @@ def upload(prepared: Upload, folder: Path, options: Mapping[str, Any]) -> None:
     if fs.exists(remote) and fs.ls(remote, detail=False):
         msg = f"{prepared.uri} already has files: use a new package id."
         raise UploadError(msg)
-    with tempfile.TemporaryDirectory() as tmp:
-        manifest = folder / MANIFEST
-        if not manifest.exists():
-            manifest = Path(tmp) / MANIFEST
-            manifest.write_text(
-                json.dumps(build_manifest(folder, prepared.package.name), indent=2)
-            )
-        for name in prepared.files:
-            source = manifest if name == MANIFEST else folder / name
-            fs.put_file(str(source), f"{remote}/{name}")
-            logger.info("uploaded %s", name)
+    for name in prepared.files:
+        fs.put_file(str(folder / name), f"{remote}/{name}")
+        logger.info("uploaded %s", name)
     uploaded = sorted(p.rsplit("/", 1)[-1] for p in fs.ls(remote, detail=False))
     if uploaded != sorted(prepared.files):
         msg = f"{prepared.uri} has {uploaded}, expected {sorted(prepared.files)}."

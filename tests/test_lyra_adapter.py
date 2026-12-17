@@ -10,11 +10,11 @@ import pandera.pandas as pa
 import pytest
 from lyra.runtime.local import LocalRunner
 from lyra.sdk import LocationDependency, MetricParameters, PluginDefinition, metric
+from package_fixtures import added_uuid
 from shapely.geometry import box
 from test_catalogs import build, changes_folder
 
 from reimagina_test_port.catalogs import lyra_adapter, package_cache
-from reimagina_test_port.catalogs.apply import added_uuid
 from reimagina_test_port.catalogs.contracts import CATALOGS
 from reimagina_test_port.catalogs.package import PackageError, read_package
 from reimagina_test_port.common.nodes import table_schema

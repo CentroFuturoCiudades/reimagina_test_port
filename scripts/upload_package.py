@@ -10,8 +10,7 @@
 
 Then load it with ``scripts/load_scenario.py``. The scenario must exist (a child,
 after its base is loaded). A baseline takes a full package and a child a changes
-package (``"kind": "changes"``; ``scripts/changes_package.py`` makes one from a whole
-city); ``--register`` checks it before uploading. Credentials: ``az login`` or the managed identity with Storage Blob Data
+package (``"kind": "changes"``); ``--register`` checks it before uploading. Credentials: ``az login`` or the managed identity with Storage Blob Data
 Contributor on the account, a SAS (REIMAGINA_PACKAGE_SAS_TOKEN) or, for Azurite,
 REIMAGINA_PACKAGE_CONNECTION_STRING. The hash is left empty, as the API leaves it:
 the load job records it.
@@ -46,11 +45,6 @@ def main() -> None:
         action="store_true",
         help="with --apply, write the scenario_file row (REIMAGINA_POSTGRES_DSN)",
     )
-    parser.add_argument(
-        "--upgrade-legacy",
-        action="store_true",
-        help="validate with the old 'manufacturing' category split (the worker does not)",
-    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.register and not args.apply:
@@ -62,9 +56,7 @@ def main() -> None:
         args.package_id or str(uuid.uuid4()),
         args.container,
     )
-    prepared = package_upload.prepare(
-        args.package, uri, upgrade_legacy=args.upgrade_legacy
-    )
+    prepared = package_upload.prepare(args.package, uri)
     package = prepared.package
     print(json.dumps(package.report.as_dict(), indent=2, default=str))
     print(f"{package.kind} package {package.name!r} {package.content_hash[:12]}")

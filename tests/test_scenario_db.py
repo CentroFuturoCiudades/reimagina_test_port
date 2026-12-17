@@ -20,6 +20,7 @@ import pytest
 from lyra.contracts.errors import MetricInputError
 from lyra.runtime.execution import GraphExecutionError
 from lyra.runtime.local import LocalRunner
+from package_fixtures import added_uuid, write_manifest
 from psycopg import conninfo, sql
 from shapely.geometry import LineString, Point, box
 from test_catalogs import build as build_package
@@ -27,11 +28,11 @@ from test_catalogs import changes_folder
 
 from reimagina_test_port import plugin
 from reimagina_test_port.catalogs import lyra_adapter, package_cache
-from reimagina_test_port.catalogs.apply import added_uuid, apply_changes
+from reimagina_test_port.catalogs.apply import apply_changes
 from reimagina_test_port.catalogs.changes import ChangeError
 from reimagina_test_port.catalogs.contracts import CATALOGS
 from reimagina_test_port.catalogs.ids import element_uuid
-from reimagina_test_port.catalogs.package import read_package, write_manifest
+from reimagina_test_port.catalogs.package import read_package
 from reimagina_test_port.common import lake, schema
 from reimagina_test_port.common.rules import LAND_USES
 from reimagina_test_port.indicators.accessibility import model as accessibility

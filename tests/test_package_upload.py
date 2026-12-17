@@ -2,12 +2,11 @@
 which account, and, with Azurite (``REIMAGINA_TEST_AZURITE``), that the worker reads
 back the same package."""
 
-import json
 import uuid
 
 import pytest
 from test_catalogs import build
-from test_package_storage import AZURITE, azurite, azurite_marker, needs_azurite
+from test_package_storage import azurite, azurite_marker, needs_azurite
 
 from reimagina_test_port.catalogs import package_cache, package_upload
 from reimagina_test_port.catalogs.package import MANIFEST, PackageError, read_package
@@ -79,20 +78,8 @@ def test_an_uploaded_package_is_read_back_the_same(azurite, tmp_path, monkeypatc
         package_upload.upload(prepared, folder, package_upload.storage_options())
 
 
-@needs_azurite
-@azurite_marker
-def test_a_folder_without_manifest_keeps_its_name(azurite, tmp_path):
+def test_a_folder_without_manifest_is_refused(tmp_path):
     folder = build(tmp_path / "condesa")
     (folder / MANIFEST).unlink()
-    local = read_package(folder)
-    uri = package_upload.upload_uri(P, S, str(uuid.uuid4()), azurite.container_name)
-    prepared = package_upload.prepare(folder, uri)
-    package_upload.upload(prepared, folder, package_upload.storage_options())
-
-    remote = uri.removeprefix(f"az://{azurite.container_name}/")
-    manifest = json.loads(azurite.download_blob(f"{remote}/{MANIFEST}").readall())
-    assert manifest["name"] == "condesa"
-    found = package_cache.materialize(uri, cache_dir=tmp_path / "cache")
-    # Not the remote folder's name (the package id): the ids' source refs match.
-    assert (found.name, found.content_hash) == ("condesa", local.content_hash)
-    assert AZURITE
+    with pytest.raises(PackageError):
+        package_upload.prepare(folder, package_upload.upload_uri(P, S, K))

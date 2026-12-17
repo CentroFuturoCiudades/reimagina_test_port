@@ -162,7 +162,6 @@ def materialize(
     content_hash: str | None = None,
     *,
     cache_dir: Path | None = None,
-    upgrade_legacy: bool = False,
     repair_geometries: bool = False,
     fetch: Callable[[str, Path], Path] | None = None,
 ) -> CachedPackage:
@@ -184,9 +183,7 @@ def materialize(
             local = (fetch or _fetch_azure)(text, Path(tmp))
         else:
             local = Path(text)
-        package = read_package(
-            local, upgrade_legacy=upgrade_legacy, repair_geometries=repair_geometries
-        )
+        package = read_package(local, repair_geometries=repair_geometries)
         package.report.raise_for_errors()
         if content_hash and package.content_hash != content_hash:
             msg = (
