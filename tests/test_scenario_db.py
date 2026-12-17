@@ -149,7 +149,16 @@ CREATE TABLE element_state_attribute_value (
 );
 CREATE TYPE indicator_catalog_status AS ENUM ('active', 'deprecated', 'suspended');
 CREATE TYPE indicator_scope AS ENUM ('diagnostic', 'scenario');
-CREATE TABLE job_run (id uuid PRIMARY KEY);
+CREATE TABLE job_run (
+    id uuid PRIMARY KEY,
+    scenario_id uuid,
+    execution_name text,
+    job_name text,
+    status text,
+    start_time timestamptz,
+    end_time timestamptz,
+    deleted_at timestamptz
+);
 CREATE TABLE indicator_catalog (
     id serial PRIMARY KEY,
     element_type element_type NOT NULL,
@@ -2221,6 +2230,44 @@ def test_upload_registers_the_package_as_the_api(dsn):
             package_upload.check_scenario(cur, PROJECT, FORK, "full")
         package_upload.check_scenario(cur, PROJECT, FORK, "changes")
     assert row() == ("az://projects/c", None)
+
+
+def test_a_load_is_recorded_and_a_new_package_clears_it(dsn):
+    from reimagina_test_port.catalogs import package_upload
+    from reimagina_test_port.ingestion import load_job
+
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        package_upload.register(cur, PROJECT, BASELINE, "az://projects/a")
+    # The plan job records the hash: that alone is not a load.
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "UPDATE reimagina_urbano.scenario_file SET content_hash = 'h' "
+            "WHERE scenario_id = %s",
+            (BASELINE,),
+        )
+    assert load_job.loaded_package(BASELINE) is None
+    started = pd.Timestamp.now(tz="UTC").to_pydatetime()
+    job = load_job.mark_loaded(BASELINE, "reimagina_baseline_load", started)
+    assert load_job.loaded_package(BASELINE) == "h"
+    with psycopg.connect(dsn) as conn:
+        assert conn.execute(
+            "SELECT scenario_id::text, execution_name, job_name, status, "
+            "end_time IS NOT NULL FROM reimagina_urbano.job_run WHERE id = %s",
+            (job,),
+        ).fetchone() == (
+            BASELINE,
+            "test_port",
+            "reimagina_baseline_load",
+            "succeeded",
+            True,
+        )
+    # A load that starts clears it; so does another package.
+    load_job.clear_loaded(BASELINE)
+    assert load_job.loaded_package(BASELINE) is None
+    load_job.mark_loaded(BASELINE, "reimagina_baseline_load", started)
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        package_upload.register(cur, PROJECT, BASELINE, "az://projects/b")
+    assert load_job.loaded_package(BASELINE) is None
 
 
 def loading_runner() -> LocalRunner:

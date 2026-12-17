@@ -15,13 +15,22 @@ This is the contract between whoever launches a load and Lyra:
    ``inputs`` (the ids per provider) and ``interventions`` (Lyra's JSON form).
 
 ``load_scenario`` runs both here with Lyra's ``LocalRunner``; an API runs the same two
-jobs on a Lyra server and builds the second one with the same rules. Until Lyra can
+jobs on a Lyra server and builds the second one with the same rules.
+
+3. When the load job succeeds, whoever launched it records it: a ``job_run`` row
+   (status ``succeeded``) that the scenario's ``scenario_file`` row points to
+   (``job_run_id``). The plan job records the package's hash even when nothing is
+   written, so the hash alone does not say the scenario is loaded: a scenario is
+   loaded with a package when its ``scenario_file`` has that hash and a succeeded
+   ``job_run`` (``loaded_package``). Registering another package, or starting a
+   load, clears ``job_run_id``. Until Lyra can
 select a whole catalog or read interventions by reference, the ids and the added
 records travel in the request, so this only suits small cities.
 """
 
 import json
 import logging
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,9 +44,10 @@ from lyra.data.intervention_records import decode_additions
 from lyra.data.interventions import Intervention
 from lyra.runtime.local import LocalRunner
 from lyra.sdk.provider_schema import ProviderSchema
+from psycopg import sql
 
-from reimagina_test_port.catalogs import lyra_adapter
-from reimagina_test_port.scenario.source import resolve_dsn
+from reimagina_test_port.catalogs import lyra_adapter, package_cache
+from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +64,31 @@ _SCENARIO = (
 )
 
 Records = Sequence[Mapping[str, Any]]
+
+EXECUTION_NAME = "test_port"  # job_run.execution_name of a load run from here
+
+_CLEAR_LOADED = sql.SQL(
+    "UPDATE {scenario_file} SET job_run_id = NULL "
+    "WHERE kind = %s AND scenario_id = %s::uuid"
+).format(scenario_file=sql.Identifier(SCHEMA, "scenario_file"))
+# The status is a literal: in the API's schema it is an ENUM (job_status).
+_JOB_RUN = sql.SQL(
+    "INSERT INTO {job_run} (id, scenario_id, execution_name, job_name, status, "
+    "start_time, end_time) VALUES (%s::uuid, %s::uuid, %s, %s, 'succeeded', "
+    "%s, now())"
+).format(job_run=sql.Identifier(SCHEMA, "job_run"))
+_MARK_LOADED = sql.SQL(
+    "UPDATE {scenario_file} SET job_run_id = %s::uuid "
+    "WHERE kind = %s AND scenario_id = %s::uuid"
+).format(scenario_file=sql.Identifier(SCHEMA, "scenario_file"))
+_LOADED = sql.SQL(
+    "SELECT f.content_hash FROM {scenario_file} f JOIN {job_run} j "
+    "ON j.id = f.job_run_id WHERE f.kind = %s AND f.scenario_id = %s::uuid "
+    "AND j.status::text = 'succeeded' AND j.deleted_at IS NULL"
+).format(
+    scenario_file=sql.Identifier(SCHEMA, "scenario_file"),
+    job_run=sql.Identifier(SCHEMA, "job_run"),
+)
 
 
 class LoadJobError(ValueError):
@@ -215,6 +250,9 @@ def load_scenario(scenario_id: str, *, dry_run: bool = True) -> LoadResult:
             invalid child, a write refused).
     """
     project_id, parent = scenario_of(scenario_id)
+    if not dry_run:
+        clear_loaded(scenario_id)
+    started = pd.Timestamp.now(tz="UTC").to_pydatetime()
     with TemporaryDirectory() as store:
         runner = _runner(Path(store))
         logger.info("plan job: %s", scenario_id)
@@ -228,6 +266,8 @@ def load_scenario(scenario_id: str, *, dry_run: bool = True) -> LoadResult:
         )
         logger.info("load job: %s", request["metric"])
         written = _run(runner, request)[request["metric"]]
+    if not dry_run:
+        mark_loaded(scenario_id, request["metric"], started)
     return LoadResult(
         project_id=project_id,
         scenario_id=scenario_id,
@@ -236,3 +276,39 @@ def load_scenario(scenario_id: str, *, dry_run: bool = True) -> LoadResult:
         written=written,
         request=request,
     )
+
+
+# ------------------------------------------------------------- the load's record
+
+
+def clear_loaded(scenario_id: str, dsn: str | None = None) -> None:
+    """The scenario is no longer marked as loaded (a load starts)."""
+    with psycopg.connect(dsn or resolve_dsn()) as conn:
+        conn.execute(_CLEAR_LOADED, (package_cache.LOAD_PACKAGE_KIND, scenario_id))
+
+
+def mark_loaded(
+    scenario_id: str, job_name: str, started, dsn: str | None = None
+) -> str:
+    """Record a succeeded load of the scenario's registered package: a ``job_run``
+    and ``scenario_file.job_run_id``, in one transaction. Its id."""
+    job_run_id = str(uuid.uuid4())
+    with psycopg.connect(dsn or resolve_dsn()) as conn:
+        conn.execute(
+            _JOB_RUN, (job_run_id, scenario_id, EXECUTION_NAME, job_name, started)
+        )
+        conn.execute(
+            _MARK_LOADED,
+            (job_run_id, package_cache.LOAD_PACKAGE_KIND, scenario_id),
+        )
+    return job_run_id
+
+
+def loaded_package(scenario_id: str, dsn: str | None = None) -> str | None:
+    """The hash of the package the scenario was last loaded with, when that load
+    succeeded and the package is still the registered one; else None."""
+    with psycopg.connect(dsn or resolve_dsn()) as conn:
+        row = conn.execute(
+            _LOADED, (package_cache.LOAD_PACKAGE_KIND, scenario_id)
+        ).fetchone()
+    return None if row is None else row[0]

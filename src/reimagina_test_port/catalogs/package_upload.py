@@ -127,13 +127,15 @@ _SCENARIO = sql.SQL(
     "SELECT project_id::text, parent_scenario_id IS NOT NULL FROM {scenarios} "
     "WHERE id = %s"
 ).format(scenarios=sql.Identifier(SCHEMA, "scenarios"))
-# As the API's scenario_files.repository.upsert: a new package has no hash yet.
+# As the API's scenario_files.repository.upsert: a new package has no hash yet,
+# and is not loaded (job_run_id, see ingestion.load_job).
 _REGISTER = sql.SQL(
     """
     INSERT INTO {table} (scenario_id, kind, uri, content_hash)
     VALUES (%(scenario)s, %(kind)s, %(uri)s, NULL)
     ON CONFLICT (scenario_id, kind)
-    DO UPDATE SET uri = EXCLUDED.uri, content_hash = NULL, updated_at = now()
+    DO UPDATE SET uri = EXCLUDED.uri, content_hash = NULL, job_run_id = NULL,
+        updated_at = now()
     """
 ).format(table=sql.Identifier(SCHEMA, "scenario_file"))
 
@@ -146,7 +148,8 @@ def register_sql(scenario_id: str, uri: str) -> str:
         f"VALUES ('{scenario_id}', '{package_cache.LOAD_PACKAGE_KIND}', "
         f"'{literal}', NULL)\n"
         "ON CONFLICT (scenario_id, kind)\n"
-        "DO UPDATE SET uri = EXCLUDED.uri, content_hash = NULL, updated_at = now();"
+        "DO UPDATE SET uri = EXCLUDED.uri, content_hash = NULL, job_run_id = NULL,\n"
+        "    updated_at = now();"
     )
 
 
