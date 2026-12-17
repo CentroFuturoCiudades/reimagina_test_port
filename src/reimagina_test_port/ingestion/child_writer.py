@@ -7,6 +7,12 @@ changed (an all-NULL row when the child empties one); one it removes has a copy 
 the base's state row with ``deleted_at``. Everything else is the base's, which
 ``scenario.source`` resolves.
 
+Each added or edited element also has its ``intervention`` row, as the app writes
+it: ``add`` with the element's attributes, ``edit`` with the ones that changed
+(``{}`` when only its geometry or parent did). The API's scenario diff finds the
+new and modified elements through them. A removal has none: the app's delete
+writes none either (it hides the base's element and drops its interventions).
+
 The target is the whole city the child must be (the package's tables, with the ids
 of ``catalogs.ids``): it is compared with the base in the database
 (``catalogs.changes.diff``), so the database ends up the same however the changes
@@ -38,7 +44,10 @@ from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn
 
 logger = logging.getLogger(__name__)
 
-_TABLES = _BASELINE_TABLES
+_TABLES = {
+    **_BASELINE_TABLES,
+    "intervention": sql.Identifier(SCHEMA, "intervention"),
+}
 
 
 class ChildScenarioError(ValueError):
@@ -50,11 +59,13 @@ class ChildResult:
     changes: ChangeSet
     attribute_values: int
     dry_run: bool
+    interventions: int = 0  # rows written to ``intervention`` (adds and edits)
 
     def counts(self) -> dict:
         return {
             "by_type": self.changes.summary(),
             "attribute_values": self.attribute_values,
+            "interventions": self.interventions,
             "dry_run": self.dry_run,
         }
 
@@ -140,6 +151,14 @@ _COPY_REMOVED = sql.SQL(
 _CLEAR = [
     sql.SQL(
         """
+        DELETE FROM {intervention} i
+        USING {elements} e
+        WHERE i.scenario_id = %(child)s::uuid AND e.id = i.element_id
+          AND e.type::text = ANY(%(types)s)
+        """
+    ),
+    sql.SQL(
+        """
         DELETE FROM {element_state_indicator_value} v
         USING {elements} e
         WHERE v.scenario_id = %(child)s::uuid AND e.id = v.element_id
@@ -203,6 +222,27 @@ _INSERT_VALUES = sql.SQL(
         (scenario_id, element_id, attribute_id, value_num, value_text, value_json)
     SELECT %(child)s::uuid, element_id, attribute_id, value_num, value_text, value_json
     FROM child_values
+    """
+).format(**_TABLES)
+
+
+# One per added or edited element, as the API's interventions service: the delta is
+# the values written for it, by attribute key (an emptied one as null).
+_INSERT_INTERVENTIONS = sql.SQL(
+    """
+    WITH delta AS (
+        SELECT v.element_id,
+               jsonb_object_agg(
+                   ac.key,
+                   COALESCE(v.value_json, to_jsonb(v.value_num), to_jsonb(v.value_text))
+               ) AS attribute_delta
+        FROM child_values v JOIN {attribute_catalog} ac ON ac.id = v.attribute_id
+        GROUP BY v.element_id
+    )
+    INSERT INTO {intervention} (scenario_id, element_id, operation, attribute_delta)
+    SELECT %(child)s::uuid, c.id, CASE WHEN c.is_new THEN 'add' ELSE 'edit' END,
+           COALESCE(d.attribute_delta, '{{}}'::jsonb)
+    FROM child_elements c LEFT JOIN delta d ON d.element_id = c.id
     """
 ).format(**_TABLES)
 
@@ -372,9 +412,11 @@ def write_child(
         cur.execute(_INSERT_STATE, params)
         cur.execute(_INSERT_TOMBSTONES, params)
         cur.execute(_INSERT_VALUES, params)
+        cur.execute(_INSERT_INTERVENTIONS, params)
+        interventions = cur.rowcount
         if dry_run:
             conn.rollback()
         else:
             conn.commit()
             refresh_element_statistics(conn)
-    return ChildResult(changes, len(values), dry_run)
+    return ChildResult(changes, len(values), dry_run, interventions)

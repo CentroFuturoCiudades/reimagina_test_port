@@ -114,6 +114,16 @@ CREATE TABLE element_state (
     deleted_at timestamptz,
     PRIMARY KEY (scenario_id, element_id)
 );
+CREATE TABLE intervention (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    scenario_id uuid NOT NULL REFERENCES scenarios (id) ON DELETE CASCADE,
+    element_id uuid NOT NULL REFERENCES elements (id) ON DELETE CASCADE,
+    operation text NOT NULL,
+    attribute_delta jsonb DEFAULT '{}'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT NOW(),
+    updated_at timestamptz NOT NULL DEFAULT NOW(),
+    deleted_at timestamptz
+);
 CREATE TABLE attribute_catalog (
     id serial PRIMARY KEY,
     element_type element_type NOT NULL,
@@ -1887,7 +1897,8 @@ def pair(new_baseline, dsn, tmp_path):
 
 
 def own_rows(dsn: str, scenario_id: str) -> dict:
-    """The scenario's own rows: state (live or removed) and attribute values."""
+    """The scenario's own rows: state (live or removed), attribute values, the
+    elements it created and its interventions (element, operation, delta)."""
     with psycopg.connect(dsn) as conn:
         states = dict(
             conn.execute(
@@ -1912,7 +1923,21 @@ def own_rows(dsn: str, scenario_id: str) -> dict:
                 (scenario_id,),
             )
         }
-    return {"states": states, "values": values, "elements": own}
+        interventions = conn.execute(
+            "SELECT element_id::text, operation, attribute_delta "
+            "FROM reimagina_urbano.intervention "
+            "WHERE scenario_id = %s AND deleted_at IS NULL ORDER BY 1, 2",
+            (scenario_id,),
+        ).fetchall()
+    return {
+        "states": states,
+        "values": values,
+        "elements": own,
+        "interventions": interventions,
+    }
+
+
+NOTHING_OWN = {"states": {}, "values": [], "elements": set(), "interventions": []}
 
 
 def effective(scenario_id: str) -> dict[str, pd.DataFrame]:
@@ -1967,6 +1992,21 @@ def test_write_child_stores_only_the_differences(pair, dsn):
     assert uid("lot", "l3") not in own["states"]
     assert {"land_use", "area", "num_levels"} <= set(by_element[uid("lot", "l4")])
     assert result.attribute_values == len(own["values"])
+    # As the app: an addition with its values, an edit with what changed ({} when
+    # only the geometry did), none for a removal.
+    interventions = {e: (op, delta) for e, op, delta in own["interventions"]}
+    assert result.interventions == len(own["interventions"]) == 5
+    assert interventions[uid("lot", "l1")] == (
+        "edit",
+        {"land_use": "commerce", "cos": 0.7},
+    )
+    assert interventions[uid("establishment", "e2")] == ("edit", {"num_workers": None})
+    assert interventions[uid("block", "b2")] == ("edit", {})
+    op, delta = interventions[uid("lot", "l4")]
+    assert op == "add" and delta["land_use"] == "multifamily"
+    assert set(delta) == {k for k, v in by_element[uid("lot", "l4")].items() if not v}
+    assert interventions[uid("establishment", "e3")][0] == "add"
+    assert not removed & set(interventions)
 
 
 STATISTICS_TABLES = ("elements", "element_state", "element_state_attribute_value")
@@ -2052,14 +2092,14 @@ def test_a_new_load_replaces_the_previous_one(pair, dsn, tmp_path):
     result = child_writer.write_child(PROJECT, CHILD, base)
     assert result.changes.is_empty
     own = own_rows(dsn, CHILD)
-    assert own["states"] == {} and own["values"] == [] and own["elements"] == set()
+    assert own == NOTHING_OWN
 
 
 def test_a_dry_run_writes_nothing(pair, dsn):
     _, target = pair
     result = child_writer.write_child(PROJECT, CHILD, target, dry_run=True)
     assert not result.changes.is_empty and result.dry_run
-    assert own_rows(dsn, CHILD) == {"states": {}, "values": [], "elements": set()}
+    assert own_rows(dsn, CHILD) == NOTHING_OWN
 
 
 def test_a_child_needs_a_childless_fork(pair, dsn):
@@ -2085,7 +2125,7 @@ def test_a_target_without_parents_is_refused(pair, dsn):
     target["block"] = target["block"][target["block"]["id"] != uid("block", "b2")]
     with pytest.raises(ChangeError, match="have no block"):
         child_writer.write_child(PROJECT, CHILD, target)
-    assert own_rows(dsn, CHILD) == {"states": {}, "values": [], "elements": set()}
+    assert own_rows(dsn, CHILD) == NOTHING_OWN
 
 
 # ------------------------------------------------------------ loading through Lyra
@@ -2279,8 +2319,11 @@ def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
     assert {i for i, gone in own["states"].items() if gone} == CHILD_GONE
     assert own["elements"] == CHILD_ADDED
     assert uid("lot", "l3") not in own["states"]
+    operations = pd.Series([op for _, op, _ in own["interventions"]]).value_counts()
+    assert operations.to_dict() == {"edit": 3, "add": 2}
 
-    # And the same again: the child is replaced by identical rows.
+    # And the same again: the child is replaced by identical rows (no intervention
+    # twice).
     first = own_rows(dsn, CHILD)
     run_load("reimagina_child_load", child_plan, CHILD)
     assert own_rows(dsn, CHILD) == first
