@@ -7,9 +7,11 @@ For each project of the template, in order:
    changes package must have the id that package was made for), else by name in
    the organization; created when missing, with the given users' roles;
 2. its areas of interest: those it lacks (by name) are added;
-3. its street network: when ``road_network_uri`` is not the template network's H5,
-   the network file is loaded with reimagina_street_network_write (which uploads
-   the H5 when the lake lacks it and points the project at it);
+3. its street network: when ``road_network_uri`` is not the H5 the template's
+   network file gives on this machine (its name hashes projected coordinates, so
+   it may differ from the one the template recorded), the file is loaded with
+   reimagina_street_network_write (which uploads the H5 when the lake lacks it
+   and points the project at it);
 4. each scenario, base first: the baseline is the project's; a child is found by
    name under its parent and is created only once its parent is loaded (a baseline
    with forks cannot be loaded again). Its ``scenario_file`` points at the
@@ -252,6 +254,7 @@ class _Run:
     load: Callable[[str], object]
     indicators: Callable[[str, str], object]
     network: Callable[[str, str, Path], str]
+    h5_uri: Callable[[str, Path], str]
     dsn: str
     options: Mapping[str, Any] | None
     wrote: bool = False
@@ -266,6 +269,7 @@ def ensure(
     load: Callable[[str], object] | None = None,
     indicators: Callable[[str, str], object] | None = None,
     network: Callable[[str, str, Path], str] | None = None,
+    h5_uri: Callable[[str, Path], str] | None = None,
     dsn: str | None = None,
     storage_options: Mapping[str, Any] | None = None,
 ) -> list[Step]:
@@ -274,7 +278,8 @@ def ensure(
 
     ``users`` maps an email to its role on each project (admin, editor or viewer);
     every user must exist. ``load``, ``indicators`` and ``network`` run the jobs
-    (default: with Lyra here); ``storage_options`` reads the template's files.
+    (default: with Lyra here), ``h5_uri`` gives where a network file's H5 goes
+    from this machine; ``storage_options`` reads the template's files.
     """
     run = _Run(
         template=template,
@@ -285,6 +290,7 @@ def ensure(
         or (lambda scenario_id: load_job.load_scenario(scenario_id, dry_run=False)),
         indicators=indicators or run_indicators,
         network=network or set_network,
+        h5_uri=h5_uri or templates.network_h5_uri,
         dsn=dsn or resolve_dsn(),
         options=storage_options,
     )
@@ -440,20 +446,25 @@ def _ensure_network(
         return False
     network = run.template.networks[project.network]
     with psycopg.connect(run.dsn) as conn:
-        current = conn.execute(_ROAD_NETWORK, (project_id,)).fetchone()
-    if current is not None and current[0] == network.road_network_uri:
-        return False
-    step.actions.append(NETWORK)
-    if not run.apply:
-        return True
+        row = conn.execute(_ROAD_NETWORK, (project_id,)).fetchone()
+    current = row[0] if row else None
     with tempfile.TemporaryDirectory() as tmp:
         local = templates.fetch_file(
             run.template, network.path, network.sha256, Path(tmp), run.options
         )
+        # The H5's name hashes the projected coordinates, whose last digits depend
+        # on the machine (PROJ, CPU): the template's road_network_uri is where it
+        # went when published, this machine's may differ. Compare with this one's.
+        expected = run.h5_uri(network.city, local)
+        if current == expected:
+            return False
+        step.actions.append(NETWORK)
+        if not run.apply:
+            return True
         written = run.network(project_id, network.city, local)
     run.wrote = True
-    if written != network.road_network_uri:
-        msg = f"the network was written to {written}, not {network.road_network_uri}"
+    if written != expected:
+        msg = f"the network was written to {written}, not {expected}"
         raise RuntimeError(msg)
     return True
 

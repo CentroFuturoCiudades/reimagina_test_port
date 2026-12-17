@@ -76,8 +76,11 @@ class TemplateArea:
 class TemplateNetwork:
     """A street network as reimagina_street_network reads it (``network_uri``): a
     GeoParquet of street lines with ``from``, ``to``, ``highway``, ``name``,
-    ``lanes`` and ``oneway``. Loading it writes its H5 to the lake at
-    ``road_network_uri`` (computed when publishing) and points the project there."""
+    ``lanes`` and ``oneway``. Loading it writes its H5 to the lake and points the
+    project there. ``road_network_uri`` is where that H5 went on the machine that
+    published it: its name hashes projected coordinates, so another machine (the
+    worker's) may name it differently, and the projects are compared with what
+    their own machine computes (``network_h5_uri``)."""
 
     key: str
     path: str

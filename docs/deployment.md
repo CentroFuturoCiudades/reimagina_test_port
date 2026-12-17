@@ -297,7 +297,10 @@ are taken as they are: a changes package names its base's elements by their
 database ids, so the project that uses it has the fixed `id` it was made for
 (`template.json` says so, and `parse` refuses a mismatch). A network is the
 project's (the API keeps one `road_network_uri` per project, so a child uses its
-base's); `template.json` records the H5 it gives, computed when publishing. A
+base's); `template.json` records the H5 it gave when publishing. The H5's name
+hashes projected coordinates, so on another machine (the worker's) the same file
+can give another name: a project's network is compared with the H5 its own
+machine computes, not with the template's. A
 published version is never changed: a fix is a new version, and packages whose
 contents did not change are not loaded again.
 
@@ -314,8 +317,8 @@ REIMAGINA_POSTGRES_DSN=... REIMAGINA_PACKAGE_ACCOUNT=reimaginaurbanostorage \
 
 `ensure_default_projects.py` (`ingestion/default_projects.py`) creates what is
 missing (project, roles, areas of interest, scenarios, `scenario_file`), sets the
-project's network (`reimagina_street_network_write` with the template's file,
-which uploads the H5 only when the lake lacks it), loads the scenarios whose last
+project's network when it is not the H5 the template's file gives on this machine
+(`reimagina_street_network_write`, which uploads the H5 only when the lake lacks it), loads the scenarios whose last
 succeeded load is not of their package, computes indicators
 (`reimagina_scenario_write`) where they are older than the load, were made by other
 indicator code or the network changed, and ANALYZEs the element and indicator
