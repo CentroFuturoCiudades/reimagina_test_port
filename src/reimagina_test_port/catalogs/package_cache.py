@@ -27,7 +27,7 @@ import psycopg
 from psycopg import sql
 
 from reimagina_test_port.catalogs.contracts import CATALOGS
-from reimagina_test_port.catalogs.package import Package, read_package
+from reimagina_test_port.catalogs.package import FULL, Package, read_package
 from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn
 
 logger = logging.getLogger(__name__)
@@ -58,6 +58,7 @@ class CachedPackage:
     name: str
     path: Path
     catalogs: tuple[str, ...]  # element types the package has
+    kind: str = FULL  # FULL (a baseline's) or CHANGES (a child's, with ``op``)
 
     def file(self, element_type: str) -> Path:
         return self.path / CATALOGS[element_type].filename
@@ -76,7 +77,11 @@ def _meta(path: Path) -> CachedPackage | None:
     except (FileNotFoundError, ValueError):
         return None
     return CachedPackage(
-        data["content_hash"], data["name"], path, tuple(data["catalogs"])
+        data["content_hash"],
+        data["name"],
+        path,
+        tuple(data["catalogs"]),
+        data.get("kind", FULL),
     )
 
 
@@ -144,6 +149,7 @@ def _store(package: Package, destination: Path) -> None:
                 "content_hash": package.content_hash,
                 "name": package.name,
                 "catalogs": list(package.tables),
+                "kind": package.kind,
                 "report": package.report.as_dict(),
             },
             default=str,

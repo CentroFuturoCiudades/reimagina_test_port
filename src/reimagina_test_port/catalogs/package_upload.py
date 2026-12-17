@@ -29,6 +29,8 @@ from psycopg import sql
 
 from reimagina_test_port.catalogs import package_cache
 from reimagina_test_port.catalogs.package import (
+    CHANGES,
+    FULL,
     MANIFEST,
     Package,
     build_manifest,
@@ -132,9 +134,10 @@ def upload(prepared: Upload, folder: Path, options: Mapping[str, Any]) -> None:
         raise UploadError(msg)
 
 
-_SCENARIO = sql.SQL("SELECT project_id::text FROM {scenarios} WHERE id = %s").format(
-    scenarios=sql.Identifier(SCHEMA, "scenarios")
-)
+_SCENARIO = sql.SQL(
+    "SELECT project_id::text, parent_scenario_id IS NOT NULL FROM {scenarios} "
+    "WHERE id = %s"
+).format(scenarios=sql.Identifier(SCHEMA, "scenarios"))
 # As the API's scenario_files.repository.upsert: a new package has no hash yet.
 _REGISTER = sql.SQL(
     """
@@ -158,9 +161,18 @@ def register_sql(scenario_id: str, uri: str) -> str:
     )
 
 
-def register(cur: psycopg.Cursor, project_id: str, scenario_id: str, uri: str) -> None:
-    """Point the scenario's load package at ``uri``; the scenario must be the
-    project's."""
+def check_scenario(
+    cur: psycopg.Cursor,
+    project_id: str,
+    scenario_id: str,
+    package_kind: str | None = None,
+) -> None:
+    """The scenario exists, is the project's and, with ``package_kind``, takes that
+    kind of package: a baseline a full one, a child a changes one.
+
+    Raises:
+        UploadError: it does not.
+    """
     cur.execute(_SCENARIO, (scenario_id,))
     row = cur.fetchone()
     if row is None:
@@ -169,6 +181,26 @@ def register(cur: psycopg.Cursor, project_id: str, scenario_id: str, uri: str) -
     if row[0] != str(project_id):
         msg = f"Scenario {scenario_id} is in project {row[0]}, not {project_id}."
         raise UploadError(msg)
+    wanted = CHANGES if row[1] else FULL
+    if package_kind is not None and package_kind != wanted:
+        what = "a child" if row[1] else "a baseline"
+        msg = (
+            f"Scenario {scenario_id} is {what}: it loads a {wanted!r} package, "
+            f"not a {package_kind!r} one."
+        )
+        raise UploadError(msg)
+
+
+def register(
+    cur: psycopg.Cursor,
+    project_id: str,
+    scenario_id: str,
+    uri: str,
+    package_kind: str | None = None,
+) -> None:
+    """Point the scenario's load package at ``uri``; the scenario must be the
+    project's (and take ``package_kind``, when given)."""
+    check_scenario(cur, project_id, scenario_id, package_kind)
     cur.execute(
         _REGISTER,
         {"scenario": scenario_id, "kind": package_cache.LOAD_PACKAGE_KIND, "uri": uri},

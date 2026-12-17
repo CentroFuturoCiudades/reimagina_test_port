@@ -154,6 +154,44 @@ hash. The worker needs:
 | `REIMAGINA_PACKAGE_SAS_TOKEN` | Optional SAS token for that account (read and list). Not set: the managed identity (`DefaultAzureCredential`), which needs *Storage Blob Data Reader* on the container |
 | `REIMAGINA_PACKAGE_CONNECTION_STRING` | Local runs only (Azurite or a key); wins over the others |
 
+### Full and changes packages
+
+A **baseline** loads a full package: the whole city, one parquet per catalog with
+the package's own ids. A **child** loads a **changes package**: only what it adds,
+edits or deletes against its base. Its `manifest.json` says so:
+
+```json
+{"format": 1, "kind": "changes", "name": "plan maestro",
+ "catalogs": {"lot": "lots.parquet", "amenity": "amenities.parquet"}}
+```
+
+A catalog it does not list is the base's. Each file has one row per element:
+
+| Column | `add` | `edit` | `delete` |
+|---|---|---|---|
+| `element_id` (UUID) | new; not in the base | in the base | in the base |
+| `op` | `add` | `edit` | `delete` |
+| `parent_element_id` (UUID) | required when the catalog has a parent: an element of the base or one the package adds | optional: moves the element | ignored |
+| attributes | what it has; the catalog's required columns must exist | only what changes | ignored |
+| `geometry` | required | optional: replaces it | ignored |
+| `source_record_ref`, `element_type` | optional | optional | ignored |
+
+- The ids are the **database's** (`element_id`, `parent_element_id`, as the API
+  names them): the base's elements are `uuid5(project, type, id)` of its package's
+  ids, so a changes package only applies to the project it was made for. What it adds
+  keeps its `element_id`.
+- An `edit` changes only the values that come, as the API's `attribute_delta`: an
+  empty value, geometry or parent leaves the base's. It cannot empty an attribute
+  (delete and add the element again).
+- A `delete` removes what hangs from the element too (a block's lots, a lot's
+  amenities and establishments), as the API deletes in a fork.
+- The geometry may be GeoParquet or WKB in a plain parquet (read as EPSG:4326).
+
+The plan job applies it to the base's package (`catalogs/apply.py`) and refuses an
+id the base lacks or already has, a parent that does not exist, or an element added
+or moved under one it deletes. `scripts/changes_package.py BASE CHILD --project P
+--out DIR` makes one from a child's whole city (with the base's ids).
+
 ### Uploading a package by hand
 
 Until the API uploads to Azure itself, `scripts/upload_package.py` does what its
@@ -183,8 +221,8 @@ uploading to one that has files is refused.
 `scripts/load_scenario.py` loads a scenario from its registered package with Lyra's
 local runner, on this machine: the plan job (`reimagina_load_plan`), then the load
 job it describes (`reimagina_baseline_load` for a baseline, `reimagina_child_load`
-for a child). A baseline loads its whole package; a child loads only what differs
-from its base, so load the base first and create the child after.
+for a child). A baseline loads its whole package; a child loads its changes package
+over its base's, so load the base first and create the child after.
 
 ```sh
 # dry run: the plan (added, edited and removed per catalog) and the counts

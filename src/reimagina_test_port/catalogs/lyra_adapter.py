@@ -9,10 +9,10 @@ it before computing ``uuid5(project, type, id)``.
 
 - ``provider_class(element_type)`` / ``PROVIDERS``: one Lyra ``LocationProvider`` per
   catalog, to register in the plugin.
-- ``baseline_plan(package)`` and ``child_plan(base, child)``: the ids to ask the
-  providers for and the interventions to apply. A child is its base package plus the
-  changes ``catalogs.changes.diff`` finds (an edit is a removal plus an addition, until
-  Lyra edits locations).
+- ``baseline_plan(package)`` and ``child_plan(base, child, project_id)``: the ids to
+  ask the providers for and the interventions to apply. A child is its base package
+  plus its changes package (``catalogs.apply``), as the changes ``catalogs.changes.diff``
+  finds (an edit is a removal plus an addition, until Lyra edits locations).
 - ``writer_tables(frames, project_id)``: what the providers returned, as
   ``write_baseline`` and ``write_child`` take it.
 """
@@ -28,9 +28,11 @@ from lyra.data.interventions import Intervention
 from lyra.sdk import LocationProvider, Origin
 
 from reimagina_test_port.catalogs import package_cache
+from reimagina_test_port.catalogs.apply import apply_changes
 from reimagina_test_port.catalogs.changes import ChangeSet, diff
 from reimagina_test_port.catalogs.contracts import CATALOGS, ORDER
 from reimagina_test_port.catalogs.ids import element_uuid
+from reimagina_test_port.catalogs.package import CHANGES, FULL
 from reimagina_test_port.catalogs.package_cache import CachedPackage
 
 SEPARATOR = ":"
@@ -200,7 +202,14 @@ def _tables(package: CachedPackage) -> dict[str, gpd.GeoDataFrame]:
 
 
 def baseline_plan(package: CachedPackage) -> LoadPlan:
-    """Every element of the package, no interventions."""
+    """Every element of the package, no interventions.
+
+    Raises:
+        ValueError: the package is a changes one (a child's).
+    """
+    if package.kind != FULL:
+        msg = f"A baseline loads a full package; {package.name!r} is {package.kind!r}."
+        raise ValueError(msg)
     return LoadPlan(
         {
             t: prefixed(package.content_hash, table["id"])
@@ -209,13 +218,30 @@ def baseline_plan(package: CachedPackage) -> LoadPlan:
     )
 
 
-def child_plan(
-    base: CachedPackage, child: CachedPackage, changes: ChangeSet | None = None
-) -> LoadPlan:
+def child_plan(base: CachedPackage, child: CachedPackage, project_id: str) -> LoadPlan:
     """The child's city as its base package plus interventions: unchanged elements
-    are asked from the base's id space, new and edited ones from the child's."""
-    base_tables, child_tables = _tables(base), _tables(child)
-    changes = changes or diff(base_tables, child_tables)
+    are asked from the base's id space, new and edited ones from the child's.
+
+    Raises:
+        ValueError: the base's package is not a full one or the child's is not a
+            changes one.
+        ChangesError: the changes do not apply to the base.
+        ChangeError: the result leaves elements without a parent.
+    """
+    if base.kind != FULL:
+        msg = f"The base's package {base.name!r} is a {base.kind!r} package, not full."
+        raise ValueError(msg)
+    if child.kind != CHANGES:
+        msg = (
+            f"The child's package {child.name!r} is a {child.kind!r} package: a child "
+            'loads a changes package ("kind": "changes" in its manifest).'
+        )
+        raise ValueError(msg)
+    base_tables = _tables(base)
+    child_tables = apply_changes(
+        base_tables, _tables(child), project_id, name=child.name
+    )
+    changes = diff(base_tables, child_tables)
     changes.raise_for_problems()
     plan = LoadPlan({}, changes=changes)
     for element_type, catalog in changes.catalogs.items():

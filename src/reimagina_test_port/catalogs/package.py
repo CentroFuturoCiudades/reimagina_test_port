@@ -4,6 +4,11 @@ catalog and a ``manifest.json``.
     {"format": 1, "name": "Mexicali actualizado",
      "catalogs": {"block": "blocks.parquet", "lot": "lots.parquet", ...}}
 
+A baseline's package is ``"kind": "full"`` (the default): the whole city. A child's
+is ``"kind": "changes"``: one row per element it adds, edits or deletes (``op``),
+named by its database id (``element_id``, ``parent_element_id``, UUIDs); a catalog it
+lacks is its base's. ``catalogs.apply`` applies it to the base's package.
+
 A folder without a manifest (the ones made before it existed) is read by the
 catalogs' default file names, with a warning. The result is the validated tables, a
 structured report (errors stop a load; warnings do not) and the package's content
@@ -16,6 +21,7 @@ vocabularies and ranges.
 import hashlib
 import json
 import tempfile
+import uuid
 import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -28,11 +34,15 @@ import pandas as pd
 import shapely
 
 from reimagina_test_port.catalogs.contracts import CATALOGS, ORDER, Catalog
-from reimagina_test_port.catalogs.ids import element_uuid
+from reimagina_test_port.catalogs.ids import DATABASE_ID, element_uuid
 from reimagina_test_port.ingestion import crosswalk
 
 MANIFEST = "manifest.json"
 FORMAT = 1
+FULL = "full"
+CHANGES = "changes"
+KINDS = (FULL, CHANGES)
+OPERATIONS = ("add", "edit", "delete")
 CRS = "EPSG:4326"
 EXAMPLES = 5
 # Limits when a zip is extracted.
@@ -127,11 +137,15 @@ class Package:
     tables: dict[str, gpd.GeoDataFrame]  # element_type -> table, in EPSG:4326
     report: Report
     files: dict[str, str] = field(default_factory=dict)  # file name -> sha256
+    kind: str = FULL  # FULL: the whole city; CHANGES: what a child changes
 
     def to_writer_tables(self, project_id: str) -> dict[str, gpd.GeoDataFrame]:
         """The tables as ``write_baseline`` takes them: ids and parents are the
         database's (``uuid5(project, type, id)``) and the package's id stays in
         ``source_record_ref``."""
+        if self.kind != FULL:
+            msg = "A changes package is written through its base (catalogs.apply)."
+            raise ValueError(msg)
         out = {}
         for element_type, table in self.tables.items():
             catalog = CATALOGS[element_type]
@@ -176,6 +190,25 @@ def write_manifest(folder: Path, name: str) -> Path:
     return path
 
 
+def write_changes(
+    tables: Mapping[str, gpd.GeoDataFrame], folder: Path, name: str
+) -> Path:
+    """A changes package in ``folder``: one GeoParquet per catalog with rows and a
+    manifest of kind ``changes``. Returns the folder."""
+    folder.mkdir(parents=True, exist_ok=True)
+    catalogs = {}
+    for element_type in ORDER:
+        table = tables.get(element_type)
+        if table is None or not len(table):
+            continue
+        filename = CATALOGS[element_type].filename
+        table.to_parquet(folder / filename)
+        catalogs[element_type] = filename
+    manifest = {"format": FORMAT, "kind": CHANGES, "name": name, "catalogs": catalogs}
+    (folder / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
+    return folder
+
+
 def _manifest(folder: Path, report: Report) -> dict[str, Any] | None:
     path = folder / MANIFEST
     if not path.exists():
@@ -210,6 +243,15 @@ def _manifest(folder: Path, report: Report) -> dict[str, Any] | None:
             "bad_manifest",
             None,
             "manifest needs a name and a catalogs object",
+            count=1,
+        )
+        return None
+    if manifest.get("kind", FULL) not in KINDS:
+        report.add(
+            "error",
+            "bad_manifest",
+            None,
+            f"manifest kind must be one of {list(KINDS)}, found {manifest['kind']!r}",
             count=1,
         )
         return None
@@ -332,13 +374,14 @@ def _read_folder(
         report.add("error", "not_a_folder", None, f"{folder} is not a folder", count=1)
     if manifest is None:
         return Package(folder.name, "", tables, report)
+    kind = manifest.get("kind", FULL)
 
     files: dict[str, str] = {}
     for element_type in ORDER:
         catalog = CATALOGS[element_type]
         filename = manifest["catalogs"].get(element_type)
         if filename is None:
-            if not catalog.optional_file:
+            if kind == FULL and not catalog.optional_file:
                 report.add(
                     "error",
                     "missing_file",
@@ -359,16 +402,34 @@ def _read_folder(
             continue
         files[filename] = _sha256(path)
         try:
-            frame = gpd.read_parquet(path)
+            frame = gpd.read_parquet(path) if kind == FULL else _read_changes(path)
         except (OSError, ValueError) as exc:
             report.add(
                 "error", "unreadable_file", element_type, f"{filename}: {exc}", count=1
             )
             continue
+        if kind == CHANGES:
+            table = _normalize_changes(catalog, frame, report)
+            if table is not None:
+                _check_changes(
+                    catalog,
+                    table,
+                    vocabularies,
+                    clear_unknown,
+                    report,
+                    repair_geometries,
+                )
+                tables[element_type] = table
+            continue
         table = _normalize(catalog, frame, report, upgrade_legacy)
         if table is not None:
             tables[element_type] = table
 
+    if kind == CHANGES:
+        report.counts = {t: len(table) for t, table in tables.items()}
+        return Package(
+            manifest["name"], _content_hash(files), tables, report, files, CHANGES
+        )
     for element_type, table in list(tables.items()):
         _check_table(
             CATALOGS[element_type],
@@ -380,10 +441,14 @@ def _read_folder(
         )
     _check_relations(tables, on_orphans, report)
     report.counts = {t: len(table) for t, table in tables.items()}
+    return Package(manifest["name"], _content_hash(files), tables, report, files)
+
+
+def _content_hash(files: Mapping[str, str]) -> str:
     digest = hashlib.sha256()
     for filename in sorted(files):
         digest.update(f"{filename}:{files[filename]}\n".encode())
-    return Package(manifest["name"], digest.hexdigest(), tables, report, files)
+    return digest.hexdigest()
 
 
 # ------------------------------------------------------------------- normalizing
@@ -455,16 +520,7 @@ def _normalize(
         .astype(object)
         .where(table["source_record_ref"].notna(), None)
     )
-    for key, kind in catalog.attributes.items():
-        if key not in table:
-            table[key] = None
-        if kind == "json":
-            text = table[key].map(_json_text).astype(object)
-            table[key] = text.where(text.notna(), None)
-        elif kind == "number":
-            table[key] = pd.to_numeric(table[key], errors="coerce").astype("float64")
-        else:
-            table[key] = table[key].astype(object).where(table[key].notna(), None)
+    _coerce_attributes(catalog, table)
     if element_type == "establishment":
         # Older folders have no sector: it is the SCIAN code's first two digits.
         derived = table["scian_code"].astype("string").str[:2]
@@ -486,6 +542,216 @@ def _normalize(
             )
     keep = ["id", "parent_id", "source_record_ref", *catalog.attributes, "geometry"]
     return gpd.GeoDataFrame(table[keep], geometry="geometry", crs=CRS)
+
+
+def _coerce_attributes(catalog: Catalog, table: pd.DataFrame) -> None:
+    """Each attribute column as the writer stores it; absent ones are null."""
+    for key, kind in catalog.attributes.items():
+        if key not in table:
+            table[key] = None
+        if kind == "json":
+            text = table[key].map(_json_text).astype(object)
+            table[key] = text.where(text.notna(), None)
+        elif kind == "number":
+            table[key] = pd.to_numeric(table[key], errors="coerce").astype("float64")
+        else:
+            table[key] = table[key].astype(object).where(table[key].notna(), None)
+
+
+def _text(values: pd.Series, *, lower: bool = False) -> pd.Series:
+    """Text values (a UUID object as its text), nulls as None."""
+    out = [
+        None
+        if v is None or v is pd.NA or (isinstance(v, float) and np.isnan(v))
+        else (str(v).lower() if lower else str(v))
+        for v in values
+    ]
+    return pd.Series(out, index=values.index, dtype=object)
+
+
+# ------------------------------------------------------------- changes package
+
+
+def _read_changes(path: Path) -> gpd.GeoDataFrame:
+    """A changes file: GeoParquet, or a plain parquet whose ``geometry`` is WKB (no
+    CRS: the reader takes EPSG:4326). A file of deletions may have no geometry."""
+    try:
+        return gpd.read_parquet(path)
+    except ValueError:
+        frame = pd.read_parquet(path)
+    geometry = (
+        shapely.from_wkb(frame["geometry"].to_numpy())
+        if "geometry" in frame
+        else [None] * len(frame)
+    )
+    return gpd.GeoDataFrame(
+        frame.drop(columns="geometry", errors="ignore"),
+        geometry=gpd.GeoSeries(geometry, index=frame.index),
+        crs=None,
+    )
+
+
+def _is_uuid(value: str | None) -> bool:
+    try:
+        return value is not None and str(uuid.UUID(value)) == value
+    except ValueError:
+        return False
+
+
+def _normalize_changes(
+    catalog: Catalog, frame: gpd.GeoDataFrame, report: Report
+) -> gpd.GeoDataFrame | None:
+    """A changes file as ``id`` (the element's database id), ``op``, ``parent_id``,
+    ``source_record_ref``, the attributes and the geometry, in EPSG:4326."""
+    element_type = catalog.element_type
+    missing = [c for c in ("element_id", "op") if c not in frame]
+    adds = frame["op"].astype(str).str.lower().eq("add") if "op" in frame else None
+    if adds is not None and adds.any():
+        missing += [
+            c
+            for c in (
+                "geometry",
+                *(["parent_element_id"] if catalog.parent_type else []),
+                *catalog.required,
+            )
+            if c not in frame
+        ]
+    if missing:
+        report.add(
+            "error",
+            "missing_column",
+            element_type,
+            f"{catalog.filename} lacks columns",
+            missing,
+        )
+        return None
+    if "element_type" in frame:
+        other = frame["element_type"].notna() & frame["element_type"].ne(element_type)
+        if other.any():
+            report.add(
+                "error",
+                "wrong_element_type",
+                element_type,
+                f"rows of another element_type in {catalog.filename}",
+                _text(frame["element_id"])[other],
+            )
+    if frame.crs is None:
+        frame = frame.set_crs(CRS)
+        if frame.geometry.notna().any():
+            report.add(
+                "warning",
+                "crs_assumed",
+                element_type,
+                f"{catalog.filename} declares no CRS: read as {CRS}",
+                count=1,
+            )
+    table = frame.to_crs(CRS).copy()
+    table["id"] = _text(table["element_id"], lower=True)
+    table["op"] = _text(table["op"], lower=True)
+    table["parent_id"] = (
+        _text(table["parent_element_id"], lower=True)
+        if "parent_element_id" in table
+        else None
+    )
+    table["parent_id"] = table["parent_id"].astype(object)
+    if "source_record_ref" not in table:
+        table["source_record_ref"] = None
+    table["source_record_ref"] = _text(table["source_record_ref"])
+    _coerce_attributes(catalog, table)
+    keep = ["id", "op", "parent_id", "source_record_ref", *catalog.attributes]
+    return gpd.GeoDataFrame(
+        table[keep], geometry=table.geometry.rename("geometry"), crs=CRS
+    )
+
+
+def _check_changes(
+    catalog: Catalog,
+    table: gpd.GeoDataFrame,
+    vocabularies: Mapping[tuple[str, str], tuple[str, ...]] | None,
+    clear_unknown: bool,
+    report: Report,
+    repair_geometries: bool,
+) -> None:
+    """What a changes file must meet by itself; what depends on the base is checked
+    when it is applied (``catalogs.apply``)."""
+    element_type = catalog.element_type
+    ids = table["id"]
+    bad = ~ids.map(_is_uuid)
+    if bad.any():
+        report.add(
+            "error",
+            "bad_id",
+            element_type,
+            "element_id missing or not a UUID",
+            [i if i else f"row {n}" for n, i in ids[bad].items()],
+        )
+    bad_op = ~table["op"].isin(OPERATIONS)
+    if bad_op.any():
+        report.add(
+            "error",
+            "bad_op",
+            element_type,
+            f"op must be one of {list(OPERATIONS)}",
+            ids[bad_op],
+        )
+    duplicated = ids[ids.notna() & ids.duplicated(keep=False)]
+    if len(duplicated):
+        report.add(
+            "error",
+            "repeated_id",
+            element_type,
+            "an element_id appears more than once",
+            sorted(set(duplicated)),
+            count=int(duplicated.nunique()),
+        )
+    parents = table["parent_id"]
+    bad_parent = parents.notna() & ~parents.map(_is_uuid)
+    if bad_parent.any():
+        report.add(
+            "error",
+            "bad_parent_id",
+            element_type,
+            "parent_element_id is not a UUID",
+            ids[bad_parent],
+        )
+    adds = table["op"].eq("add")
+    geometry = table.geometry
+    no_geometry = adds & (geometry.isna() | geometry.is_empty)
+    if no_geometry.any():
+        report.add(
+            "error",
+            "empty_geometry",
+            element_type,
+            "added elements without geometry",
+            ids[no_geometry],
+        )
+    if catalog.parent_type:
+        orphan = adds & parents.isna()
+        if orphan.any():
+            report.add(
+                "error",
+                "missing_parent_id",
+                element_type,
+                "added elements without parent_element_id",
+                ids[orphan],
+            )
+    # Geometries and values that come (an edit's empty ones change nothing).
+    shaped = table.index[
+        table["op"].isin(("add", "edit")).to_numpy()
+        & geometry.notna().to_numpy()
+        & ~geometry.is_empty.to_numpy()
+    ]
+    _check_validity(catalog, table, shaped, repair_geometries, report)
+    wrong = shaped[~geometry.loc[shaped].geom_type.isin(catalog.geometry_types)]
+    if len(wrong):
+        report.add(
+            "error",
+            "geometry_type",
+            element_type,
+            f"geometries other than {sorted(catalog.geometry_types)}",
+            ids[wrong],
+        )
+    _check_values(catalog, table, vocabularies, clear_unknown, report)
 
 
 # ------------------------------------------------------------------- checking
@@ -556,6 +822,15 @@ def _check_table(
             "ids missing or empty",
             [f"row {i}" for i in bad],
         )
+    marked = ids.notna() & ids.fillna("").str.startswith(DATABASE_ID)
+    if marked.any():
+        report.add(
+            "error",
+            "bad_id",
+            element_type,
+            f"ids starting with {DATABASE_ID!r} (reserved for database ids)",
+            ids[marked],
+        )
     duplicated = ids[ids.notna() & ids.duplicated(keep=False)]
     if len(duplicated):
         report.add(
@@ -589,6 +864,19 @@ def _check_table(
             f"geometries other than {sorted(catalog.geometry_types)}",
             ids[wrong],
         )
+    _check_values(catalog, table, vocabularies, clear_unknown, report)
+
+
+def _check_values(
+    catalog: Catalog,
+    table: gpd.GeoDataFrame,
+    vocabularies: Mapping[tuple[str, str], tuple[str, ...]] | None,
+    clear_unknown: bool,
+    report: Report,
+) -> None:
+    """Ranges and closed vocabularies of the values present (nulls pass)."""
+    element_type = catalog.element_type
+    ids = table["id"]
     for key, (low, high) in catalog.ranges.items():
         values = table[key]
         out = values.index[

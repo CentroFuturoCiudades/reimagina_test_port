@@ -370,3 +370,15 @@ def test_ids_belong_to_the_project(base):
     assert (
         result.to_writer_tables("p1")["lot"]["id"].tolist() == one["lot"]["id"].tolist()
     )
+
+
+def changes_folder(base: Path, target: Path, folder: Path, project_id: str) -> Path:
+    """The changes package that turns the full package ``base`` into ``target`` (a
+    whole city with the same ids), by ``project_id``'s database ids."""
+    from reimagina_test_port.catalogs.apply import changes_between
+    from reimagina_test_port.catalogs.package import write_changes
+
+    tables, _ = changes_between(
+        read_package(base).tables, read_package(target).tables, project_id
+    )
+    return write_changes(tables, folder, target.name)

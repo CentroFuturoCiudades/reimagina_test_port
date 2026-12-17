@@ -23,9 +23,11 @@ from lyra.runtime.local import LocalRunner
 from psycopg import conninfo, sql
 from shapely.geometry import LineString, Point, box
 from test_catalogs import build as build_package
+from test_catalogs import changes_folder
 
 from reimagina_test_port import plugin
 from reimagina_test_port.catalogs import lyra_adapter, package_cache
+from reimagina_test_port.catalogs.apply import added_uuid, apply_changes
 from reimagina_test_port.catalogs.changes import ChangeError
 from reimagina_test_port.catalogs.contracts import CATALOGS
 from reimagina_test_port.catalogs.ids import element_uuid
@@ -1820,6 +1822,13 @@ def test_street_network_write_unknown_project(dsn, offline_network):
 # -------------------------------------------------------------- a child from files
 
 CHILD = "60000000-0000-0000-0000-000000000000"
+# What the child's changes package adds keeps its own database id. ``plan`` empties
+# e2's num_workers, which an edit cannot: the package deletes e2 and adds it again.
+CHILD_ADDED = {
+    added_uuid(PROJECT, "lot", "l4"),
+    added_uuid(PROJECT, "establishment", "e3"),
+    added_uuid(PROJECT, "establishment", "e2"),
+}
 SEPARATE = "70000000-0000-0000-0000-000000000000"
 TYPES = ("block", "lot", "amenity", "establishment")
 
@@ -2094,7 +2103,8 @@ def write_folder(tables: dict, folder, name: str):
 
 @pytest.fixture
 def packages(tmp_path, monkeypatch):
-    """A base package, a child package that edits it, and the cache they live in."""
+    """A base package, a child's changes package (made from the whole city in
+    ``child``), and the cache they live in."""
     monkeypatch.setenv(package_cache.CACHE_ENV_VAR, str(tmp_path / "cache"))
     source = read_package(build_package(tmp_path / "src"))
     base_tables = {t: table.copy() for t, table in source.tables.items()}
@@ -2102,8 +2112,11 @@ def packages(tmp_path, monkeypatch):
     base = package_cache.materialize(
         write_folder(base_tables, tmp_path / "base", "ciudad")
     )
+    write_folder(source.tables, tmp_path / "child", "ciudad-plan")
     child = package_cache.materialize(
-        write_folder(source.tables, tmp_path / "child", "ciudad-plan")
+        changes_folder(
+            tmp_path / "base", tmp_path / "child", tmp_path / "child_changes", PROJECT
+        )
     )
     return base, child
 
@@ -2159,6 +2172,12 @@ def test_upload_registers_the_package_as_the_api(dsn):
             package_upload.register(cur, other, BASELINE, "az://projects/d")
         with pytest.raises(package_upload.UploadError, match="does not exist"):
             package_upload.register(cur, PROJECT, other, "az://projects/d")
+        # A baseline takes a full package; a child (FORK) a changes one.
+        with pytest.raises(package_upload.UploadError, match="loads a 'full'"):
+            package_upload.check_scenario(cur, PROJECT, BASELINE, "changes")
+        with pytest.raises(package_upload.UploadError, match="loads a 'changes'"):
+            package_upload.check_scenario(cur, PROJECT, FORK, "full")
+        package_upload.check_scenario(cur, PROJECT, FORK, "changes")
     assert row() == ("az://projects/c", None)
 
 
@@ -2231,6 +2250,9 @@ def test_baseline_load_through_lyra_equals_the_direct_load(new_baseline, package
     assert again.iloc[0]["elements"] == summary.iloc[0]["elements"]
 
 
+CHILD_GONE = {uid("lot", "l2"), uid("amenity", "a1"), uid("establishment", "e2")}
+
+
 def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
     new_baseline, packages, dsn
 ):
@@ -2245,7 +2267,7 @@ def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
     register(dsn, NEW_BASELINE, base, str(base.path))
     register(dsn, CHILD, child, str(child.path))
 
-    child_plan = lyra_adapter.child_plan(base, child)
+    child_plan = lyra_adapter.child_plan(base, child, PROJECT)
     summary = run_load("reimagina_child_load", child_plan, CHILD).set_index(
         "element_type"
     )
@@ -2253,11 +2275,8 @@ def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
 
     # The same rows as the direct writer: only the differences.
     own = own_rows(dsn, CHILD)
-    assert {i for i, gone in own["states"].items() if gone} == {
-        uid("lot", "l2"),
-        uid("amenity", "a1"),
-    }
-    assert own["elements"] == {uid("lot", "l4"), uid("establishment", "e3")}
+    assert {i for i, gone in own["states"].items() if gone} == CHILD_GONE
+    assert own["elements"] == CHILD_ADDED
     assert uid("lot", "l3") not in own["states"]
 
     # And the same again: the child is replaced by identical rows.
@@ -2265,7 +2284,13 @@ def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
     run_load("reimagina_child_load", child_plan, CHILD)
     assert own_rows(dsn, CHILD) == first
 
-    direct = read_package(child.path.parent.parent / "child")
+    # The child's whole city, with the added elements under their own ids.
+    direct = read_package(child.path.parent.parent / "base")
+    direct.tables |= apply_changes(
+        direct.tables,
+        read_package(child.path.parent.parent / "child_changes").tables,
+        PROJECT,
+    )
     baseline_writer.write_baseline(
         PROJECT,
         SEPARATE,
@@ -2308,11 +2333,8 @@ def test_load_scenario_loads_a_baseline_then_its_child(new_baseline, packages, d
     summary = loaded.plan_summary.set_index("element_type")
     assert summary.loc["lot", ["added", "updated", "removed"]].tolist() == [1, 1, 1]
     own = own_rows(dsn, CHILD)
-    assert {i for i, gone in own["states"].items() if gone} == {
-        uid("lot", "l2"),
-        uid("amenity", "a1"),
-    }
-    assert own["elements"] == {uid("lot", "l4"), uid("establishment", "e3")}
+    assert {i for i, gone in own["states"].items() if gone} == CHILD_GONE
+    assert own["elements"] == CHILD_ADDED
 
 
 def test_load_scenario_needs_a_scenario(dsn):
@@ -2331,7 +2353,23 @@ def test_the_load_plan_job_refuses_a_child_without_package(new_baseline, package
     with pytest.raises(GraphExecutionError) as failure:
         plan_tables(CHILD)
     assert isinstance(failure.value.__cause__, MetricInputError)
-    assert "the child has no load package" in str(failure.value.__cause__)
+    assert "The scenario has no load package" in str(failure.value.__cause__)
+
+
+def test_the_load_plan_job_refuses_a_whole_city_for_a_child(
+    new_baseline, packages, dsn
+):
+    base, _ = packages
+    register(dsn, NEW_BASELINE, base, str(base.path))
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "INSERT INTO reimagina_urbano.scenarios VALUES (%s, %s, %s, NULL)",
+            (CHILD, PROJECT, NEW_BASELINE),
+        )
+    register(dsn, CHILD, base, str(base.path))
+    with pytest.raises(GraphExecutionError) as failure:
+        plan_tables(CHILD)
+    assert "a child loads a changes package" in str(failure.value.__cause__)
 
 
 def plan_tables(scenario_id: str) -> dict[str, pd.DataFrame]:
@@ -2389,18 +2427,15 @@ def test_the_load_plan_job_gives_what_the_load_job_needs(new_baseline, packages,
     assert summary.loc["lot", ["added", "updated", "removed"]].tolist() == [1, 1, 1]
     assert summary.loc["amenity", "present"] and summary.loc["amenity", "elements"] == 0
     from_job = plan_from_tables(tables)
-    direct = lyra_adapter.child_plan(base, child)
+    direct = lyra_adapter.child_plan(base, child, PROJECT)
     assert from_job.ids == direct.ids and from_job.catalogs == direct.catalogs
     assert {(i.catalog, i.revision) for i in from_job.interventions} == {
         (i.catalog, i.revision) for i in direct.interventions
     }
     run_load("reimagina_child_load", from_job, CHILD)
     own = own_rows(dsn, CHILD)
-    assert {i for i, gone in own["states"].items() if gone} == {
-        uid("lot", "l2"),
-        uid("amenity", "a1"),
-    }
-    assert own["elements"] == {uid("lot", "l4"), uid("establishment", "e3")}
+    assert {i for i, gone in own["states"].items() if gone} == CHILD_GONE
+    assert own["elements"] == CHILD_ADDED
 
 
 def test_the_load_plan_job_refuses_a_scenario_without_package(new_baseline, dsn):

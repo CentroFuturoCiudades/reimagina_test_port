@@ -216,8 +216,8 @@
       "input": "blocks",
       "provider": "reimagina_package_block",
       "element_type": "block",
-      "present": true,
-      "elements": 2,
+      "present": false,
+      "elements": 0,
       "added": 0,
       "updated": 0,
       "removed": 0
@@ -246,8 +246,8 @@
       "input": "establishments",
       "provider": "reimagina_package_establishment",
       "element_type": "establishment",
-      "present": true,
-      "elements": 2,
+      "present": false,
+      "elements": 0,
       "added": 0,
       "updated": 0,
       "removed": 0
@@ -295,16 +295,6 @@
     ],
     "reimagina_load_plan_ids": [
      {
-      "input": "blocks",
-      "provider": "reimagina_package_block",
-      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:b1"
-     },
-     {
-      "input": "blocks",
-      "provider": "reimagina_package_block",
-      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:b2"
-     },
-     {
       "input": "lots",
       "provider": "reimagina_package_lot",
       "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l3"
@@ -312,61 +302,51 @@
      {
       "input": "lots",
       "provider": "reimagina_package_lot",
-      "record_id": "+8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986:l4"
+      "record_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:@6d86804e-0316-558b-948b-0c81e47afd4a"
      },
      {
       "input": "lots",
       "provider": "reimagina_package_lot",
-      "record_id": "+8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986:l1"
-     },
-     {
-      "input": "establishments",
-      "provider": "reimagina_package_establishment",
-      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:e1"
-     },
-     {
-      "input": "establishments",
-      "provider": "reimagina_package_establishment",
-      "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:e2"
+      "record_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:l1"
      }
     ],
     "reimagina_load_plan_interventions": [
      {
       "catalog": "reimagina_package_lot",
-      "intervention_id": "8ce4c458e9ba4204-lot",
-      "revision": "8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986",
+      "intervention_id": "83f9a67824ee0087-lot",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
       "action": "remove",
       "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l1",
       "row": null
      },
      {
       "catalog": "reimagina_package_lot",
-      "intervention_id": "8ce4c458e9ba4204-lot",
-      "revision": "8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986",
+      "intervention_id": "83f9a67824ee0087-lot",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
       "action": "remove",
       "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l2",
       "row": null
      },
      {
       "catalog": "reimagina_package_lot",
-      "intervention_id": "8ce4c458e9ba4204-lot",
-      "revision": "8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986",
+      "intervention_id": "83f9a67824ee0087-lot",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
       "action": "add",
-      "record_id": "+8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986:l4",
-      "row": "{\"location_id\": \"+8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986:l4\", \"parent_id\": \"b2\", \"source_record_ref\": null, \"land_use\": \"commerce\", \"cos\": 0.3, \"num_levels\": 2.0, \"area\": 100.0, \"housing.unit_size_m2\": null, \"housing.people_per_household\": null, \"occupancy_rate\": null, \"commerce_type\": null, \"housing.floor_share\": 100.0, \"tree_coverage\": null, \"geometry\": \"POLYGON ((2.9 0, 2.9 0.4, 2.6 0.4, 2.6 0, 2.9 0))\"}"
+      "record_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:@6d86804e-0316-558b-948b-0c81e47afd4a",
+      "row": "{\"location_id\": \"+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:@6d86804e-0316-558b-948b-0c81e47afd4a\", \"parent_id\": \"b2\", \"source_record_ref\": \"child:6d86804e-0316-558b-948b-0c81e47afd4a\", \"land_use\": \"commerce\", \"cos\": 0.3, \"num_levels\": 2.0, \"area\": 100.0, \"housing.unit_size_m2\": null, \"housing.people_per_household\": null, \"occupancy_rate\": null, \"commerce_type\": null, \"housing.floor_share\": 100.0, \"tree_coverage\": null, \"geometry\": \"POLYGON ((2.9 0, 2.9 0.4, 2.6 0.4, 2.6 0, 2.9 0))\"}"
      },
      {
       "catalog": "reimagina_package_lot",
-      "intervention_id": "8ce4c458e9ba4204-lot",
-      "revision": "8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986",
+      "intervention_id": "83f9a67824ee0087-lot",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
       "action": "add",
-      "record_id": "+8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986:l1",
-      "row": "{\"location_id\": \"+8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986:l1\", \"parent_id\": \"b1\", \"source_record_ref\": null, \"land_use\": \"office\", \"cos\": 0.9, \"num_levels\": 2.0, \"area\": 100.0, \"housing.unit_size_m2\": null, \"housing.people_per_household\": null, \"occupancy_rate\": null, \"commerce_type\": null, \"housing.floor_share\": 100.0, \"tree_coverage\": null, \"geometry\": \"POLYGON ((0.4 0, 0.4 0.4, 0 0.4, 0 0, 0.4 0))\"}"
+      "record_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:l1",
+      "row": "{\"location_id\": \"+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:l1\", \"parent_id\": \"b1\", \"source_record_ref\": null, \"land_use\": \"office\", \"cos\": 0.9, \"num_levels\": 2.0, \"area\": 100.0, \"housing.unit_size_m2\": null, \"housing.people_per_household\": null, \"occupancy_rate\": null, \"commerce_type\": null, \"housing.floor_share\": 100.0, \"tree_coverage\": null, \"geometry\": \"POLYGON ((0.4 0, 0.4 0.4, 0 0.4, 0 0, 0.4 0))\"}"
      },
      {
       "catalog": "reimagina_package_amenity",
-      "intervention_id": "8ce4c458e9ba4204-amenity",
-      "revision": "8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986",
+      "intervention_id": "83f9a67824ee0087-amenity",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
       "action": "remove",
       "record_id": "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:a1",
       "row": null
@@ -384,26 +364,21 @@
      "project_id": "10000000-0000-0000-0000-000000000000",
      "scenario_id": "30000000-0000-0000-0000-000000000000",
      "catalogs": [
-      "block",
       "lot",
-      "amenity",
-      "establishment"
+      "amenity"
      ]
     },
     "inputs": {
      "blocks": {
       "provider": "reimagina_package_block",
-      "ids": [
-       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:b1",
-       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:b2"
-      ]
+      "ids": []
      },
      "lots": {
       "provider": "reimagina_package_lot",
       "ids": [
        "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:l3",
-       "+8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986:l4",
-       "+8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986:l1"
+       "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:@6d86804e-0316-558b-948b-0c81e47afd4a",
+       "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:l1"
       ]
      },
      "amenities": {
@@ -412,10 +387,7 @@
      },
      "establishments": {
       "provider": "reimagina_package_establishment",
-      "ids": [
-       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:e1",
-       "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:e2"
-      ]
+      "ids": []
      },
      "rights_of_way": {
       "provider": "reimagina_package_right_of_way",
@@ -436,14 +408,14 @@
     },
     "interventions": [
      {
-      "id": "8ce4c458e9ba4204-lot",
+      "id": "83f9a67824ee0087-lot",
       "catalog": "reimagina_package_lot",
-      "revision": "8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
       "add": [
        {
-        "location_id": "+8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986:l4",
+        "location_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:@6d86804e-0316-558b-948b-0c81e47afd4a",
         "parent_id": "b2",
-        "source_record_ref": null,
+        "source_record_ref": "child:6d86804e-0316-558b-948b-0c81e47afd4a",
         "land_use": "commerce",
         "cos": 0.3,
         "num_levels": 2.0,
@@ -457,7 +429,7 @@
         "geometry": "POLYGON ((2.9 0, 2.9 0.4, 2.6 0.4, 2.6 0, 2.9 0))"
        },
        {
-        "location_id": "+8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986:l1",
+        "location_id": "+83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22:l1",
         "parent_id": "b1",
         "source_record_ref": null,
         "land_use": "office",
@@ -479,9 +451,9 @@
       ]
      },
      {
-      "id": "8ce4c458e9ba4204-amenity",
+      "id": "83f9a67824ee0087-amenity",
       "catalog": "reimagina_package_amenity",
-      "revision": "8ce4c458e9ba4204269fc605dd9c3ad8c4ffaab2e31794c6980162aefab91986",
+      "revision": "83f9a67824ee00874e722befa2291573b09d7b6b05dc4e9bc995453287fbbe22",
       "add": [],
       "remove": [
        "460dcbd2897b0849f7d3b301341da9bec7c3b9698033803fe981227ccd60662d:a1"

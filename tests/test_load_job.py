@@ -5,7 +5,15 @@ import json
 from pathlib import Path
 
 import pytest
-from test_lyra_adapter import cache, child_amenities, child_lots, make, run_lots
+from test_lyra_adapter import (
+    PROJECT,
+    cache,
+    child_amenities,
+    child_lots,
+    child_of,
+    make,
+    run_lots,
+)
 
 from reimagina_test_port.catalogs import lyra_adapter, package_cache
 from reimagina_test_port.ingestion import load_job
@@ -13,7 +21,7 @@ from reimagina_test_port.ingestion.load_nodes import plan_tables
 
 __all__ = ["cache"]  # the fixture, imported for the tests below
 
-P = "10000000-0000-0000-0000-000000000000"
+P = PROJECT
 S = "20000000-0000-0000-0000-000000000000"
 
 
@@ -26,16 +34,14 @@ def as_http(tables) -> dict[str, list[dict]]:
 
 
 def child_packages(tmp_path):
-    base = package_cache.materialize(make(tmp_path, "base"))
-    child = package_cache.materialize(
-        make(
-            tmp_path,
-            "child",
-            lots=child_lots(tmp_path),
-            amenities=child_amenities(tmp_path),
-        )
+    folder = make(tmp_path, "base")
+    child = child_of(
+        tmp_path,
+        folder,
+        lots=child_lots(tmp_path),
+        amenities=child_amenities(tmp_path),
     )
-    return base, child
+    return package_cache.materialize(folder), child
 
 
 def test_a_baseline_request_asks_for_its_whole_package(tmp_path, cache):
@@ -56,7 +62,7 @@ def test_a_baseline_request_asks_for_its_whole_package(tmp_path, cache):
 
 def test_a_child_request_gives_the_same_city_as_its_plan(tmp_path, cache):
     base, child = child_packages(tmp_path)
-    plan = lyra_adapter.child_plan(base, child)
+    plan = lyra_adapter.child_plan(base, child, PROJECT)
     request = load_job.load_request(
         plan_tables(plan), project_id=P, scenario_id=S, child=True, dry_run=True
     )
@@ -80,7 +86,7 @@ def test_a_child_request_gives_the_same_city_as_its_plan(tmp_path, cache):
 
 def test_the_http_result_gives_the_same_request(tmp_path, cache):
     base, child = child_packages(tmp_path)
-    tables = plan_tables(lyra_adapter.child_plan(base, child))
+    tables = plan_tables(lyra_adapter.child_plan(base, child, PROJECT))
     options = {"project_id": P, "scenario_id": S, "child": True}
     assert load_job.load_request(as_http(tables), **options) == load_job.load_request(
         tables, **options
@@ -142,7 +148,7 @@ def test_the_contract_example_builds_its_load_request(case):
 def test_the_contract_example_has_the_plan_tables_columns(tmp_path, cache):
     """The example stays in step with the plan job: same tables, same columns."""
     base, child = child_packages(tmp_path)
-    tables = as_http(plan_tables(lyra_adapter.child_plan(base, child)))
+    tables = as_http(plan_tables(lyra_adapter.child_plan(base, child, PROJECT)))
     example = next(c for c in CONTRACT["cases"] if c["name"] == "child")
     assert set(example["plan_result"]) == set(tables)
     for name, records in tables.items():

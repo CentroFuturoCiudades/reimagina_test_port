@@ -3,9 +3,10 @@
 
 The package of a scenario is registered in ``scenario_file`` (kind ``load_package``).
 The elements come from the package providers (``catalogs.lyra_adapter``); the job's
-caller asks for them with a ``LoadPlan``: a baseline loads its whole package, a child
-loads its base's package plus the interventions of its own. The database sees only
-the project's ids (``uuid5``), never the package prefix.
+caller asks for them with a ``LoadPlan``: a baseline loads its whole package (a full
+one), a child its base's package plus the interventions its changes package gives
+(``catalogs.apply``). The database sees only the project's ids (``uuid5``, or the
+changes package's own for what a child adds), never the package prefix.
 
 These nodes are in the production graph (``create_plugin``), with the providers as its
 resources.
@@ -23,6 +24,7 @@ from lyra.sdk import LocationDependency, MetricParameters, metric
 from pydantic import Field
 
 from reimagina_test_port.catalogs import lyra_adapter, package_cache
+from reimagina_test_port.catalogs.apply import ChangesError
 from reimagina_test_port.catalogs.changes import ChangeError
 from reimagina_test_port.catalogs.contracts import ORDER
 from reimagina_test_port.common.nodes import DATABASE, as_declared, table_schema
@@ -162,8 +164,8 @@ CHILD_LOAD_DECLARATION = table_schema(
     ]
 )
 
-_PARENT = (
-    "SELECT parent_scenario_id::text FROM reimagina_urbano.scenarios "
+_SCENARIO = (
+    "SELECT project_id::text, parent_scenario_id::text FROM reimagina_urbano.scenarios "
     "WHERE id = %s::uuid AND deleted_at IS NULL"
 )
 
@@ -178,37 +180,6 @@ def _counts(summary: dict[str, dict[str, int]]) -> list[dict]:
         }
         for t, c in summary.items()
     ]
-
-
-def child_packages(
-    scenario_id: str,
-) -> tuple[str, package_cache.CachedPackage, package_cache.CachedPackage]:
-    """``(base scenario id, base package, child package)`` of a child scenario, from
-    scenario_file; the packages are cached.
-
-    Raises:
-        MetricInputError: the scenario is not a child or lacks a package.
-    """
-    name = "parameters.scenario_id"
-    with psycopg.connect(resolve_dsn()) as conn:
-        row = conn.execute(_PARENT, (scenario_id,)).fetchone()
-    if row is None:
-        raise MetricInputError(
-            "reimagina_load_plan", name, "The scenario does not exist."
-        )
-    if row[0] is None:
-        raise MetricInputError(
-            "reimagina_load_plan", name, "The scenario is a baseline."
-        )
-    found = []
-    for owner, what in ((row[0], "its base"), (scenario_id, "the child")):
-        package = package_cache.package_of(owner)
-        if package is None:
-            raise MetricInputError(
-                "reimagina_load_plan", name, f"{what} has no load package."
-            )
-        found.append(package)
-    return row[0], found[0], found[1]
 
 
 @metric(
@@ -324,30 +295,39 @@ def addition_rows(frame: gpd.GeoDataFrame) -> list[dict]:
 
 
 def load_plan_for(scenario_id: str) -> tuple[lyra_adapter.LoadPlan, str]:
-    """``(plan, "baseline" | "child")`` of the scenario's load package.
+    """``(plan, "baseline" | "child")`` of the scenario's load package: a baseline's
+    is a full package, a child's a changes package applied to its base's.
 
     Raises:
-        MetricInputError: no scenario, no package, or an invalid child.
+        MetricInputError: no scenario, no package, the wrong kind of package, or
+            changes that do not apply to the base.
     """
-    name = "parameters.scenario_id"
-    with psycopg.connect(resolve_dsn()) as conn:
-        row = conn.execute(_PARENT, (scenario_id,)).fetchone()
-    if row is None:
-        raise MetricInputError(
-            "reimagina_load_plan", name, "The scenario does not exist."
+
+    def refuse(message: str) -> MetricInputError:
+        return MetricInputError(
+            "reimagina_load_plan", "parameters.scenario_id", message
         )
-    if row[0] is None:
-        package = package_cache.package_of(scenario_id)
-        if package is None:
-            raise MetricInputError(
-                "reimagina_load_plan", name, "The scenario has no load package."
-            )
-        return lyra_adapter.baseline_plan(package), "baseline"
+
+    with psycopg.connect(resolve_dsn()) as conn:
+        row = conn.execute(_SCENARIO, (scenario_id,)).fetchone()
+    if row is None:
+        raise refuse("The scenario does not exist.")
+    project_id, parent = row
+    package = package_cache.package_of(scenario_id)
+    if package is None:
+        raise refuse("The scenario has no load package.")
+    if parent is None:
+        try:
+            return lyra_adapter.baseline_plan(package), "baseline"
+        except ValueError as exc:
+            raise refuse(str(exc)) from exc
+    base = package_cache.package_of(parent)
+    if base is None:
+        raise refuse("Its base has no load package.")
     try:
-        _, base, child = child_packages(scenario_id)
-        return lyra_adapter.child_plan(base, child), "child"
-    except ChangeError as exc:
-        raise MetricInputError("reimagina_load_plan", name, str(exc)) from exc
+        return lyra_adapter.child_plan(base, package, project_id), "child"
+    except (ChangesError, ChangeError, ValueError) as exc:
+        raise refuse(str(exc)) from exc
 
 
 @metric(

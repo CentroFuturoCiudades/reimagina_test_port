@@ -8,8 +8,9 @@
     uv run python scripts/load_scenario.py SCENARIO --request-out request.json
 
 The scenario must exist and have its package registered (``upload_package.py
---register``). A baseline loads its whole package; a child (a scenario with a
-parent) loads only what differs from its base, so load the base first. Runs the same
+--register``). A baseline loads its whole package (a full one); a child (a scenario
+with a parent) loads its changes package (what it adds, edits and deletes, by
+database id) over its base's, so load the base first. Runs the same
 two jobs as a Lyra worker (``reimagina_load_plan``, then ``reimagina_baseline_load``
 or ``reimagina_child_load``) with Lyra's local runner.
 

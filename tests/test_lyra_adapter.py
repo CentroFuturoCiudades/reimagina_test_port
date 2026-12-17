@@ -11,9 +11,10 @@ import pytest
 from lyra.runtime.local import LocalRunner
 from lyra.sdk import LocationDependency, MetricParameters, PluginDefinition, metric
 from shapely.geometry import box
-from test_catalogs import build
+from test_catalogs import build, changes_folder
 
 from reimagina_test_port.catalogs import lyra_adapter, package_cache
+from reimagina_test_port.catalogs.apply import added_uuid
 from reimagina_test_port.catalogs.contracts import CATALOGS
 from reimagina_test_port.catalogs.package import PackageError, read_package
 from reimagina_test_port.common.nodes import table_schema
@@ -26,8 +27,19 @@ def cache(tmp_path, monkeypatch) -> Path:
     return path
 
 
+PROJECT = "10000000-0000-0000-0000-000000000000"
+
+
 def make(tmp_path: Path, name: str, **changes) -> Path:
     return build(tmp_path / name, **changes)
+
+
+def child_of(tmp_path: Path, base: Path, name: str = "child", **changes):
+    """The cached changes package of a child whose whole city is the base's
+    package with ``changes`` (as ``build``)."""
+    target = make(tmp_path, name, **changes)
+    folder = changes_folder(base, target, tmp_path / f"{name}_changes", PROJECT)
+    return package_cache.materialize(folder)
 
 
 # ------------------------------------------------------------------- the cache
@@ -235,22 +247,23 @@ def test_a_provider_finds_an_uncached_package_through_scenario_file(
 
 
 def test_a_child_is_its_base_plus_interventions(tmp_path, cache):
-    base = package_cache.materialize(make(tmp_path, "base"))
-    child = package_cache.materialize(
-        make(
-            tmp_path,
-            "child",
-            lots=child_lots(tmp_path),
-            amenities=child_amenities(tmp_path),
-        )
+    base_folder = make(tmp_path, "base")
+    base = package_cache.materialize(base_folder)
+    child = child_of(
+        tmp_path,
+        base_folder,
+        lots=child_lots(tmp_path),
+        amenities=child_amenities(tmp_path),
     )
-    plan = lyra_adapter.child_plan(base, child)
+    assert child.kind == "changes"
+    plan = lyra_adapter.child_plan(base, child, PROJECT)
+    l4 = "@" + added_uuid(PROJECT, "lot", "l4")
     assert plan.changes.summary()["lot"] == {"add": 1, "update": 1, "remove": 1}
     # Unchanged lots are asked from the base, edited and new ones are marked as added.
     assert set(plan.ids["lot"]) == {
         f"{base.content_hash}:l3",
         f"+{child.content_hash}:l1",
-        f"+{child.content_hash}:l4",
+        f"+{child.content_hash}:{l4}",
     }
     assert {i.catalog for i in plan.interventions} == {
         "reimagina_package_lot",
@@ -265,7 +278,7 @@ def test_a_child_is_its_base_plus_interventions(tmp_path, cache):
     )
     # What Lyra gives is the child's city, whichever package each lot came from.
     by_file = table.rename(index=lambda value: value.split(":", 1)[1])
-    wanted = child_lots(tmp_path).set_index("id")
+    wanted = child_lots(tmp_path).replace({"id": {"l4": l4}}).set_index("id")
     assert set(by_file.index) == set(wanted.index)
     assert by_file["land_use"].to_dict() == wanted["land_use"].to_dict()
     for identifier in wanted.index:
@@ -274,11 +287,29 @@ def test_a_child_is_its_base_plus_interventions(tmp_path, cache):
     assert f"{base.content_hash}:l1" not in table.index
 
 
-def test_a_child_equal_to_its_base_has_no_interventions(tmp_path, cache):
-    base = package_cache.materialize(make(tmp_path, "base"))
-    plan = lyra_adapter.child_plan(base, base)
+def test_a_child_without_changes_has_no_interventions(tmp_path, cache):
+    base_folder = make(tmp_path, "base")
+    base = package_cache.materialize(base_folder)
+    plan = lyra_adapter.child_plan(base, child_of(tmp_path, base_folder), PROJECT)
     assert plan.changes.is_empty and plan.interventions == []
-    assert len(plan.ids["lot"]) == 3
+    assert plan.ids == {}
+
+
+def test_a_child_takes_a_changes_package_and_a_baseline_a_full_one(tmp_path, cache):
+    base_folder = make(tmp_path, "base")
+    base = package_cache.materialize(base_folder)
+    child = child_of(
+        tmp_path,
+        base_folder,
+        lots=child_lots(tmp_path),
+        amenities=child_amenities(tmp_path),
+    )
+    with pytest.raises(ValueError, match="changes package"):
+        lyra_adapter.child_plan(base, base, PROJECT)
+    with pytest.raises(ValueError, match="not full"):
+        lyra_adapter.child_plan(child, child, PROJECT)
+    with pytest.raises(ValueError, match="full package"):
+        lyra_adapter.baseline_plan(child)
 
 
 def test_writer_tables_give_the_databases_ids_without_the_prefix(tmp_path, cache):
