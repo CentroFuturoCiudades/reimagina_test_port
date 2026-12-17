@@ -260,6 +260,13 @@ An API that launches loads on a Lyra server runs the same two jobs
    per summary row: `{"provider", "ids"}` with its `record_id`s) and `interventions`
    (one per `catalog`, `intervention_id` and `revision`: `{"id", "catalog",
    "revision", "add": [rows], "remove": [record_ids]}`).
+3. When the load job succeeds, record it: a `job_run` row (`status` `succeeded`)
+   and the scenario's `scenario_file.job_run_id` pointing to it
+   (`load_job.mark_loaded`). The plan job records the package's hash even when
+   nothing is written, so the hash alone does not say the scenario is loaded; a
+   scenario is loaded with the package whose hash its `scenario_file` has when that
+   row points to a succeeded `job_run` (`load_job.loaded_package`). Starting a load
+   and registering another package clear `job_run_id`.
 
 `tests/contracts/load_request.json` is the example to test an API against: for a
 baseline and a child, the plan job's request, its result tables as JSON records (as
@@ -270,3 +277,65 @@ here and that the example has the plan job's tables and columns.
 a real scenario. Until Lyra can select a whole
 catalog or read interventions by reference, the ids and the added records travel in
 the request, so this only suits small cities.
+
+### Project templates
+
+A template is a set of load packages, areas of interest and street networks
+published once in Azure, from which projects are made without uploading anything
+again (`catalogs/templates.py`):
+
+```
+az://projects/EXE/templates/<template>/<version>/
+    template.json      packages (folder, kind, hash), areas, networks and projects
+    <package>/         manifest.json + one parquet per catalog
+    areas/             one polygon file per area of interest
+    networks/          street lines (network_uri's format: from, to, highway, ...)
+```
+
+Each scenario's `scenario_file` points straight at its package's folder. Packages
+are taken as they are: a changes package names its base's elements by their
+database ids, so the project that uses it has the fixed `id` it was made for
+(`template.json` says so, and `parse` refuses a mismatch). A network is the
+project's (the API keeps one `road_network_uri` per project, so a child uses its
+base's); `template.json` records the H5 it gives, computed when publishing. A
+published version is never changed: a fix is a new version, and packages whose
+contents did not change are not loaded again.
+
+```sh
+# publish: SPEC is a local template.json whose packages name their local folder,
+# and its areas and networks their local file
+REIMAGINA_PACKAGE_ACCOUNT=reimaginaurbanostorage \
+  uv run python scripts/publish_template.py SPEC az://projects/EXE/templates/NAME/VERSION --apply
+# make sure its projects are up to date (dry run without --apply)
+REIMAGINA_POSTGRES_DSN=... REIMAGINA_PACKAGE_ACCOUNT=reimaginaurbanostorage \
+  uv run python scripts/ensure_default_projects.py --organization ORG \
+  --user ana@example.com=admin --apply
+```
+
+`ensure_default_projects.py` (`ingestion/default_projects.py`) creates what is
+missing (project, roles, areas of interest, scenarios, `scenario_file`), sets the
+project's network (`reimagina_street_network_write` with the template's file,
+which uploads the H5 only when the lake lacks it), loads the scenarios whose last
+succeeded load is not of their package, computes indicators
+(`reimagina_scenario_write`) where they are older than the load, were made by other
+indicator code or the network changed, and ANALYZEs the element and indicator
+tables when it wrote anything. A child is created once its base is loaded, and its
+`fork_status` follows its load (`generating`, then `ready` or `failed`). A baseline
+that needs loading but has forks is reported as `blocked`: it never deletes forks.
+Indicator runs are `job_run` rows (`job_name` `reimagina_scenario_write`,
+`execution_name` `test_port:<code hash>`). A database lock keeps two runs from
+overlapping. It does not read `deploy/.env` (`REIMAGINA_POSTGRES_DSN` must be set).
+
+### Default projects in dev
+
+The worker brings its deployment's default projects up to date when it starts:
+`docker/entrypoint.sh` runs `python -m reimagina_test_port.defaults` in the
+background before the worker. It acts only where `CONTAINER_APP_NAME` (set by
+Container Apps) is in `defaults.DEFAULTS`: today `ca-lyra-dev`, with Condesa's
+template, Mexicali Org and `ana@example.com` as admin. Each merge to `dev` deploys
+a new revision, so the worker restarts and only what is missing or out of date is
+done. It never stops the worker: its log lines start with `defaults`, and problems
+(a `blocked` or `failed` step, no access to the template) are warnings. It needs
+the worker's database DSN, read access to the template's account
+(`REIMAGINA_PACKAGE_ACCOUNT` and its SAS or role) and write access to the lake
+(only for a network whose H5 is not there yet).
