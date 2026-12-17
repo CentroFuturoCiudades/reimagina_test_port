@@ -83,6 +83,9 @@ ENTRIES_COLUMNS = [
         metadata={"unit": "m"},
     ),
 ]
+# A park is its lot: reached at the lot's outline, as GHSCI's open space and the
+# ULI's park distance. The other types, at their point.
+OUTLINE_TYPES = ("public_space", "lpugs")
 PoiType = Literal[DESTINATION_TYPES]  # ty: ignore[invalid-type-form]
 DISTANCE_KEYS = [f"distance_m_{poi_type}" for poi_type in DESTINATION_TYPES]
 ACCESS_KEYS = [f"population_with_access_{poi_type}" for poi_type in DESTINATION_TYPES]
@@ -140,6 +143,19 @@ def result_frame(source: gpd.GeoDataFrame, values: pd.DataFrame) -> gpd.GeoDataF
     return result
 
 
+def destinations(
+    pois: gpd.GeoDataFrame, lots: gpd.GeoDataFrame, poi_type: str
+) -> gpd.GeoSeries:
+    """Geometry of the POIs of ``poi_type``: their own or, for ``OUTLINE_TYPES``,
+    their lot's (their own when ``lots`` lacks it)."""
+    rows = pois[pois[POI_TYPE_COLUMN] == poi_type]
+    if poi_type not in OUTLINE_TYPES or "parent_id" not in rows:
+        return rows.geometry
+    held = lots.set_index("id").geometry.reindex(rows["parent_id"])
+    held = gpd.GeoSeries(held.to_numpy(), index=rows.index, crs=lots.crs)
+    return held.to_crs(pois.crs).fillna(rows.geometry)
+
+
 def population_access_metrics(
     parameters_type: type[MetricParameters],
     lots: Dependency,
@@ -191,7 +207,7 @@ def population_access_metrics(
         with timed("road network", context.logger):
             network = street_network(nodes, edges)
         selected = {
-            poi_type: pois.geometry[pois[POI_TYPE_COLUMN] == poi_type]
+            poi_type: destinations(pois, lots, poi_type)
             for poi_type in requested(parameters)
         }
         with timed("nearest POI distances", context.logger):
@@ -276,7 +292,8 @@ def population_access_metrics(
                 "nearest POI of each poi_catalog type, as GHSCI: points are their "
                 "own entry and polygons are entered anywhere along their outline (a "
                 "point every 20 m within 30 m of a street); entries join the street "
-                "at their projection on the nearest segment, every street two-way."
+                "at their projection on the nearest segment, every street two-way. "
+                "A park (public_space, lpugs) is reached at the outline of its lot."
             ),
             inputs={
                 "lots": lots,

@@ -45,11 +45,12 @@ def test_reachable_walks_like_the_nearest_distance():
     network = street()
     lots = entries(points((500, 10), (1500, 10)), network)
     pois = entries(points((550, 5), (1100, 5)), network)
-    # Along the street: 50 + 10 + 5 = 65 and 400 + 10 + 5 = 415 m; across the
-    # node at 1000 m: 500 + 10 + 100 + 5 = 615 and 950 + 10 + 5 = 965 m.
+    # Along the street, without the POIs' own 5 m to it: 50 + 10 = 60 and
+    # 400 + 10 = 410 m; across the node at 1000 m: 500 + 10 + 100 = 610 and
+    # 950 + 10 = 960 m.
     pairs = pd.concat(reachable(lots, pois, network, 500))
     assert set(map(tuple, pairs.to_numpy())) == {(0, 0), (1, 1)}
-    pairs = pd.concat(reachable(lots, pois, network, 700))
+    pairs = pd.concat(reachable(lots, pois, network, 612))
     assert set(map(tuple, pairs.to_numpy())) == {(0, 0), (1, 1), (0, 1)}
 
 

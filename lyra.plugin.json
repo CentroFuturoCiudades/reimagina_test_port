@@ -13910,7 +13910,7 @@
     },
     {
       "code_revision": "1",
-      "description": "Walking distance over the road network from each lot to the nearest POI of each poi_catalog type, as GHSCI: points are their own entry and polygons are entered anywhere along their outline (a point every 20 m within 30 m of a street); entries join the street at their projection on the nearest segment, every street two-way.",
+      "description": "Walking distance over the road network from each lot to the nearest POI of each poi_catalog type, as GHSCI: points are their own entry and polygons are entered anywhere along their outline (a point every 20 m within 30 m of a street); entries join the street at their projection on the nearest segment, every street two-way. A park (public_space, lpugs) is reached at the outline of its lot.",
       "granularity": "full",
       "inputs": {
         "edges": {

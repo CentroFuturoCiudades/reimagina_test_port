@@ -65,8 +65,8 @@ def reachable(
                 "node": np.concatenate([network.start[segment], network.end[segment]]),
                 "cost": np.concatenate(
                     [
-                        destinations["along_start"] + destinations["offset"],
-                        destinations["along_end"] + destinations["offset"],
+                        destinations["along_start"],
+                        destinations["along_end"],
                     ]
                 ),
             }
@@ -109,11 +109,7 @@ def reachable(
     )
     # A POI on the same segment is reached along it, without going to a node.
     same = origins.merge(destinations, on="segment", suffixes=("", "_poi"))
-    direct = (
-        (same["along_start"] - same["along_start_poi"]).abs()
-        + same["offset"]
-        + same["offset_poi"]
-    )
+    direct = (same["along_start"] - same["along_start_poi"]).abs() + same["offset"]
     same = same.loc[direct <= radius, ["owner", "owner_poi"]].set_axis(
         ["origin", "destination"], axis=1
     )

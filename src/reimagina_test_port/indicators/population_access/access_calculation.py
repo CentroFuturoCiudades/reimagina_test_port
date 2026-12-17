@@ -7,9 +7,9 @@ can be entered anywhere along its outline: a point every ``ENTRY_SPACING_M`` met
 keeping those within ``ENTRY_TOLERANCE_M`` of a street (the closest one when none
 is). Each entry joins the street at its projection on the nearest segment. The
 distance from a lot to the nearest POI is the shortest walk from where one of its
-entries joins the street to one of the POIs' entries: along the network (every street
-two-way) and straight from the street. As GHSCI's sample points, the walk starts on
-the street: the lot's own way to it does not count. Null beyond ``max_distance``.
+entries joins the street to where one of the POI's does, along the network (every
+street two-way). As in GHSCI, the walk is on the street: neither the lot's own way
+to it nor the POI's counts. Null beyond ``max_distance``.
 
 ``population_access`` counts the built-form population of lots within each type's
 coverage distance as having access. A block adds up its lots and averages their
@@ -170,21 +170,22 @@ def owned_by(table: pd.DataFrame, lots: gpd.GeoDataFrame) -> pd.DataFrame:
 def _from_destinations(
     network: StreetNetwork, destinations: pd.DataFrame, max_distance: float
 ) -> np.ndarray:
-    """Per node, metres to the nearest destination entry (inf beyond
-    ``max_distance``): one Dijkstra from a source joined to every entry's nodes."""
+    """Per node, metres to where the nearest destination entry joins the street
+    (inf beyond ``max_distance``): one Dijkstra from a source joined to every
+    entry's nodes."""
     source = network.nodes
     seeds = pd.concat(
         [
             pd.DataFrame(
                 {
                     "node": network.start[destinations["segment"]],
-                    "cost": destinations["along_start"] + destinations["offset"],
+                    "cost": destinations["along_start"],
                 }
             ),
             pd.DataFrame(
                 {
                     "node": network.end[destinations["segment"]],
-                    "cost": destinations["along_end"] + destinations["offset"],
+                    "cost": destinations["along_end"],
                 }
             ),
         ]
@@ -225,7 +226,7 @@ def _to_nearest(
     same = origins.reset_index().merge(
         destinations, on="segment", suffixes=("", "_poi")
     )
-    direct = (same["along_start"] - same["along_start_poi"]).abs() + same["offset_poi"]
+    direct = (same["along_start"] - same["along_start_poi"]).abs()
     walk = np.fmin(
         walk, direct.groupby(same["index"]).min().reindex(origins.index).to_numpy()
     )

@@ -15,7 +15,10 @@ from reimagina_test_port.indicators.population_access.access_calculation import 
     owned_by,
     street_network,
 )
-from reimagina_test_port.indicators.population_access.nodes import KEYS
+from reimagina_test_port.indicators.population_access.nodes import (
+    KEYS,
+    destinations,
+)
 from reimagina_test_port.plugin import create_snapshot_plugin
 
 CRS = "EPSG:32611"
@@ -102,24 +105,57 @@ POINT = gpd.GeoSeries([Point(120, 8)], crs=CRS)
 
 def test_same_segment_walks_along_it():
     distance = nearest_distances(LOTS, {"x": POINT}, street(), CRS, 10_000)["x"]
-    # From where the lot joins the street (its 5 m to it do not count), along it,
-    # 8 m to the point; the third lot has no entry within 30 m of a street, so its
-    # closest one (80 m from x=400) is used.
-    np.testing.assert_allclose(distance, [68, 38, 200 + 280 + 8])
+    # Along the street, from where the lot joins it to where the point does:
+    # neither's own way to it counts (5 and 8 m). The third lot has no entry
+    # within 30 m of a street, so its closest one (80 m from x=400) is used.
+    np.testing.assert_allclose(distance, [60, 30, 200 + 280])
 
 
 def test_beyond_the_search_limit_is_null():
     distance = nearest_distances(LOTS, {"x": POINT}, street(), CRS, 100)["x"]
-    np.testing.assert_allclose(distance, [68, 38, np.nan])
+    np.testing.assert_allclose(distance, [60, 30, np.nan])
 
 
 def test_polygons_are_entered_by_their_nearest_side():
     park = gpd.GeoSeries([box(405, 50, 605, 350)], crs=CRS)
     distance = nearest_distances(LOTS, {"x": park}, street(), CRS, 10_000)["x"]
-    # To x=400, up the side street to the park's corner (y=50), 5 m in; the third
-    # lot joins the side street 10 m along it from the west side's outline point
-    # at y=210 (one every 20 m).
-    np.testing.assert_allclose(distance, [340 + 50 + 5, 230 + 50 + 5, 10 + 5])
+    # To x=400 and up the side street to where the park's corner (y=50) joins
+    # it; the third lot joins the side street 10 m along it from the west side's
+    # outline point at y=210 (one every 20 m).
+    np.testing.assert_allclose(distance, [340 + 50, 230 + 50, 10])
+
+
+def test_a_park_is_reached_at_the_outline_of_its_lot():
+    lots = gpd.GeoDataFrame(
+        {"id": ["a", "b"]},
+        geometry=[box(405, 50, 605, 350), box(40, 5, 60, 25)],
+        crs=CRS,
+    )
+    pois = gpd.GeoDataFrame(
+        {
+            "poi_type": ["public_space", "public_space", "health"],
+            "parent_id": ["a", None, "a"],
+        },
+        geometry=[Point(505, 200), Point(120, 8), Point(505, 200)],
+        crs=CRS,
+    )
+    # The park in lot a is that lot; one without a lot, and the clinic in the
+    # same lot, stay at their point.
+    park = destinations(pois, lots, "public_space")
+    assert park.iloc[0].equals(lots.geometry[0])
+    assert park.iloc[1].equals(Point(120, 8))
+    assert destinations(pois, lots, "health").iloc[0].equals(Point(505, 200))
+    # Without their lots (a snapshot's POIs), every POI stays at its point.
+    loose = destinations(pois.drop(columns="parent_id"), lots, "public_space")
+    assert loose.iloc[0].equals(Point(505, 200))
+    distance = nearest_distances(
+        LOTS, {"x": park.iloc[:1], "y": pois.geometry.iloc[:1]}, street(), CRS, 10_000
+    )
+    # Its corner (50 m up the side street) instead of where its center joins it
+    # (200 m up); the third lot joins it there, 10 m from the outline's point.
+    np.testing.assert_allclose(
+        distance["y"] - distance["x"], [150, 150, -10], atol=1e-9
+    )
 
 
 def test_shared_entries_follow_the_lot_ids():
