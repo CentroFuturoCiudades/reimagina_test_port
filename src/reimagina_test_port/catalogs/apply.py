@@ -16,6 +16,7 @@ reaches); ``catalogs.changes.diff`` then finds the same changes as from a full
 package, and the rest of the load does not know the difference.
 """
 
+import math
 from collections.abc import Mapping
 
 import geopandas as gpd
@@ -120,6 +121,15 @@ def apply_changes(
     if problems:
         raise ChangesError(problems)
     return out
+
+
+def _is_null(value) -> bool:
+    """A missing value: None, NaN or an empty geometry."""
+    if value is None or value is pd.NA:
+        return True
+    if isinstance(value, float):
+        return math.isnan(value)
+    return bool(getattr(value, "is_empty", False))
 
 
 def _parent_ids(
@@ -238,38 +248,41 @@ def changes_between(
     base: Mapping[str, gpd.GeoDataFrame],
     target: Mapping[str, gpd.GeoDataFrame],
     project_id: str,
-) -> tuple[dict[str, gpd.GeoDataFrame], int]:
+) -> dict[str, gpd.GeoDataFrame]:
     """The changes package's tables (``element_id``, ``op``, ``parent_element_id``,
     ...) that turn the base package into ``target`` (a whole city, package ids), for
-    the catalogs of ``target``; and how many edits became a deletion plus an
-    addition because they empty a value (an edit cannot).
+    the catalogs of ``target``.
 
     An added element gets ``added_uuid``; an edit carries only what changed.
+
+    Raises:
+        ChangesError: ``target`` empties a value of an element of the base (an
+            attribute, its geometry or its parent). An edit cannot: give it a value
+            in ``target`` instead.
     """
     changes = diff(base, target)
     changes.raise_for_problems()
+    problems: list[str] = []
     new_ids: dict[str, dict[str, str]] = {}
-    plans: dict[str, tuple[pd.DataFrame, pd.DataFrame, list[str]]] = {}
-    replaced = 0
     for element_type, catalog in changes.catalogs.items():
-        attributes = list(CATALOGS[element_type].attributes)
-        emptied = [
-            i
-            for i, columns in catalog.changed.items()
-            if any(c in attributes for c in columns)
-            and catalog.update.set_index("id").loc[i, list(columns)].isna().any()
-        ]
-        replaced += len(emptied)
-        updates = catalog.update.loc[~catalog.update["id"].isin(emptied)]
-        adds = pd.concat(
-            [catalog.add, catalog.update.loc[catalog.update["id"].isin(emptied)]],
-            ignore_index=True,
-        )
-        removes = [*catalog.remove, *emptied]
+        if catalog.changed:
+            rows = catalog.update.set_index("id")
+            emptied = sorted(
+                f"{i} ({', '.join(c for c in columns if _is_null(rows.loc[i, c]))})"
+                for i, columns in catalog.changed.items()
+                if any(_is_null(rows.loc[i, c]) for c in columns)
+            )
+            _problem(
+                problems,
+                emptied,
+                f"{element_type}(s) of the base with an emptied value, which an edit "
+                "cannot do (give them a value)",
+            )
         new_ids[element_type] = {
-            i: added_uuid(project_id, element_type, i) for i in adds["id"]
+            i: added_uuid(project_id, element_type, i) for i in catalog.add["id"]
         }
-        plans[element_type] = (adds, updates, removes)
+    if problems:
+        raise ChangesError(problems)
 
     def parent_uuid(element_type: str, value):
         parent_type = CATALOGS[element_type].parent_type
@@ -280,9 +293,9 @@ def changes_between(
         return element_uuid(project_id, parent_type, value)
 
     out = {}
-    for element_type, (adds, updates, removes) in plans.items():
+    for element_type, catalog in changes.catalogs.items():
         attributes = list(CATALOGS[element_type].attributes)
-        catalog = changes.catalogs[element_type]
+        adds, updates, removes = catalog.add, catalog.update, catalog.remove
         rows = []
         for record in adds.to_dict("records"):
             rows.append(
@@ -332,4 +345,4 @@ def changes_between(
         frame = pd.DataFrame(rows).reindex(columns=columns)
         frame["element_type"] = element_type
         out[element_type] = gpd.GeoDataFrame(frame, geometry="geometry", crs=4326)
-    return out, replaced
+    return out

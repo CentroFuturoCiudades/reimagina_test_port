@@ -5,15 +5,15 @@ loads: only what it adds, edits or deletes against its base, by database id.
 
 ``BASE`` is the base's package (as loaded into project ``P``) and ``CHILD`` the
 child's whole city with the same ids. The database ids are those of ``P``: the
-result only applies to that project. An added element gets a new, stable id; an
-edit that empties a value (an edit cannot) becomes a deletion plus an addition.
+result only applies to that project. An added element gets a new, stable id. An
+edit cannot empty a value: if ``CHILD`` empties one, the script stops and lists them.
 """
 
 import argparse
 import sys
 from pathlib import Path
 
-from reimagina_test_port.catalogs.apply import changes_between
+from reimagina_test_port.catalogs.apply import ChangesError, changes_between
 from reimagina_test_port.catalogs.package import read_package, write_changes
 
 
@@ -32,14 +32,16 @@ def main() -> int:
     base, child = read_package(args.base), read_package(args.child)
     base.report.raise_for_errors()
     child.report.raise_for_errors()
-    tables, replaced = changes_between(base.tables, child.tables, args.project)
+    try:
+        tables = changes_between(base.tables, child.tables, args.project)
+    except ChangesError as exc:
+        print("\n".join(exc.problems), file=sys.stderr)
+        return 1
     write_changes(tables, args.out, args.name or child.name)
     for element_type, table in tables.items():
         counts = table["op"].value_counts().to_dict()
         if counts:
             print(element_type, counts)
-    if replaced:
-        print(f"{replaced} edits that empty a value written as delete + add")
     print(f"changes package: {args.out}")
     return 0
 

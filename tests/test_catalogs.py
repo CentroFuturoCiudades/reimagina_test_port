@@ -378,7 +378,7 @@ def changes_folder(base: Path, target: Path, folder: Path, project_id: str) -> P
     from reimagina_test_port.catalogs.apply import changes_between
     from reimagina_test_port.catalogs.package import write_changes
 
-    tables, _ = changes_between(
+    tables = changes_between(
         read_package(base).tables, read_package(target).tables, project_id
     )
     return write_changes(tables, folder, target.name)

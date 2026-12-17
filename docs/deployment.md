@@ -181,8 +181,9 @@ A catalog it does not list is the base's. Each file has one row per element:
   ids, so a changes package only applies to the project it was made for. What it adds
   keeps its `element_id`.
 - An `edit` changes only the values that come, as the API's `attribute_delta`: an
-  empty value, geometry or parent leaves the base's. It cannot empty an attribute
-  (delete and add the element again).
+  empty value, geometry or parent leaves the base's. It cannot empty an attribute:
+  give it a value. (Deleting and adding the element again would also delete what
+  hangs from it.)
 - A `delete` removes what hangs from the element too (a block's lots, a lot's
   amenities and establishments), as the API deletes in a fork.
 - The geometry may be GeoParquet or WKB in a plain parquet (read as EPSG:4326).
@@ -190,7 +191,8 @@ A catalog it does not list is the base's. Each file has one row per element:
 The plan job applies it to the base's package (`catalogs/apply.py`) and refuses an
 id the base lacks or already has, a parent that does not exist, or an element added
 or moved under one it deletes. `scripts/changes_package.py BASE CHILD --project P
---out DIR` makes one from a child's whole city (with the base's ids).
+--out DIR` makes one from a child's whole city (with the base's ids); it stops if
+the city empties a value of an element of the base.
 
 ### Uploading a package by hand
 

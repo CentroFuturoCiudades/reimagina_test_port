@@ -12,7 +12,6 @@ from test_catalogs import build
 
 from reimagina_test_port.catalogs.apply import (
     ChangesError,
-    added_uuid,
     apply_changes,
     changes_between,
 )
@@ -260,8 +259,7 @@ def test_changes_between_two_cities_give_back_the_second(tmp_path, base):
     lots.loc[lots["id"] == "l1", "land_use"] = "office"
     target["lot"] = lots[lots["id"] != "l2"]
     target["amenity"] = target["amenity"].iloc[0:0]
-    tables, replaced = changes_between(base, target, PROJECT)
-    assert replaced == 0
+    tables = changes_between(base, target, PROJECT)
     lot_ops = tables["lot"].set_index("element_id")["op"].to_dict()
     assert lot_ops == {uid("lot", "l1"): "edit", uid("lot", "l2"): "delete"}
     edit = tables["lot"].set_index("element_id").loc[uid("lot", "l1")]
@@ -279,13 +277,15 @@ def test_changes_between_two_cities_give_back_the_second(tmp_path, base):
     assert set(applied["lot"]["id"]) == {"l1", "l3"}
 
 
-def test_an_edit_that_empties_a_value_becomes_delete_and_add(base):
+def test_a_city_that_empties_a_value_is_refused(base):
+    """An edit cannot empty a value; writing it as a deletion plus an addition would
+    also delete, in cascade, what hangs from the element (l2's amenity)."""
     target = {t: table.copy() for t, table in base.items()}
-    target["lot"].loc[target["lot"]["id"] == "l1", "cos"] = None
-    tables, replaced = changes_between(base, target, PROJECT)
-    assert replaced == 1
-    ops = tables["lot"].set_index("element_id")["op"].to_dict()
-    assert ops == {uid("lot", "l1"): "delete", added_uuid(PROJECT, "lot", "l1"): "add"}
+    lots = target["lot"]
+    lots.loc[lots["id"] == "l2", "cos"] = None
+    lots.loc[lots["id"] == "l1", "land_use"] = "office"  # a valid edit alongside
+    with pytest.raises(ChangesError, match=r"1 lot\(s\).*emptied.*'l2 \(cos\)'"):
+        changes_between(base, target, PROJECT)
 
 
 def test_edits_of_several_elements_change_each_only_what_it_brings(tmp_path, base):

@@ -1822,12 +1822,10 @@ def test_street_network_write_unknown_project(dsn, offline_network):
 # -------------------------------------------------------------- a child from files
 
 CHILD = "60000000-0000-0000-0000-000000000000"
-# What the child's changes package adds keeps its own database id. ``plan`` empties
-# e2's num_workers, which an edit cannot: the package deletes e2 and adds it again.
+# What the child's changes package adds keeps its own database id.
 CHILD_ADDED = {
     added_uuid(PROJECT, "lot", "l4"),
     added_uuid(PROJECT, "establishment", "e3"),
-    added_uuid(PROJECT, "establishment", "e2"),
 }
 SEPARATE = "70000000-0000-0000-0000-000000000000"
 TYPES = ("block", "lot", "amenity", "establishment")
@@ -1862,7 +1860,7 @@ def plan(tables: dict) -> None:
     shop[["id", "parent_id", "num_workers"]] = ["e3", "l4", 4.0]
     shop["geometry"] = [Point(2.7, 0.2)]
     est = tables["establishment"]
-    est.loc[est["id"] == "e2", "num_workers"] = None  # emptied
+    est.loc[est["id"] == "e2", "num_workers"] = 9.0
     tables["establishment"] = gpd.GeoDataFrame(pd.concat([est, shop]), crs=4326)
     blocks = tables["block"]
     blocks.loc[blocks["id"] == "b2", "geometry"] = box(2, 0, 3, 1.1)
@@ -1938,6 +1936,9 @@ def effective(scenario_id: str) -> dict[str, pd.DataFrame]:
 
 def test_write_child_stores_only_the_differences(pair, dsn):
     _, target = pair
+    # write_child itself can empty a value (a changes package cannot).
+    est = target["establishment"]
+    est.loc[est["id"] == uid("establishment", "e2"), "num_workers"] = None
     result = child_writer.write_child(PROJECT, CHILD, target)
     assert result.changes.summary() == {
         "block": {"add": 0, "update": 1, "remove": 0},
@@ -2027,7 +2028,7 @@ def test_a_child_equals_a_baseline_loaded_with_the_package(pair, dsn):
         )
     assert uid("lot", "l2") not in child["lot"].index
     assert child["lot"].loc[uid("lot", "l1"), "land_use"] == "commerce"
-    assert child["establishment"].loc[uid("establishment", "e2"), "num_workers"] is None
+    assert child["establishment"].loc[uid("establishment", "e2"), "num_workers"] == 9.0
     # The child does not touch its baseline.
     base = effective(NEW_BASELINE)
     assert uid("lot", "l2") in base["lot"].index
@@ -2250,7 +2251,7 @@ def test_baseline_load_through_lyra_equals_the_direct_load(new_baseline, package
     assert again.iloc[0]["elements"] == summary.iloc[0]["elements"]
 
 
-CHILD_GONE = {uid("lot", "l2"), uid("amenity", "a1"), uid("establishment", "e2")}
+CHILD_GONE = {uid("lot", "l2"), uid("amenity", "a1")}
 
 
 def test_child_through_lyra_equals_a_baseline_loaded_with_the_package(
