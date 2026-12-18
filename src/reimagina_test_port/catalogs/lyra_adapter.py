@@ -52,6 +52,8 @@ INPUT_NAMES = {
     "junction": "junctions",
     "bus_stop": "bus_stops",
     "station": "stations",
+    "neighborhood": "neighborhoods",
+    "gate": "gates",
 }
 
 
@@ -320,11 +322,13 @@ def writer_tables(
         parent_type = CATALOGS[element_type].parent_type
         if parent_type is not None:
             table["parent_id"] = [
-                element_uuid(project_id, parent_type, p) for p in table["parent_id"]
+                None if pd.isna(p) else element_uuid(project_id, parent_type, p)
+                for p in table["parent_id"]
             ]
         else:
             table["parent_id"] = None
-        table["parent_id"] = table["parent_id"].astype(object)
+        parents = table["parent_id"].astype(object)
+        table["parent_id"] = parents.where(parents.notna(), None)
         ref = table["source_record_ref"]
         table["source_record_ref"] = ref.where(
             ref.notna(), parts[0].map(names) + SEPARATOR + file_id

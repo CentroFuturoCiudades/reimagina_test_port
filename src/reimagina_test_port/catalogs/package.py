@@ -153,12 +153,15 @@ class Package:
             frame["id"] = [element_uuid(project_id, element_type, i) for i in original]
             if catalog.parent_type is not None:
                 frame["parent_id"] = [
-                    element_uuid(project_id, catalog.parent_type, p)
+                    None
+                    if pd.isna(p)
+                    else element_uuid(project_id, catalog.parent_type, p)
                     for p in frame["parent_id"]
                 ]
             else:
                 frame["parent_id"] = None
-            frame["parent_id"] = frame["parent_id"].astype(object)
+            parents = frame["parent_id"].astype(object)
+            frame["parent_id"] = parents.where(parents.notna(), None)
             ref = frame["source_record_ref"]
             frame["source_record_ref"] = ref.where(
                 ref.notna(), self.name + ":" + original
@@ -404,7 +407,7 @@ def _normalize(
         for c in (
             "id",
             "geometry",
-            *(["parent_id"] if catalog.parent_type else []),
+            *(["parent_id"] if catalog.requires_parent else []),
             *catalog.required,
         )
         if c not in frame
@@ -521,7 +524,7 @@ def _normalize_changes(
             c
             for c in (
                 "geometry",
-                *(["parent_element_id"] if catalog.parent_type else []),
+                *(["parent_element_id"] if catalog.requires_parent else []),
                 *catalog.required,
             )
             if c not in frame
@@ -634,7 +637,7 @@ def _check_changes(
             "added elements without geometry",
             ids[no_geometry],
         )
-    if catalog.parent_type:
+    if catalog.requires_parent:
         orphan = adds & parents.isna()
         if orphan.any():
             report.add(
@@ -837,7 +840,7 @@ def _check_relations(tables: dict[str, gpd.GeoDataFrame], report: Report) -> Non
             continue
         table = tables[element_type]
         no_parent = table.index[table["parent_id"].isna()]
-        if len(no_parent):
+        if len(no_parent) and catalog.requires_parent:
             report.add(
                 "error",
                 "missing_parent_id",
@@ -846,9 +849,10 @@ def _check_relations(tables: dict[str, gpd.GeoDataFrame], report: Report) -> Non
                 table["id"][no_parent],
             )
         parents = tables.get(catalog.parent_type)
-        if parents is None:
+        if parents is None and not catalog.parent_optional:
             continue  # its file is missing or unreadable: already reported
-        known = set(parents["id"].dropna())
+        # An optional parent's file may be absent: then no element may name one.
+        known = set() if parents is None else set(parents["id"].dropna())
         orphan = table.index[
             table["parent_id"].notna() & ~table["parent_id"].isin(known)
         ]

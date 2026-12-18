@@ -111,6 +111,8 @@ def baseline_load(
     junctions: gpd.GeoDataFrame,
     bus_stops: gpd.GeoDataFrame,
     stations: gpd.GeoDataFrame,
+    neighborhoods: gpd.GeoDataFrame,
+    gates: gpd.GeoDataFrame,
 ) -> pd.DataFrame:
     """Final node: one summary row."""
     tables = lyra_adapter.writer_tables(
@@ -123,6 +125,8 @@ def baseline_load(
             junctions=junctions,
             bus_stops=bus_stops,
             stations=stations,
+            neighborhoods=neighborhoods,
+            gates=gates,
         ),
         parameters.project_id,
     )
@@ -205,6 +209,8 @@ def child_load(
     junctions: gpd.GeoDataFrame,
     bus_stops: gpd.GeoDataFrame,
     stations: gpd.GeoDataFrame,
+    neighborhoods: gpd.GeoDataFrame,
+    gates: gpd.GeoDataFrame,
 ) -> pd.DataFrame:
     """Final node: one row per catalog."""
     tables = lyra_adapter.writer_tables(
@@ -217,6 +223,8 @@ def child_load(
             junctions=junctions,
             bus_stops=bus_stops,
             stations=stations,
+            neighborhoods=neighborhoods,
+            gates=gates,
         ),
         parameters.project_id,
         keep_empty=parameters.catalogs,

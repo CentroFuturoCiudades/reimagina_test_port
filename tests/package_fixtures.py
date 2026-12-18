@@ -68,7 +68,7 @@ def changes_between(
 
     def parent_uuid(element_type: str, value):
         parent_type = CATALOGS[element_type].parent_type
-        if parent_type is None or value is None:
+        if parent_type is None or value is None or pd.isna(value):
             return None
         if value in new_ids.get(parent_type, {}):
             return new_ids[parent_type][value]
