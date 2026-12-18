@@ -1011,6 +1011,7 @@ def test_baseline_attributes_drop_only_the_empty_native_ones():
             "axis": [None],
             "width_m": [np.nan],
             "corridor": [None],
+            "network": [None],
         }
     )
     got = nodes.baseline_attributes(polygon, pd.DataFrame({"arms": [], "kind": []}))
@@ -1019,6 +1020,7 @@ def test_baseline_attributes_drop_only_the_empty_native_ones():
         "bands.share",
         "streetlights",
         "tree_coverage",
+        "network",
     }
     assert got["junction"] == {}
     native = polygon.assign(axis=["{}"], width_m=[12.0], corridor=["{}"])
@@ -1226,3 +1228,23 @@ def test_parks_take_their_lots_tree_coverage():
     # A park takes its lot's; a lot without one, or another amenity, none.
     assert coverage.iloc[0] == 25.0
     assert coverage.iloc[1:].isna().all()
+
+
+def test_network_attribute_has_each_streets_edges_with_their_lengths():
+    nodes = pd.DataFrame(
+        {"id": [1, 2, 3, 4], "x": [0.0, 100.0, 200.0, 300.0], "y": [0.0] * 4}
+    )
+    nodes[["x", "y"]] = nodes[["x", "y"]] + [500000.0, 3600000.0]
+    edges = pd.DataFrame(
+        {"from": [1, 3, 2, 4], "to": [2, 2, 3, 3], "distance": [130.5, 90.0, 95.0, 80.0]}
+    )
+    keys = pd.Series(["1-2", "dual:2-3|3-4", "9-10"])
+    got = streets.network_attribute(keys, nodes, edges, "EPSG:32611")
+    first = json.loads(got[0])
+    assert first["edges"] == [[1, 2, 130.5]]
+    assert [n[0] for n in first["nodes"]] == [1, 2]
+    # The shorter of an edge's two directions; a merged road keeps all its edges.
+    assert json.loads(got[1])["edges"] == [[2, 3, 90.0], [3, 4, 80.0]]
+    assert got[2] is None
+    lon, lat = first["nodes"][0][1:]
+    assert lon == pytest.approx(-117.0, abs=0.01) and 32 < lat < 33

@@ -86,7 +86,7 @@ def test_json_attributes_compare_by_value(tmp_path):
         geometry=[box(0, 2, 1, 3)],
         crs=4326,
     )
-    for key in ("bands.share", "bands.dir", "axis", "corridor"):
+    for key in ("bands.share", "bands.dir", "axis", "corridor", "network"):
         base["right_of_way"][key] = None
     for key in ("streetlights", "tree_coverage", "width_m"):
         base["right_of_way"][key] = float("nan")

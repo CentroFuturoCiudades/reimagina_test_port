@@ -66,6 +66,7 @@ ATTRIBUTES = {
     ("right_of_way", "axis"): ("json", None, None),
     ("right_of_way", "width_m"): ("number", None, "m"),
     ("right_of_way", "corridor"): ("json", None, None),
+    ("right_of_way", "network"): ("json", None, None),
     ("junction", "arms"): ("json", None, None),
     # What osm2streets made of the junction: Intersection, Fork, Connection, Terminus, MapEdge.
     ("junction", "kind"): ("text", None, None),

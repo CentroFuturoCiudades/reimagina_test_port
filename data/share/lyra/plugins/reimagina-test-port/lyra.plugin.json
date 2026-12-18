@@ -2978,6 +2978,18 @@
               "unit": null
             },
             {
+              "checks": [],
+              "description": "Its edges of the street network, as JSON: {\"edges\": [[from, to, length_m], ...], \"nodes\": [[id, lon, lat], ...]} (EPSG:4326). A scenario's road network is built from them.",
+              "dtype": "string[pyarrow]",
+              "name": "network",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
               "checks": [
                 {
                   "description": null,
@@ -5328,6 +5340,18 @@
                     },
                     "unique": false,
                     "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "network",
+                    "dtype": "string[pyarrow]",
+                    "name": "network",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
                   }
                 ],
                 "geometry": "geometry",
@@ -5523,6 +5547,18 @@
                       "description": "corridor",
                       "dtype": "string[pyarrow]",
                       "name": "corridor",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "network",
+                      "dtype": "string[pyarrow]",
+                      "name": "network",
                       "nullable": true,
                       "parameters": {
                         "storage": "pyarrow"
@@ -6278,6 +6314,18 @@
               "description": "The corridor it is part of (the streets of its name joined at junctions), as JSON: {\"id\": ..., \"name\": ...}, the id the same for all its streets; only with sources.streets.params.geometry: osm2streets_native.",
               "dtype": "string[pyarrow]",
               "name": "corridor",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "Its edges of the street network, as JSON: {\"edges\": [[from, to, length_m], ...], \"nodes\": [[id, lon, lat], ...]} (EPSG:4326). A scenario's road network is built from them.",
+              "dtype": "string[pyarrow]",
+              "name": "network",
               "nullable": true,
               "parameters": {
                 "storage": "pyarrow"
@@ -9319,6 +9367,18 @@
                     },
                     "unique": false,
                     "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "network",
+                    "dtype": "string[pyarrow]",
+                    "name": "network",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
                   }
                 ],
                 "geometry": "geometry",
@@ -9514,6 +9574,18 @@
                       "description": "corridor",
                       "dtype": "string[pyarrow]",
                       "name": "corridor",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "network",
+                      "dtype": "string[pyarrow]",
+                      "name": "network",
                       "nullable": true,
                       "parameters": {
                         "storage": "pyarrow"
@@ -19855,6 +19927,18 @@
                 "description": "corridor",
                 "dtype": "string[pyarrow]",
                 "name": "corridor",
+                "nullable": true,
+                "parameters": {
+                  "storage": "pyarrow"
+                },
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "network",
+                "dtype": "string[pyarrow]",
+                "name": "network",
                 "nullable": true,
                 "parameters": {
                   "storage": "pyarrow"
