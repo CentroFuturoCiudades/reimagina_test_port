@@ -102,3 +102,23 @@ def test_a_street_with_neither_network_nor_axis_has_no_edges():
 def test_no_streets_is_an_empty_network():
     nodes, edges, _ = street_network.build([])
     assert nodes.empty and edges.empty
+
+
+def test_a_gate_joins_the_streets_on_both_sides_of_it(monkeypatch):
+    monkeypatch.setattr(street_network, "GATE_RADIUS_M", 150.0)
+    lon, lat = TO_LONLAT.transform(ORIGIN[0] + 100, ORIGIN[1] + 100)
+    base_nodes, base_edges, _ = street_network.build(stored())
+    nodes, edges, report = street_network.build(stored(), [("g1", lon, lat)])
+    assert report["gates"] == 1
+    assert report["gates_unmatched"] == 0
+    # 1 -> (100, 0) -> gate -> (100, 200) -> 4 is 400 m; round the U it was 600 m.
+    assert distance(base_nodes, base_edges, 1, 4) == pytest.approx(600)
+    assert distance(nodes, edges, 1, 4) == pytest.approx(400, abs=2)
+
+
+def test_a_gate_with_a_single_street_in_reach_joins_nothing():
+    lon, lat = TO_LONLAT.transform(ORIGIN[0] + 100, ORIGIN[1] + 20)
+    nodes, edges, report = street_network.build(stored(), [("g1", lon, lat)])
+    assert report["gates"] == 0
+    assert report["gates_unmatched"] == 1
+    assert len(edges) == 3

@@ -233,7 +233,9 @@ def road_network(
         raise error(str(exc)) from exc
     if any(network is not None for _, network, _, _ in streets):
         with timed("road network", context.logger):
-            nodes, edges, report = street_network.build(streets)
+            nodes, edges, report = street_network.build(
+                streets, source.read_own_gates(parameters.scenario_id)
+            )
         context.logger.info("Road network from the streets: %s", report)
         return {
             "reimagina_road_network_nodes": nodes,

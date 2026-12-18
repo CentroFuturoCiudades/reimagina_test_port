@@ -38,6 +38,10 @@ logger = logging.getLogger(__name__)
 # near each other. The city's own are the ingestion's (15 m, 60 m).
 SNAP_M = 2.0
 SPLIT_M = 5.0
+# An access joins the streets within this radius, one on each side of it.
+GATE_RADIUS_M = 50.0
+# The two streets an access joins are at least this far apart.
+GATE_MIN_SEPARATION_M = 10.0
 PARAMS = NetworkParams(snap_m=SNAP_M, split_max_m=SPLIT_M, connector_max_m=SPLIT_M)
 
 
@@ -52,12 +56,15 @@ def metric_crs(lon: np.ndarray, lat: np.ndarray) -> str:
 
 def build(
     streets: list[tuple[str, str | None, str | None, bool | None]],
+    gates: list[tuple[str, float, float]] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
     """``streets``: ``source.read_street_network``'s rows, ``(element_id, network JSON,
     axis JSON, whether the axis is the fork's own)``. Returns ``(nodes, edges, report)``, in the tables ``reimagina_road_network`` returns:
     nodes ``id, x, y``; edges ``from, to, distance, two_way``. ``report`` counts the
     streets whose edges are kept (``stored``), sewn (``sewn``), without edges
-    (``empty``) and the pieces sewn."""
+    (``empty``) and the pieces sewn. ``gates``: the accesses the fork added or moved,
+    ``(id, lon, lat)``; each joins the nearest street on each side of it (``gates``,
+    ``gates_unmatched`` in the report)."""
     stored_edges, stored_nodes, sewn = [], {}, []
     report = {"stored": 0, "sewn": 0, "empty": 0}
     for _, network, axis, own_axis in streets:
@@ -100,10 +107,14 @@ def build(
         .reset_index(drop=True)
     )
     pieces = 0
-    if sewn:
-        lines = gpd.GeoSeries(
-            [shapely.ops.transform(to_metric.transform, g) for g in sewn], crs=crs
-        )
+    metric_lines = [shapely.ops.transform(to_metric.transform, g) for g in sewn]
+    if gates and len(ids):
+        connectors = _gate_connectors(nodes, edges, gates, to_metric)
+        metric_lines += connectors
+        report["gates"] = len(connectors)
+        report["gates_unmatched"] = len(gates) - len(connectors)
+    if metric_lines:
+        lines = gpd.GeoSeries(metric_lines, crs=crs)
         before = len(edges)
         nodes, edges, merged = sewing.merge_streets(
             nodes, edges, lines, PARAMS, zone=shapely.Polygon()
@@ -111,13 +122,53 @@ def build(
         pieces = merged["new_pieces"]
         logger.info(
             "Road network: %d streets sewn (%d pieces, %d edges added): %s",
-            len(sewn),
+            len(metric_lines),
             pieces,
             len(edges) - before,
             merged,
         )
     node_table, edge_table = _tables(nodes, edges)
     return node_table, edge_table, report | {"pieces": pieces}
+
+
+def _gate_connectors(
+    nodes: pd.DataFrame,
+    edges: pd.DataFrame,
+    gates: list[tuple[str, float, float]],
+    to_metric: Transformer,
+) -> list[shapely.geometry.LineString]:
+    """For each access, a line ``street A -> gate -> street B`` in metric coordinates:
+    the nearest point of the closest edge, and the nearest one of an edge on the other
+    side of the gate (or, with the gate on a street, at least ``GATE_MIN_SEPARATION_M``
+    away). Sewn like a drawn street, it joins both streets through the gate. A gate
+    with one street only, or none, within ``GATE_RADIUS_M`` joins nothing."""
+    xy = nodes[["x", "y"]]
+    start = xy.loc[edges["from"]].to_numpy()
+    end = xy.loc[edges["to"]].to_numpy()
+    segments = shapely.linestrings(np.stack([start, end], axis=1))
+    tree = shapely.STRtree(segments)
+    connectors = []
+    for _, lon, lat in gates:
+        gx, gy = to_metric.transform(lon, lat)
+        gate = shapely.Point(gx, gy)
+        near = tree.query(gate.buffer(GATE_RADIUS_M))
+        if len(near) < 2:
+            continue
+        nearest = [
+            (gate.distance(segments[i]), i, shapely.ops.nearest_points(gate, segments[i])[1])
+            for i in near
+        ]
+        nearest.sort(key=lambda t: t[0])
+        _, first, a = nearest[0]
+        va = np.array([a.x - gx, a.y - gy])
+        for _, i, b in nearest[1:]:
+            vb = np.array([b.x - gx, b.y - gy])
+            opposite = np.linalg.norm(va) > 1.0 and float(va @ vb) <= 0.0
+            apart = a.distance(b) >= GATE_MIN_SEPARATION_M
+            if i != first and apart and (opposite or np.linalg.norm(va) <= 1.0):
+                connectors.append(shapely.geometry.LineString([a, gate, b]))
+                break
+    return connectors
 
 
 def _tables(

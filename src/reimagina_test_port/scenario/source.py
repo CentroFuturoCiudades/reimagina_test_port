@@ -205,6 +205,22 @@ _STREET_NETWORK_QUERY = sql.SQL(
     """
 ).format(**_TABLES)
 
+# The accesses (``gate``) a fork added or moved: its own present ones. A baseline's
+# own gates are not read: its streets already reach them.
+_OWN_GATES_QUERY = sql.SQL(
+    """
+    SELECT es.element_id::text,
+           ST_X(ST_PointOnSurface(es.geometry)), ST_Y(ST_PointOnSurface(es.geometry))
+    FROM {element_state} es
+    JOIN {elements} e ON e.id = es.element_id
+    WHERE es.scenario_id = %(scenario)s::uuid
+      AND %(baseline)s::uuid IS NOT NULL
+      AND e.type::text = 'gate'
+      AND es.deleted_at IS NULL AND e.deleted_at IS NULL
+      AND es.geometry IS NOT NULL
+    """
+).format(**_TABLES)
+
 _BASELINE_QUERY = sql.SQL(
     "SELECT parent_scenario_id::text FROM {scenarios} "
     "WHERE id = %s::uuid AND deleted_at IS NULL"
@@ -412,6 +428,14 @@ def read_street_network(
         cur.execute(
             _STREET_NETWORK_QUERY, {"scenario": scenario_id, "baseline": baseline}
         )
+        return cur.fetchall()
+
+
+def read_own_gates(scenario_id: str) -> list[tuple[str, float, float]]:
+    """The accesses the scenario added or moved, as ``(id, lon, lat)``."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        baseline = _baseline_id(cur, scenario_id)
+        cur.execute(_OWN_GATES_QUERY, {"scenario": scenario_id, "baseline": baseline})
         return cur.fetchall()
 
 
