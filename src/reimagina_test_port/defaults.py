@@ -33,7 +33,7 @@ MEXICALI_ORG_DEV = "c35c2da2-52df-4e51-95f4-adcaf15fb7a4"  # Mexicali Org, in de
 
 DEFAULTS = {
     "ca-lyra-dev": Defaults(
-        template="az://projects/EXE/templates/condesa/2026-12-17c",
+        template="az://projects/EXE/templates/condesa/2026-12-18",
         organization_id=MEXICALI_ORG_DEV,
         users={"ana@example.com": "admin"},
     ),
