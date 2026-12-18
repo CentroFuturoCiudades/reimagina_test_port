@@ -559,6 +559,10 @@ BASELINE_ATTRIBUTES = {
     # Public transport stops (ingestion/transit.py).
     "bus_stop": {"source": "text", "name": "text"},
     "station": {"source": "text", "name": "text"},
+    # Fraccionamientos (gated subdivisions) and their accesses: the frontend draws
+    # the wall from the outline, its height and the gates.
+    "neighborhood": {"name": "text", "source_fid": "number", "wall_height_m": "number"},
+    "gate": {"source_id": "number"},
 }
 TRANSIT_TYPES = ("bus_stop", "station")
 # Element type -> column of the write summary with its elements in the scenario.
@@ -598,6 +602,8 @@ WRITTEN_COLUMNS = {
     "junction": "junctions",
     "bus_stop": "bus_stops",
     "station": "stations",
+    "neighborhood": "neighborhoods",
+    "gate": "gates",
 }
 BASELINE_WRITE_DECLARATION = table_schema(
     columns=[

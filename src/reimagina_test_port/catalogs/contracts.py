@@ -35,6 +35,9 @@ class Catalog:
     stem: str  # the file is ``<stem>.parquet``
     geometry_types: frozenset[str]
     parent_type: str | None = None
+    # A parent the element may lack (a block outside every fraccionamiento). Deleting
+    # the parent leaves the element without one instead of deleting it.
+    parent_optional: bool = False
     # Attribute columns the file must have (the rest are optional: absent means null).
     required: tuple[str, ...] = ()
     optional_file: bool = False
@@ -42,6 +45,10 @@ class Catalog:
     vocabularies: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # Inclusive bounds of numeric attributes.
     ranges: dict[str, tuple[float | None, float | None]] = field(default_factory=dict)
+
+    @property
+    def requires_parent(self) -> bool:
+        return self.parent_type is not None and not self.parent_optional
 
     @property
     def filename(self) -> str:
@@ -95,7 +102,18 @@ class Catalog:
 CATALOGS: dict[str, Catalog] = {
     catalog.element_type: catalog
     for catalog in (
-        Catalog("block", "blocks", POLYGONS),
+        # Fraccionamientos: a neighborhood is a gated subdivision, a gate its access.
+        Catalog("neighborhood", "neighborhoods", POLYGONS, optional_file=True),
+        Catalog(
+            "gate", "gates", POINTS, parent_type="neighborhood", optional_file=True
+        ),
+        Catalog(
+            "block",
+            "blocks",
+            POLYGONS,
+            parent_type="neighborhood",
+            parent_optional=True,
+        ),
         Catalog(
             "lot",
             "lots",
