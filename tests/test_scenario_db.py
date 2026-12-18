@@ -97,7 +97,8 @@ CREATE TABLE scenarios (
     id uuid PRIMARY KEY,
     project_id uuid REFERENCES projects (id),
     parent_scenario_id uuid REFERENCES scenarios (id),
-    deleted_at timestamptz
+    deleted_at timestamptz,
+    updated_at timestamptz NOT NULL DEFAULT '2000-01-01'
 );
 CREATE TABLE elements (
     id uuid PRIMARY KEY,
@@ -2558,3 +2559,39 @@ def test_the_plan_job_records_the_hash_of_a_package_registered_without_it(
     )
     # Any other worker finds the package by that hash.
     assert package_cache.registered_uri(base.content_hash) == str(folder)
+
+
+# ------------------------------------------------------------ scenario updated_at
+
+
+def updated_at(dsn: str, scenario_id: str):
+    with psycopg.connect(dsn) as conn:
+        return conn.execute(
+            "SELECT updated_at FROM reimagina_urbano.scenarios WHERE id = %s",
+            (scenario_id,),
+        ).fetchone()[0]
+
+
+def test_a_baseline_load_marks_the_scenario_changed(new_baseline, dsn):
+    # The API caches a baseline's responses by its updated_at (base_cache).
+    before = updated_at(dsn, NEW_BASELINE)
+    write_new_baseline(dry_run=True)
+    assert updated_at(dsn, NEW_BASELINE) == before
+    write_new_baseline()
+    assert updated_at(dsn, NEW_BASELINE) > before
+
+
+def test_a_child_load_marks_the_child_changed(pair, dsn):
+    _, target = pair
+    before = updated_at(dsn, CHILD)
+    child_writer.write_child(PROJECT, CHILD, target)
+    assert updated_at(dsn, CHILD) > before
+
+
+def test_indicators_mark_the_scenario_changed_only_when_they_change(dsn):
+    before = updated_at(dsn, BASELINE)
+    write(BASELINE)
+    written = updated_at(dsn, BASELINE)
+    assert written > before
+    write(BASELINE)  # nothing changes
+    assert updated_at(dsn, BASELINE) == written
