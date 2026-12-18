@@ -167,6 +167,44 @@ _ROAD_NETWORK_QUERY = sql.SQL(
     "WHERE s.id = %s::uuid AND s.deleted_at IS NULL"
 ).format(**_TABLES)
 
+# read_street_network's query: the present streets' ``network`` and ``axis``, each the
+# scenario's own value or else the baseline's, and whether the axis is the scenario's
+# own (a fork stores a value only where it differs from its baseline's; a baseline's
+# values are the network, none is its own).
+_STREET_NETWORK_QUERY = sql.SQL(
+    """
+    WITH value AS (
+        SELECT DISTINCT ON (v.element_id, v.attribute_id)
+               v.element_id, ac.key, v.value_json::text AS value,
+               (%(baseline)s::uuid IS NOT NULL
+                AND v.scenario_id = %(scenario)s::uuid) AS own
+        FROM {element_state_attribute_value} v
+        JOIN {attribute_catalog} ac ON ac.id = v.attribute_id
+        WHERE v.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
+          AND ac.element_type::text = 'right_of_way'
+          AND ac.key IN ('network', 'axis')
+        ORDER BY v.element_id, v.attribute_id,
+                 (v.scenario_id = %(scenario)s::uuid) DESC
+    ),
+    state AS (
+        SELECT DISTINCT ON (es.element_id) es.element_id, es.deleted_at
+        FROM {element_state} es
+        WHERE es.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
+          AND es.element_id IN (SELECT element_id FROM value)
+        ORDER BY es.element_id, (es.scenario_id = %(scenario)s::uuid) DESC
+    )
+    SELECT st.element_id::text,
+           max(v.value) FILTER (WHERE v.key = 'network'),
+           max(v.value) FILTER (WHERE v.key = 'axis'),
+           bool_or(v.own) FILTER (WHERE v.key = 'axis')
+    FROM state st
+    JOIN {elements} e ON e.id = st.element_id
+    JOIN value v ON v.element_id = st.element_id
+    WHERE st.deleted_at IS NULL AND e.deleted_at IS NULL
+    GROUP BY st.element_id
+    """
+).format(**_TABLES)
+
 _BASELINE_QUERY = sql.SQL(
     "SELECT parent_scenario_id::text FROM {scenarios} "
     "WHERE id = %s::uuid AND deleted_at IS NULL"
@@ -360,6 +398,21 @@ def read_road_network_uri(scenario_id: str) -> str | None:
         cur.execute(_ROAD_NETWORK_QUERY, (scenario_id,))
         row = cur.fetchone()
     return None if row is None else row[0]
+
+
+def read_street_network(
+    scenario_id: str,
+) -> list[tuple[str, str | None, str | None, bool | None]]:
+    """The scenario's present streets as ``(id, network, axis, axis_is_own)``: the
+    JSON text of their ``network`` and ``axis`` values and whether the axis is the
+    scenario's own (see ``scenario.street_network``). Empty when no street has either:
+    an older baseline."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        baseline = _baseline_id(cur, scenario_id)
+        cur.execute(
+            _STREET_NETWORK_QUERY, {"scenario": scenario_id, "baseline": baseline}
+        )
+        return cur.fetchall()
 
 
 def read_scenario(scenario_id: str, keys: list[str]) -> dict[str, gpd.GeoDataFrame]:

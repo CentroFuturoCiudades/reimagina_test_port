@@ -55,7 +55,7 @@ from reimagina_test_port.indicators.streets.calculation import lane_flags
 from reimagina_test_port.indicators.walkability.calculation import (
     KEYS as WALKABILITY_KEYS,
 )
-from reimagina_test_port.scenario import source, writer
+from reimagina_test_port.scenario import source, street_network, writer
 
 logger = logging.getLogger(__name__)
 
@@ -205,8 +205,10 @@ def scenario_pois(
     name="reimagina_road_network",
     origins=(DATABASE_AND_LAKE,),
     description=(
-        "Acquire the road network H5 of the scenario's project "
-        "(projects.road_network_uri) as node and edge tables."
+        "Build the scenario's road network, as node and edge tables, from its streets "
+        "(right_of_way): the edges each stores (network), plus the streets a fork "
+        "added or moved, sewn to them by their axis. A baseline whose streets store "
+        "none (older) falls back to the H5 of its project (projects.road_network_uri)."
     ),
     outputs={
         "reimagina_road_network_nodes": NODES_DECLARATION,
@@ -216,7 +218,8 @@ def scenario_pois(
 def road_network(
     parameters: ScenarioParameters, context: RunContext
 ) -> dict[str, pd.DataFrame]:
-    """Download into the job's scratch folder and read the H5."""
+    """From the database; else download into the job's scratch folder and read the
+    H5."""
 
     def error(message: str) -> MetricInputError:
         return MetricInputError(
@@ -224,13 +227,30 @@ def road_network(
         )
 
     try:
+        with timed("read streets", context.logger):
+            streets = source.read_street_network(parameters.scenario_id)
+    except source.ScenarioNotFoundError as exc:
+        raise error(str(exc)) from exc
+    if any(network is not None for _, network, _, _ in streets):
+        with timed("road network", context.logger):
+            nodes, edges, report = street_network.build(streets)
+        context.logger.info("Road network from the streets: %s", report)
+        return {
+            "reimagina_road_network_nodes": nodes,
+            "reimagina_road_network_edges": edges,
+        }
+    try:
         uri = source.read_road_network_uri(parameters.scenario_id)
     except source.ScenarioNotFoundError as exc:
         raise error(str(exc)) from exc
     if uri is None:
         raise error(
-            f"The project of scenario {parameters.scenario_id} has no road_network_uri."
+            f"The streets of scenario {parameters.scenario_id} store no network and "
+            "its project has no road_network_uri."
         )
+    context.logger.warning(
+        "The streets store no network: reading the project's H5 (%s).", uri
+    )
     with timed("road network", context.logger):
         tables = network.read_network(network.download(uri, context.temp_dir))
     return {

@@ -15925,7 +15925,7 @@
     },
     {
       "code_revision": "1",
-      "description": "Acquire the road network H5 of the scenario's project (projects.road_network_uri) as node and edge tables.",
+      "description": "Build the scenario's road network, as node and edge tables, from its streets (right_of_way): the edges each stores (network), plus the streets a fork added or moved, sewn to them by their axis. A baseline whose streets store none (older) falls back to the H5 of its project (projects.road_network_uri).",
       "granularity": "full",
       "inputs": {},
       "kind": "metric",
