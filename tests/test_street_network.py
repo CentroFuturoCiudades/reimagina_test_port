@@ -131,11 +131,48 @@ def test_no_streets_is_an_empty_network():
     assert nodes.empty and edges.empty
 
 
-def test_a_gate_joins_the_streets_on_both_sides_of_it(monkeypatch):
+def outline(x0: float, y0: float, x1: float, y1: float) -> str:
+    """A fraccionamiento's outline (GeoJSON), in metres from the L's origin."""
+    ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+    lon, lat = TO_LONLAT.transform(
+        [ORIGIN[0] + x for x, _ in ring], [ORIGIN[1] + y for _, y in ring]
+    )
+    return json.dumps({"type": "Polygon", "coordinates": [list(zip(lon, lat))]})
+
+
+def lonlat(x: float, y: float) -> tuple[float, float]:
+    return TO_LONLAT.transform(ORIGIN[0] + x, ORIGIN[1] + y)
+
+
+def rows(nodes: dict[int, tuple[float, float]], pairs: list[tuple[int, int]]):
+    """Streets as the database holds them, one per ``(from, to)`` pair."""
+    table = pd.DataFrame(
+        {
+            "id": list(nodes),
+            "x": [ORIGIN[0] + x for x, _ in nodes.values()],
+            "y": [ORIGIN[1] + y for _, y in nodes.values()],
+        }
+    )
+    edges = pd.DataFrame(
+        {
+            "from": [a for a, _ in pairs],
+            "to": [b for _, b in pairs],
+            "distance": [
+                float(np.hypot(*np.subtract(nodes[a], nodes[b]))) for a, b in pairs
+            ],
+        }
+    )
+    keys = pd.Series([f"{min(p)}-{max(p)}" for p in pairs])
+    network = streets.network_attribute(keys, table, edges, CRS)
+    return [(f"s{i}", n, None, False, None) for i, n in enumerate(network)]
+
+
+def test_a_gate_joins_the_streets_inside_and_outside_its_outline(monkeypatch):
     monkeypatch.setattr(street_network, "GATE_RADIUS_M", 150.0)
-    lon, lat = TO_LONLAT.transform(ORIGIN[0] + 100, ORIGIN[1] + 100)
+    lon, lat = lonlat(100, 110)
+    gate = ("g1", lon, lat, outline(-50, -50, 150, 120))
     base_nodes, base_edges, _ = street_network.build(stored())
-    nodes, edges, report = street_network.build(stored(), [("g1", lon, lat)])
+    nodes, edges, report = street_network.build(stored(), [gate])
     assert report["gates"] == 1
     assert report["gates_unmatched"] == 0
     # 1 -> (100, 0) -> gate -> (100, 200) -> 4 is 400 m; round the U it was 600 m.
@@ -143,9 +180,51 @@ def test_a_gate_joins_the_streets_on_both_sides_of_it(monkeypatch):
     assert distance(nodes, edges, 1, 4) == pytest.approx(400, abs=2)
 
 
+def test_a_gate_does_not_join_two_streets_on_the_same_side(monkeypatch):
+    """Inside the outline are two streets, the outside is too far: nothing is joined."""
+    monkeypatch.setattr(street_network, "GATE_RADIUS_M", 150.0)
+    lon, lat = lonlat(100, 110)
+    gate = ("g1", lon, lat, outline(-50, -50, 400, 300))
+    _nodes, edges, report = street_network.build(stored(), [gate])
+    assert report["gates"] == 0
+    assert report["gates_unmatched"] == 1
+    assert len(edges) == 3
+
+
+def test_a_gate_without_a_fraccionamiento_joins_nothing(monkeypatch):
+    monkeypatch.setattr(street_network, "GATE_RADIUS_M", 150.0)
+    lon, lat = lonlat(100, 110)
+    _nodes, edges, report = street_network.build(stored(), [("g1", lon, lat, None)])
+    assert report["gates"] == 0
+    assert report["gates_unmatched"] == 1
+    assert len(edges) == 3
+
+
+def test_a_gate_prefers_the_dead_end_of_a_street_that_stops_at_the_wall():
+    # Inside: a street 5 m under the gate (1-2) and a stub (4-5) ending 15 m under it,
+    # not joined to it. Outside: a street 30 m above.
+    nodes = {
+        1: (0, 95),
+        2: (200, 95),
+        4: (100, 0),
+        5: (100, 85),
+        6: (0, 130),
+        7: (200, 130),
+    }
+    network = rows(nodes, [(1, 2), (4, 5), (6, 7)])
+    lon, lat = lonlat(100, 100)
+    gate = ("g1", lon, lat, outline(-50, -50, 250, 112))
+    out, edges, report = street_network.build(network, [gate])
+    assert report["gates"] == 1
+    # 5 -> gate (15) -> (100, 130) (30) -> 6 (100); the street under the gate would
+    # have left the stub apart.
+    assert distance(out, edges, 5, 6) == pytest.approx(145, abs=2)
+
+
 def test_a_gate_with_a_single_street_in_reach_joins_nothing():
-    lon, lat = TO_LONLAT.transform(ORIGIN[0] + 100, ORIGIN[1] + 20)
-    _nodes, edges, report = street_network.build(stored(), [("g1", lon, lat)])
+    lon, lat = lonlat(100, 20)
+    gate = ("g1", lon, lat, outline(-50, -50, 250, 120))
+    _nodes, edges, report = street_network.build(stored(), [gate])
     assert report["gates"] == 0
     assert report["gates_unmatched"] == 1
     assert len(edges) == 3

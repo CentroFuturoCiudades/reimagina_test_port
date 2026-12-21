@@ -210,14 +210,24 @@ _STREET_NETWORK_QUERY = sql.SQL(
 # it edited (the API copies the baseline's on any edit), so a gate counts only if the
 # baseline has none for it or the fork's is more than ``GATE_MOVED_M`` away. A gate
 # that exists is open. A baseline's own gates are not read: its streets already reach
-# them.
+# them. Each comes with the outline of its fraccionamiento (the parent, as the fork sees
+# it, GeoJSON), or none if it has no parent: that gate joins nothing.
 GATE_MOVED_M = 0.5
 _OWN_GATES_QUERY = sql.SQL(
     """
     SELECT es.element_id::text,
-           ST_X(ST_PointOnSurface(es.geometry)), ST_Y(ST_PointOnSurface(es.geometry))
+           ST_X(ST_PointOnSurface(es.geometry)), ST_Y(ST_PointOnSurface(es.geometry)),
+           ST_AsGeoJSON(coalesce(pst.geometry, pbase.geometry))
     FROM {element_state} es
     JOIN {elements} e ON e.id = es.element_id
+    LEFT JOIN {element_state} pst
+           ON pst.scenario_id = es.scenario_id
+          AND pst.element_id = coalesce(es.parent_element_id, e.parent_element_id)
+          AND pst.deleted_at IS NULL
+    LEFT JOIN {element_state} pbase
+           ON pbase.scenario_id = %(baseline)s::uuid
+          AND pbase.element_id = coalesce(es.parent_element_id, e.parent_element_id)
+          AND pbase.deleted_at IS NULL AND pst.element_id IS NULL
     LEFT JOIN {element_state} base
            ON base.scenario_id = %(baseline)s::uuid AND base.element_id = es.element_id
     WHERE es.scenario_id = %(scenario)s::uuid
@@ -442,8 +452,11 @@ def read_street_network(
         return cur.fetchall()
 
 
-def read_own_gates(scenario_id: str) -> list[tuple[str, float, float]]:
-    """The accesses the scenario added or moved, as ``(id, lon, lat)``."""
+def read_own_gates(
+    scenario_id: str,
+) -> list[tuple[str, float, float, str | None]]:
+    """The accesses the scenario added or moved, as ``(id, lon, lat, outline)``: the
+    outline of the gate's fraccionamiento (GeoJSON), ``None`` without one."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
         baseline = _baseline_id(cur, scenario_id)
         cur.execute(

@@ -43,6 +43,9 @@ SPLIT_M = 5.0
 GATE_RADIUS_M = 50.0
 # The two streets an access joins are at least this far apart.
 GATE_MIN_SEPARATION_M = 10.0
+# A street that stops at the wall is preferred to a nearer one inside, if it is within
+# this distance more than the nearest.
+GATE_DEAD_END_M = 15.0
 # A fork's own axis this close to its baseline's (Hausdorff) is the same street: its
 # stored edges are kept.
 AXIS_MOVED_M = 0.5
@@ -80,7 +83,7 @@ def moved(axis: str, baseline_axis: str | None) -> bool:
 
 def build(
     streets: list[tuple[str, str | None, str | None, bool | None, str | None]],
-    gates: list[tuple[str, float, float]] | None = None,
+    gates: list[tuple[str, float, float, str | None]] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
     """``streets``: ``source.read_street_network``'s rows, ``(element_id, network JSON,
     axis JSON, whether the axis is the fork's own, the baseline's axis JSON)``.
@@ -89,8 +92,10 @@ def build(
     counts the streets whose edges are kept (``stored``; ``unmoved`` of them with an
     axis of the fork's own within ``AXIS_MOVED_M`` of the baseline's), sewn
     (``sewn``), without edges (``empty``) and the pieces sewn. ``gates``: the
-    accesses the fork added or moved, ``(id, lon, lat)``; each joins the nearest
-    street on each side of it (``gates``, ``gates_unmatched`` in the report)."""
+    accesses the fork added or moved, ``(id, lon, lat, outline)``, the outline being
+    its fraccionamiento's (GeoJSON); each joins a street inside it and one outside
+    (``gates``, ``gates_unmatched`` in the report). Without an outline, it joins
+    nothing."""
     stored_edges, stored_nodes, sewn = [], {}, []
     report = {"stored": 0, "unmoved": 0, "sewn": 0, "empty": 0}
     for _, network, axis, own_axis, baseline_axis in streets:
@@ -163,44 +168,56 @@ def build(
 def _gate_connectors(
     nodes: pd.DataFrame,
     edges: pd.DataFrame,
-    gates: list[tuple[str, float, float]],
+    gates: list[tuple[str, float, float, str | None]],
     to_metric: Transformer,
 ) -> list[shapely.geometry.LineString]:
     """For each access, a line ``street A -> gate -> street B`` in metric coordinates:
-    the nearest point of the closest edge, and the nearest one of an edge on the other
-    side of the gate (or, with the gate on a street, at least ``GATE_MIN_SEPARATION_M``
-    away). Sewn like a drawn street, it joins both streets through the gate. A gate
-    with one street only, or none, within ``GATE_RADIUS_M`` joins nothing."""
+    A inside the outline of the gate's fraccionamiento, B outside it, each the nearest
+    within ``GATE_RADIUS_M``, except that a dead end inside (a street that stops at
+    the wall) within ``GATE_DEAD_END_M`` of the nearest one is preferred. Sewn like a
+    drawn street, it joins both through the gate. A gate without an outline, or with
+    no street within reach on either side, joins nothing."""
     xy = nodes[["x", "y"]]
     start = xy.loc[edges["from"]].to_numpy()
     end = xy.loc[edges["to"]].to_numpy()
     segments = shapely.linestrings(np.stack([start, end], axis=1))
+    degree = pd.concat([edges["from"], edges["to"]]).value_counts()
+    dead_end = (
+        degree.reindex(edges["from"]).to_numpy() == 1,
+        degree.reindex(edges["to"]).to_numpy() == 1,
+    )
+    midpoints = shapely.line_interpolate_point(segments, 0.5, normalized=True)
     tree = shapely.STRtree(segments)
     connectors = []
-    for _, lon, lat in gates:
+    for _, lon, lat, outline in gates:
+        if outline is None:
+            continue
+        inside = shapely.ops.transform(
+            to_metric.transform, shapely.geometry.shape(json.loads(outline))
+        )
+        shapely.prepare(inside)
         gx, gy = to_metric.transform(lon, lat)
         gate = shapely.Point(gx, gy)
-        near = tree.query(gate.buffer(GATE_RADIUS_M))
-        if len(near) < 2:
-            continue
-        nearest = [
-            (
+        inner, outer = [], []
+        for i in tree.query(gate.buffer(GATE_RADIUS_M)):
+            point = shapely.ops.nearest_points(gate, segments[i])[1]
+            candidate = (
                 gate.distance(segments[i]),
-                i,
-                shapely.ops.nearest_points(gate, segments[i])[1],
+                point,
+                bool(
+                    (dead_end[0][i] and point.distance(shapely.Point(start[i])) < 0.5)
+                    or (dead_end[1][i] and point.distance(shapely.Point(end[i])) < 0.5)
+                ),
             )
-            for i in near
-        ]
-        nearest.sort(key=lambda t: t[0])
-        _, first, a = nearest[0]
-        va = np.array([a.x - gx, a.y - gy])
-        for _, i, b in nearest[1:]:
-            vb = np.array([b.x - gx, b.y - gy])
-            opposite = np.linalg.norm(va) > 1.0 and float(va @ vb) <= 0.0
-            apart = a.distance(b) >= GATE_MIN_SEPARATION_M
-            if i != first and apart and (opposite or np.linalg.norm(va) <= 1.0):
-                connectors.append(shapely.geometry.LineString([a, gate, b]))
-                break
+            (inner if inside.contains(midpoints[i]) else outer).append(candidate)
+        if not inner or not outer:
+            continue
+        inner.sort(key=lambda t: t[0])
+        near = [c for c in inner if c[0] <= inner[0][0] + GATE_DEAD_END_M]
+        a = next((c[1] for c in near if c[2]), inner[0][1])
+        b = min(outer, key=lambda t: t[0])[1]
+        if a.distance(b) >= GATE_MIN_SEPARATION_M:
+            connectors.append(shapely.geometry.LineString([a, gate, b]))
     return connectors
 
 
