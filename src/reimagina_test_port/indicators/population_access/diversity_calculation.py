@@ -8,12 +8,14 @@ many subcategories the set has, fixed. A lot reaching nothing, or only one
 subcategory, scores 0; one reaching as many POIs of each of the k scores 1. A POI
 counts once, however many entries it has.
 
-The same walk adds up a weight of the POIs reached, such as an establishment's
-workers (reachable jobs).
+The POIs are counted as GHSCI does, at the nodes of the street network: a node
+counts the POIs whose walk from it is within the radius, to one of the POI's entries
+as in ``access_calculation``. An entry of a lot takes the counts of the two nodes of
+its segment, each weighted by 1 - its share of the way to both, and scores its D; a
+lot averages its entries. A block averages its lots weighted by population.
 
-A POI is reached when the walk to it is within the radius, walked as in
-``access_calculation``: from one of the lot's entries to one of the POI's, over the
-street network. A block averages its lots weighted by population.
+The walk from the lots' entries instead (``reached``) adds up a weight of the POIs
+within the radius, such as an establishment's workers (reachable jobs).
 
 Job diversity is the ULI's instead (uli_mexicali_calculations_notebooks,
 ``inidcadores_finales_export.ipynb``, ``add_economic_sector_diversity``): the same
@@ -63,8 +65,8 @@ def reachable(
                 "node": np.concatenate([network.start[segment], network.end[segment]]),
                 "cost": np.concatenate(
                     [
-                        destinations["along_start"] + destinations["offset"],
-                        destinations["along_end"] + destinations["offset"],
+                        destinations["along_start"],
+                        destinations["along_end"],
                     ]
                 ),
             }
@@ -107,11 +109,7 @@ def reachable(
     )
     # A POI on the same segment is reached along it, without going to a node.
     same = origins.merge(destinations, on="segment", suffixes=("", "_poi"))
-    direct = (
-        (same["along_start"] - same["along_start_poi"]).abs()
-        + same["offset"]
-        + same["offset_poi"]
-    )
+    direct = (same["along_start"] - same["along_start_poi"]).abs() + same["offset"]
     same = same.loc[direct <= radius, ["owner", "owner_poi"]].set_axis(
         ["origin", "destination"], axis=1
     )
@@ -138,7 +136,7 @@ def reachable(
 
 
 def reached(
-    lots: gpd.GeoDataFrame,
+    lots: pd.DataFrame,
     pois: gpd.GeoSeries,
     types: Sequence[str],
     network: StreetNetwork,
@@ -191,8 +189,23 @@ def reached(
     return counts, totals, measured
 
 
+def node_entries(network: StreetNetwork) -> pd.DataFrame:
+    """``entries`` of the nodes with a segment, each on itself: ``owner`` is the
+    node's position."""
+    count = len(network.start)
+    return pd.DataFrame(
+        {
+            "owner": np.concatenate([network.start, network.end]),
+            "segment": np.tile(np.arange(count), 2),
+            "along_start": np.concatenate([np.zeros(count), network.length]),
+            "along_end": np.concatenate([network.length, np.zeros(count)]),
+            "offset": 0.0,
+        }
+    ).drop_duplicates("owner", ignore_index=True)
+
+
 def entropy(counts: np.ndarray, measured: np.ndarray, k: int) -> np.ndarray:
-    """D per lot from ``reached``'s counts; NaN where not measured."""
+    """D per row of counts by subcategory; NaN where not measured."""
     values = np.where(measured, 0.0, np.nan)
     if counts.shape[1] < 2:
         return values
@@ -219,11 +232,34 @@ def poi_diversity(
     ``types`` its subcategory, ``radius`` is in metres and ``k`` is how many
     subcategories the set has. Rows at the same place are walked once.
     ``origins`` is ``lot_entries`` of ``lots``, built here when omitted."""
+    if origins is None:
+        origins = lot_entries(lots, network, crs)
     if len(pd.unique(np.asarray(types))) < 2:
         # Nothing to walk to: every measured lot scores 0.
         pois, types = pois.iloc[:0], []
-    counts, _, measured = reached(lots, pois, types, network, crs, radius, origins)
-    return entropy(counts, measured, k)
+    counts, _, _ = reached(
+        pd.DataFrame(index=range(network.nodes)),
+        pois,
+        types,
+        network,
+        crs,
+        radius,
+        node_entries(network),
+    )
+    segment = origins["segment"].to_numpy()
+    along = origins[["along_start", "along_end"]].to_numpy()
+    length = along.sum(axis=1)
+    # The start node's weight; half each on a segment without length.
+    start = np.divide(
+        along[:, 1], length, where=length > 0, out=np.full(len(length), 0.5)
+    )[:, None]
+    blend = (
+        start * counts[network.start[segment]]
+        + (1 - start) * counts[network.end[segment]]
+    )
+    by_entry = pd.Series(entropy(blend, np.ones(len(blend), dtype=bool), k))
+    by_lot = by_entry.groupby(origins["owner"].to_numpy()).mean()
+    return by_lot.reindex(range(len(lots))).to_numpy()
 
 
 def diversity(

@@ -36,7 +36,7 @@ def points(*xy) -> gpd.GeoSeries:
     return gpd.GeoSeries([Point(x, y) for x, y in xy], crs=CRS)
 
 
-def normalised(*counts: int, k: int) -> float:
+def normalised(*counts: float, k: int) -> float:
     share = np.array(counts) / sum(counts)
     return float(-(share * np.log(share)).sum() / np.log(k))
 
@@ -45,45 +45,61 @@ def test_reachable_walks_like_the_nearest_distance():
     network = street()
     lots = entries(points((500, 10), (1500, 10)), network)
     pois = entries(points((550, 5), (1100, 5)), network)
-    # Along the street: 50 + 10 + 5 = 65 and 400 + 10 + 5 = 415 m; across the
-    # node at 1000 m: 500 + 10 + 100 + 5 = 615 and 950 + 10 + 5 = 965 m.
+    # Along the street, without the POIs' own 5 m to it: 50 + 10 = 60 and
+    # 400 + 10 = 410 m; across the node at 1000 m: 500 + 10 + 100 = 610 and
+    # 950 + 10 = 960 m.
     pairs = pd.concat(reachable(lots, pois, network, 500))
     assert set(map(tuple, pairs.to_numpy())) == {(0, 0), (1, 1)}
-    pairs = pd.concat(reachable(lots, pois, network, 700))
+    pairs = pd.concat(reachable(lots, pois, network, 612))
     assert set(map(tuple, pairs.to_numpy())) == {(0, 0), (1, 1), (0, 1)}
 
 
-def test_entropy_of_the_subcategories_reached():
+def test_entropy_of_the_subcategories_counted_at_the_nodes():
     lots = gpd.GeoDataFrame(
-        geometry=[Point(500, 10), Point(1500, 10), Point(2500, 10), None], crs=CRS
-    )
-    pois = gpd.GeoSeries(
-        [
-            # Around the first lot, one of a and one of b.
-            Point(480, 5),
-            Point(520, 5),
-            # Around the second, three of a and one of b: two POIs share the place
-            # at 1470 m, and the box is one POI however many entries it has.
-            Point(1450, 5),
-            Point(1470, 5),
-            Point(1470, 5),
-            box(1520, 2, 1540, 8),
-            # Around the third, only one of b.
-            Point(2520, 5),
-            # Far from every lot.
-            Point(2900, 5),
+        geometry=[
+            Point(1250, 10),
+            Point(500, 10),
+            Point(2500, 10),
+            None,
+            box(1490, 5, 1510, 25),
         ],
         crs=CRS,
     )
-    types = ["a", "b", "a", "a", "b", "a", "b", "a"]
+    pois = gpd.GeoSeries(
+        [
+            # Within 100 m of the node at 1000 m, three of a and one of b: two POIs
+            # share the place at 1040 m, and the box is one POI however many
+            # entries it has.
+            Point(950, 5),
+            Point(1040, 5),
+            Point(1040, 5),
+            box(1060, 2, 1080, 8),
+            # Within 100 m of the node at 2000 m, only one of b.
+            Point(2020, 5),
+            # Beside the first lot, but far from every node.
+            Point(1300, 5),
+        ],
+        crs=CRS,
+    )
+    types = ["a", "a", "b", "a", "b", "a"]
     # k = 3 is the set's, though only two subcategories are there.
     values = poi_diversity(lots, pois, types, street(), CRS, 100, 3)
+    # The corners of the last lot join the street at 490 and 510 m of its segment.
+    corners = (normalised(3 * 0.51, 1, k=3) + normalised(3 * 0.49, 1, k=3)) / 2
     np.testing.assert_allclose(
-        values, [normalised(1, 1, k=3), normalised(3, 1, k=3), 0, np.nan]
+        values,
+        [
+            # A quarter of the way from the node at 1000 m to the one at 2000 m.
+            normalised(0.75 * 3, 0.75 + 0.25, k=3),
+            # Halfway from the node at 0 m, which counts nothing.
+            normalised(3, 1, k=3),
+            0,
+            np.nan,
+            corners,
+        ],
     )
-    # One subcategory reached is 0, not -0.0.
+    # One subcategory counted is 0, not -0.0.
     assert not np.signbit(values[2])
-    assert values[0] == pytest.approx(np.log(2) / np.log(3))
     # The lots' entries, built once and shared across sets, give the same.
     origins = lot_entries(lots, street(), CRS)
     np.testing.assert_array_equal(

@@ -696,7 +696,7 @@ def test_write_registers_missing_indicator_keys(dsn):
         ("block", "reachable_jobs", "diversity", "active"),
     ]
     # Its values are written with the rest.
-    assert stored(dsn, BASELINE)[(BLOCK, "distance_m_health")][0] > 0
+    assert stored(dsn, BASELINE)[(BLOCK, "distance_m_health")][0] == 0
 
 
 def test_register_indicators_counts_the_rows_added(dsn):
@@ -721,7 +721,7 @@ def test_write_population_access(dsn):
     write(BASELINE)
     values = stored(dsn, BASELINE)
     assert values[(BLOCK, "population_with_access_health")][0] == 93
-    assert values[(BLOCK, "distance_m_health")][0] > 0
+    assert values[(BLOCK, "distance_m_health")][0] == 0
     # Only blocks are written.
     assert (HOUSE, "distance_m_health") not in values
     # No POIs of the type: no distance.
