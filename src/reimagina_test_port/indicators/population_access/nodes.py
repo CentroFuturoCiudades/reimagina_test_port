@@ -40,7 +40,7 @@ from reimagina_test_port.indicators.population_access.access_calculation import 
 )
 from reimagina_test_port.indicators.population_access.diversity_calculation import (
     diversity,
-    entropy,
+    poi_diversity,
     reached,
     within_lots,
 )
@@ -88,6 +88,9 @@ ENTRIES_COLUMNS = [
         metadata={"unit": "m"},
     ),
 ]
+# A park is its lot: reached at the lot's outline, as GHSCI's open space and the
+# ULI's park distance. The other types, at their point.
+OUTLINE_TYPES = ("public_space", "lpugs")
 PoiType = Literal[DESTINATION_TYPES]  # ty: ignore[invalid-type-form]
 DISTANCE_KEYS = [f"distance_m_{poi_type}" for poi_type in DESTINATION_TYPES]
 ACCESS_KEYS = [f"population_with_access_{poi_type}" for poi_type in DESTINATION_TYPES]
@@ -143,6 +146,19 @@ def result_frame(source: gpd.GeoDataFrame, values: pd.DataFrame) -> gpd.GeoDataF
             counted = result[access].to_numpy(dtype="float64")
             result[share] = np.where(population > 0, counted / population, np.nan)
     return result
+
+
+def destinations(
+    pois: gpd.GeoDataFrame, lots: gpd.GeoDataFrame, poi_type: str
+) -> gpd.GeoSeries:
+    """Geometry of the POIs of ``poi_type``: their own or, for ``OUTLINE_TYPES``,
+    their lot's (their own when ``lots`` lacks it)."""
+    rows = pois[pois[POI_TYPE_COLUMN] == poi_type]
+    if poi_type not in OUTLINE_TYPES or "parent_id" not in rows:
+        return rows.geometry
+    held = lots.set_index("id").geometry.reindex(rows["parent_id"])
+    held = gpd.GeoSeries(held.to_numpy(), index=rows.index, crs=lots.crs)
+    return held.to_crs(pois.crs).fillna(rows.geometry)
 
 
 def population_access_metrics(
@@ -218,7 +234,7 @@ def population_access_metrics(
         with timed("road network", context.logger):
             network = street_network(nodes, edges)
         selected = {
-            poi_type: pois.geometry[pois[POI_TYPE_COLUMN] == poi_type]
+            poi_type: destinations(pois, lots, poi_type)
             for poi_type in requested(parameters)
         }
         with timed("nearest POI distances", context.logger):
@@ -307,7 +323,8 @@ def population_access_metrics(
                 "nearest POI of each poi_catalog type, as GHSCI: points are their "
                 "own entry and polygons are entered anywhere along their outline (a "
                 "point every 20 m within 30 m of a street); entries join the street "
-                "at their projection on the nearest segment, every street two-way."
+                "at their projection on the nearest segment, every street two-way. "
+                "A park (public_space, lpugs) is reached at the outline of its lot."
             ),
             inputs=distance_inputs,
             outputs={
@@ -477,30 +494,33 @@ def poi_diversity_metric(
                 is_job = element_types.loc[subcategory.index] == JOBS_ELEMENT
                 subcategory = subcategory[is_job.to_numpy()]
             rows = subcategory.index
+            walk = (
+                lots,
+                places.geometry.loc[rows],
+                subcategory,
+                network,
+                crs,
+                DIVERSITY_M,
+            )
             with timed(f"{name} diversity", context.logger):
-                counts, totals, measured = reached(
-                    lots,
-                    places.geometry.loc[rows],
-                    subcategory,
-                    network,
-                    crs,
-                    DIVERSITY_M,
-                    origins,
-                    workers.loc[rows] if name == JOBS_SET else None,
-                )
-                values[f"diversity_{name}"] = diversity(
-                    lots, blocks, entropy(counts, measured, len(subcategories))
-                )
-            if name == JOBS_SET:
-                values[REACHABLE_JOBS_KEY] = diversity(
-                    lots, blocks, np.where(measured, totals, np.nan)
-                )
+                if name != JOBS_SET:
+                    values[f"diversity_{name}"] = diversity(
+                        lots,
+                        blocks,
+                        poi_diversity(*walk, len(subcategories), origins),
+                    )
+                    continue
                 # Its diversity is the ULI's: within the lots, not the walk's.
                 jobs = (element_types == JOBS_ELEMENT) & categories.isin(
                     list(subcategories)
                 )
                 values[JOBS_KEY] = within_lots(
                     lots, blocks, parents[jobs], categories[jobs]
+                )
+                # The walk from the lots' entries adds up the workers.
+                _, totals, measured = reached(*walk, origins, workers.loc[rows])
+                values[REACHABLE_JOBS_KEY] = diversity(
+                    lots, blocks, np.where(measured, totals, np.nan)
                 )
         return {
             f"reimagina_poi_diversity_{name}": source[IDENTITY + ["geometry"]].assign(
@@ -536,9 +556,11 @@ def poi_diversity_metric(
             "Shannon entropy of its subcategories, by category, among the POIs "
             "within 500 m over the road network, over ln k, k being how many "
             "subcategories the set has; and the workers of the establishments "
-            "within 500 m (reachable jobs). Lots count the POIs their entries "
-            "reach, walked as in reimagina_nearest_poi_distance; blocks average "
-            "their lots weighted by population. Job diversity is the ULI's "
+            "within 500 m (reachable jobs). As GHSCI, the POIs are counted at the "
+            "network's nodes: a lot's entry takes the counts of its segment's two "
+            "nodes, the nearer the more, and the lot averages its entries; blocks "
+            "average their lots weighted by population. Reachable jobs are walked "
+            "from the lots' entries. Job diversity is the ULI's "
             "instead: the entropy of the categories of the establishments of each "
             "lot, and of each block's lots, over ln of the categories there."
         ),
