@@ -206,12 +206,11 @@ _STREET_NETWORK_QUERY = sql.SQL(
     """
 ).format(**_TABLES)
 
-# The accesses (``gate``) a fork added or moved, and not closed. A fork holds a state
-# row for any gate it edited (the API copies the baseline's on any edit), so a gate
-# counts only if the baseline has none for it or the fork's is more than
-# ``GATE_MOVED_M`` away. ``open`` (the fork's value, else the baseline's) false or 0
-# closes it; without one it is open. A baseline's own gates are not read: its streets
-# already reach them.
+# The accesses (``gate``) a fork added or moved. A fork holds a state row for any gate
+# it edited (the API copies the baseline's on any edit), so a gate counts only if the
+# baseline has none for it or the fork's is more than ``GATE_MOVED_M`` away. A gate
+# that exists is open. A baseline's own gates are not read: its streets already reach
+# them.
 GATE_MOVED_M = 0.5
 _OWN_GATES_QUERY = sql.SQL(
     """
@@ -229,17 +228,6 @@ _OWN_GATES_QUERY = sql.SQL(
       AND (base.element_id IS NULL OR base.geometry IS NULL
            OR NOT ST_DWithin(es.geometry::geography, base.geometry::geography,
                              %(moved_m)s))
-      AND COALESCE((
-            SELECT lower(COALESCE(v.value_json #>> '{{}}', v.value_text,
-                                  v.value_num::text))
-            FROM {element_state_attribute_value} v
-            JOIN {attribute_catalog} ac ON ac.id = v.attribute_id
-            WHERE v.element_id = es.element_id
-              AND v.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
-              AND ac.element_type::text = 'gate' AND ac.key = 'open'
-            ORDER BY (v.scenario_id = %(scenario)s::uuid) DESC
-            LIMIT 1
-          ), 'true') NOT IN ('false', '0')
     """
 ).format(**_TABLES)
 
@@ -455,7 +443,7 @@ def read_street_network(
 
 
 def read_own_gates(scenario_id: str) -> list[tuple[str, float, float]]:
-    """The open accesses the scenario added or moved, as ``(id, lon, lat)``."""
+    """The accesses the scenario added or moved, as ``(id, lon, lat)``."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
         baseline = _baseline_id(cur, scenario_id)
         cur.execute(

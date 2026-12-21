@@ -2645,7 +2645,7 @@ def test_street_network_reads_stored_and_own_axes(dsn):
 GATE = [f"d0000000-0000-0000-0000-00000000000{i}" for i in range(6)]
 
 
-def test_own_gates_are_the_new_or_moved_open_ones(dsn):
+def test_own_gates_are_the_new_or_moved_ones(dsn):
     here, moved = "POINT(0.0005 0.0005)", "POINT(0.0005 0.0006)"  # ~11 m apart
     with psycopg.connect(dsn, autocommit=True) as conn:
         # The schema's enum predates gate (test_catalog_upsert_needs_the_element_types).
@@ -2660,15 +2660,14 @@ def test_own_gates_are_the_new_or_moved_open_ones(dsn):
             add_json_element(conn, BASELINE, gate, "gate", here, {"source_id": 1})
         # 0: edited, not moved (the API copied its state): not new.
         add_json_element(conn, FORK, GATE[0], "gate", here, {"source_id": 2})
-        # 1: moved.
+        # 1: moved; 2: moved, with open false (open is not read: a gate is open).
         add_json_element(conn, FORK, GATE[1], "gate", moved, {})
-        # 2: moved and closed.
         add_json_element(conn, FORK, GATE[2], "gate", moved, {"open": False})
-        # 3: new; 4: new and closed; 5: new and explicitly open.
+        # 3, 4, 5: new.
         add_json_element(conn, FORK, GATE[3], "gate", here, {})
         add_json_element(conn, FORK, GATE[4], "gate", here, {"open": False})
         add_json_element(conn, FORK, GATE[5], "gate", here, {"open": True})
     got = {row[0]: row[1:] for row in scenario.read_own_gates(FORK)}
-    assert set(got) == {GATE[1], GATE[3], GATE[5]}
+    assert set(got) == set(GATE[1:])
     assert got[GATE[1]] == pytest.approx((0.0005, 0.0006))
     assert scenario.read_own_gates(BASELINE) == []
