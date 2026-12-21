@@ -32,7 +32,7 @@ from psycopg import sql
 
 from reimagina_test_port.ingestion import catalogs
 from reimagina_test_port.scenario import contract
-from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn
+from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn, touch_scenario
 
 logger = logging.getLogger(__name__)
 
@@ -345,6 +345,7 @@ def write_baseline(
         removed = cur.rowcount
         cur.execute(_UPSERT_STATE, params)
         cur.execute(_INSERT_ATTRIBUTES, params)
+        touch_scenario(cur, scenario_id)
         cur.execute(_COUNT_BY_TYPE, params)
         stored = dict(cur.fetchall())
         if dry_run:
@@ -579,6 +580,7 @@ def append_baseline(
             (element_type, None, "parent_deleted_in_fork", count, examples)
             for element_type, count, examples in cur.fetchall()
         ]
+        touch_scenario(cur, scenario_id)
         if dry_run:
             conn.rollback()
         else:

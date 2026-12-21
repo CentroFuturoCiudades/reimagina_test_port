@@ -23,7 +23,7 @@ import psycopg
 from psycopg import sql
 
 from reimagina_test_port.scenario import contract
-from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn
+from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn, touch_scenario
 
 logger = logging.getLogger(__name__)
 
@@ -416,6 +416,8 @@ def write_indicators(
         cur.execute(_UPSERT_QUERY, params)
         written = cur.rowcount
         timer("upsert")
+        if written or cleared:
+            touch_scenario(cur, scenario_id)
         if dry_run:
             conn.rollback()
         else:
