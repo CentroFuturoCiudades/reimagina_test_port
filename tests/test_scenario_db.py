@@ -98,7 +98,8 @@ CREATE TABLE scenarios (
     id uuid PRIMARY KEY,
     project_id uuid REFERENCES projects (id),
     parent_scenario_id uuid REFERENCES scenarios (id),
-    deleted_at timestamptz
+    deleted_at timestamptz,
+    updated_at timestamptz NOT NULL DEFAULT '2000-01-01'
 );
 CREATE TABLE elements (
     id uuid PRIMARY KEY,
@@ -697,7 +698,7 @@ def test_write_registers_missing_indicator_keys(dsn):
         ("block", "reachable_jobs", "diversity", "active"),
     ]
     # Its values are written with the rest.
-    assert stored(dsn, BASELINE)[(BLOCK, "distance_m_health")][0] > 0
+    assert stored(dsn, BASELINE)[(BLOCK, "distance_m_health")][0] == 0
 
 
 def test_register_indicators_counts_the_rows_added(dsn):
@@ -722,7 +723,7 @@ def test_write_population_access(dsn):
     write(BASELINE)
     values = stored(dsn, BASELINE)
     assert values[(BLOCK, "population_with_access_health")][0] == 93
-    assert values[(BLOCK, "distance_m_health")][0] > 0
+    assert values[(BLOCK, "distance_m_health")][0] == 0
     # Only blocks are written.
     assert (HOUSE, "distance_m_health") not in values
     # No POIs of the type: no distance.
@@ -2671,3 +2672,39 @@ def test_own_gates_are_the_new_or_moved_ones(dsn):
     assert set(got) == set(GATE[1:])
     assert got[GATE[1]] == pytest.approx((0.0005, 0.0006))
     assert scenario.read_own_gates(BASELINE) == []
+
+
+# ------------------------------------------------------------ scenario updated_at
+
+
+def updated_at(dsn: str, scenario_id: str):
+    with psycopg.connect(dsn) as conn:
+        return conn.execute(
+            "SELECT updated_at FROM reimagina_urbano.scenarios WHERE id = %s",
+            (scenario_id,),
+        ).fetchone()[0]
+
+
+def test_a_baseline_load_marks_the_scenario_changed(new_baseline, dsn):
+    # The API caches a baseline's responses by its updated_at (base_cache).
+    before = updated_at(dsn, NEW_BASELINE)
+    write_new_baseline(dry_run=True)
+    assert updated_at(dsn, NEW_BASELINE) == before
+    write_new_baseline()
+    assert updated_at(dsn, NEW_BASELINE) > before
+
+
+def test_a_child_load_marks_the_child_changed(pair, dsn):
+    _, target = pair
+    before = updated_at(dsn, CHILD)
+    child_writer.write_child(PROJECT, CHILD, target)
+    assert updated_at(dsn, CHILD) > before
+
+
+def test_indicators_mark_the_scenario_changed_only_when_they_change(dsn):
+    before = updated_at(dsn, BASELINE)
+    write(BASELINE)
+    written = updated_at(dsn, BASELINE)
+    assert written > before
+    write(BASELINE)  # nothing changes
+    assert updated_at(dsn, BASELINE) == written

@@ -4457,6 +4457,248 @@
             "resource": "package_establishment"
           }
         },
+        "gates": {
+          "contract": {
+            "data_revision": null,
+            "field_definitions": {},
+            "meaning": "Provider records",
+            "observation_period": null,
+            "provider_scope": {
+              "code_revision": "1",
+              "description": null,
+              "origins": [
+                {
+                  "description": null,
+                  "id": "reimagina_load_packages",
+                  "revision": "1"
+                }
+              ],
+              "provider_id": "reimagina_package_gate"
+            },
+            "release": null,
+            "structure": {
+              "id_column": "location_id",
+              "output": {
+                "checks": [],
+                "columns": [
+                  {
+                    "checks": [
+                      {
+                        "description": null,
+                        "kind": "python",
+                        "name": "nonempty",
+                        "options": {
+                          "element_wise": false,
+                          "ignore_na": true
+                        },
+                        "parameters": {}
+                      }
+                    ],
+                    "description": "Element ID.",
+                    "dtype": "string[pyarrow]",
+                    "name": "location_id",
+                    "nullable": false,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": true,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "Parent ID.",
+                    "dtype": "string[pyarrow]",
+                    "name": "parent_id",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "Source record.",
+                    "dtype": "string[pyarrow]",
+                    "name": "source_record_ref",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [
+                      {
+                        "description": null,
+                        "kind": "python",
+                        "name": "valid_geometry",
+                        "options": {
+                          "element_wise": false,
+                          "ignore_na": true
+                        },
+                        "parameters": {}
+                      }
+                    ],
+                    "description": "Geometry.",
+                    "dtype": "geometry",
+                    "name": "geometry",
+                    "nullable": false,
+                    "parameters": {
+                      "crs": "EPSG:4326"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "source_id",
+                    "dtype": "float64",
+                    "name": "source_id",
+                    "nullable": true,
+                    "parameters": {},
+                    "unique": false,
+                    "unit": null
+                  }
+                ],
+                "geometry": "geometry",
+                "granularity": null,
+                "kind": "table",
+                "meaning": null,
+                "ordered": false,
+                "unique": null
+              }
+            }
+          },
+          "dependency": {
+            "operation": null,
+            "parameters": {},
+            "primary": false,
+            "provider": "reimagina_package_gate"
+          },
+          "description": null,
+          "provider": {
+            "contract": {
+              "data_revision": null,
+              "field_definitions": {},
+              "meaning": "Provider records",
+              "observation_period": null,
+              "provider_scope": {
+                "code_revision": "1",
+                "description": null,
+                "origins": [
+                  {
+                    "description": null,
+                    "id": "reimagina_load_packages",
+                    "revision": "1"
+                  }
+                ],
+                "provider_id": "reimagina_package_gate"
+              },
+              "release": null,
+              "structure": {
+                "id_column": "location_id",
+                "output": {
+                  "checks": [],
+                  "columns": [
+                    {
+                      "checks": [
+                        {
+                          "description": null,
+                          "kind": "python",
+                          "name": "nonempty",
+                          "options": {
+                            "element_wise": false,
+                            "ignore_na": true
+                          },
+                          "parameters": {}
+                        }
+                      ],
+                      "description": "Element ID.",
+                      "dtype": "string[pyarrow]",
+                      "name": "location_id",
+                      "nullable": false,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": true,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "Parent ID.",
+                      "dtype": "string[pyarrow]",
+                      "name": "parent_id",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "Source record.",
+                      "dtype": "string[pyarrow]",
+                      "name": "source_record_ref",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [
+                        {
+                          "description": null,
+                          "kind": "python",
+                          "name": "valid_geometry",
+                          "options": {
+                            "element_wise": false,
+                            "ignore_na": true
+                          },
+                          "parameters": {}
+                        }
+                      ],
+                      "description": "Geometry.",
+                      "dtype": "geometry",
+                      "name": "geometry",
+                      "nullable": false,
+                      "parameters": {
+                        "crs": "EPSG:4326"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "source_id",
+                      "dtype": "float64",
+                      "name": "source_id",
+                      "nullable": true,
+                      "parameters": {},
+                      "unique": false,
+                      "unit": null
+                    }
+                  ],
+                  "geometry": "geometry",
+                  "granularity": null,
+                  "kind": "table",
+                  "meaning": null,
+                  "ordered": false,
+                  "unique": null
+                }
+              }
+            },
+            "description": null,
+            "membership_capable": true,
+            "query_capable": false,
+            "query_schema": null,
+            "resource": "package_gate"
+          }
+        },
         "junctions": {
           "contract": {
             "data_revision": null,
@@ -5155,6 +5397,292 @@
             "query_capable": false,
             "query_schema": null,
             "resource": "package_lot"
+          }
+        },
+        "neighborhoods": {
+          "contract": {
+            "data_revision": null,
+            "field_definitions": {},
+            "meaning": "Provider records",
+            "observation_period": null,
+            "provider_scope": {
+              "code_revision": "1",
+              "description": null,
+              "origins": [
+                {
+                  "description": null,
+                  "id": "reimagina_load_packages",
+                  "revision": "1"
+                }
+              ],
+              "provider_id": "reimagina_package_neighborhood"
+            },
+            "release": null,
+            "structure": {
+              "id_column": "location_id",
+              "output": {
+                "checks": [],
+                "columns": [
+                  {
+                    "checks": [
+                      {
+                        "description": null,
+                        "kind": "python",
+                        "name": "nonempty",
+                        "options": {
+                          "element_wise": false,
+                          "ignore_na": true
+                        },
+                        "parameters": {}
+                      }
+                    ],
+                    "description": "Element ID.",
+                    "dtype": "string[pyarrow]",
+                    "name": "location_id",
+                    "nullable": false,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": true,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "Parent ID.",
+                    "dtype": "string[pyarrow]",
+                    "name": "parent_id",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "Source record.",
+                    "dtype": "string[pyarrow]",
+                    "name": "source_record_ref",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [
+                      {
+                        "description": null,
+                        "kind": "python",
+                        "name": "valid_geometry",
+                        "options": {
+                          "element_wise": false,
+                          "ignore_na": true
+                        },
+                        "parameters": {}
+                      }
+                    ],
+                    "description": "Geometry.",
+                    "dtype": "geometry",
+                    "name": "geometry",
+                    "nullable": false,
+                    "parameters": {
+                      "crs": "EPSG:4326"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "name",
+                    "dtype": "string[pyarrow]",
+                    "name": "name",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "source_fid",
+                    "dtype": "float64",
+                    "name": "source_fid",
+                    "nullable": true,
+                    "parameters": {},
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "wall_height_m",
+                    "dtype": "float64",
+                    "name": "wall_height_m",
+                    "nullable": true,
+                    "parameters": {},
+                    "unique": false,
+                    "unit": null
+                  }
+                ],
+                "geometry": "geometry",
+                "granularity": null,
+                "kind": "table",
+                "meaning": null,
+                "ordered": false,
+                "unique": null
+              }
+            }
+          },
+          "dependency": {
+            "operation": null,
+            "parameters": {},
+            "primary": false,
+            "provider": "reimagina_package_neighborhood"
+          },
+          "description": null,
+          "provider": {
+            "contract": {
+              "data_revision": null,
+              "field_definitions": {},
+              "meaning": "Provider records",
+              "observation_period": null,
+              "provider_scope": {
+                "code_revision": "1",
+                "description": null,
+                "origins": [
+                  {
+                    "description": null,
+                    "id": "reimagina_load_packages",
+                    "revision": "1"
+                  }
+                ],
+                "provider_id": "reimagina_package_neighborhood"
+              },
+              "release": null,
+              "structure": {
+                "id_column": "location_id",
+                "output": {
+                  "checks": [],
+                  "columns": [
+                    {
+                      "checks": [
+                        {
+                          "description": null,
+                          "kind": "python",
+                          "name": "nonempty",
+                          "options": {
+                            "element_wise": false,
+                            "ignore_na": true
+                          },
+                          "parameters": {}
+                        }
+                      ],
+                      "description": "Element ID.",
+                      "dtype": "string[pyarrow]",
+                      "name": "location_id",
+                      "nullable": false,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": true,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "Parent ID.",
+                      "dtype": "string[pyarrow]",
+                      "name": "parent_id",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "Source record.",
+                      "dtype": "string[pyarrow]",
+                      "name": "source_record_ref",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [
+                        {
+                          "description": null,
+                          "kind": "python",
+                          "name": "valid_geometry",
+                          "options": {
+                            "element_wise": false,
+                            "ignore_na": true
+                          },
+                          "parameters": {}
+                        }
+                      ],
+                      "description": "Geometry.",
+                      "dtype": "geometry",
+                      "name": "geometry",
+                      "nullable": false,
+                      "parameters": {
+                        "crs": "EPSG:4326"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "name",
+                      "dtype": "string[pyarrow]",
+                      "name": "name",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "source_fid",
+                      "dtype": "float64",
+                      "name": "source_fid",
+                      "nullable": true,
+                      "parameters": {},
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "wall_height_m",
+                      "dtype": "float64",
+                      "name": "wall_height_m",
+                      "nullable": true,
+                      "parameters": {},
+                      "unique": false,
+                      "unit": null
+                    }
+                  ],
+                  "geometry": "geometry",
+                  "granularity": null,
+                  "kind": "table",
+                  "meaning": null,
+                  "ordered": false,
+                  "unique": null
+                }
+              }
+            },
+            "description": null,
+            "membership_capable": true,
+            "query_capable": false,
+            "query_schema": null,
+            "resource": "package_neighborhood"
           }
         },
         "rights_of_way": {
@@ -6008,6 +6536,26 @@
             },
             {
               "checks": [],
+              "description": "Neighborhoods in the scenario after the write.",
+              "dtype": "int64",
+              "name": "neighborhoods",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
+              "description": "Gates in the scenario after the write.",
+              "dtype": "int64",
+              "name": "gates",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
               "description": "Whether the changes were rolled back.",
               "dtype": "bool",
               "name": "dry_run",
@@ -6763,6 +7311,26 @@
               "description": "Stations in the scenario after the write.",
               "dtype": "int64",
               "name": "stations",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
+              "description": "Neighborhoods in the scenario after the write.",
+              "dtype": "int64",
+              "name": "neighborhoods",
+              "nullable": false,
+              "parameters": {},
+              "unique": false,
+              "unit": "count"
+            },
+            {
+              "checks": [],
+              "description": "Gates in the scenario after the write.",
+              "dtype": "int64",
+              "name": "gates",
               "nullable": false,
               "parameters": {},
               "unique": false,
@@ -8484,6 +9052,248 @@
             "resource": "package_establishment"
           }
         },
+        "gates": {
+          "contract": {
+            "data_revision": null,
+            "field_definitions": {},
+            "meaning": "Provider records",
+            "observation_period": null,
+            "provider_scope": {
+              "code_revision": "1",
+              "description": null,
+              "origins": [
+                {
+                  "description": null,
+                  "id": "reimagina_load_packages",
+                  "revision": "1"
+                }
+              ],
+              "provider_id": "reimagina_package_gate"
+            },
+            "release": null,
+            "structure": {
+              "id_column": "location_id",
+              "output": {
+                "checks": [],
+                "columns": [
+                  {
+                    "checks": [
+                      {
+                        "description": null,
+                        "kind": "python",
+                        "name": "nonempty",
+                        "options": {
+                          "element_wise": false,
+                          "ignore_na": true
+                        },
+                        "parameters": {}
+                      }
+                    ],
+                    "description": "Element ID.",
+                    "dtype": "string[pyarrow]",
+                    "name": "location_id",
+                    "nullable": false,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": true,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "Parent ID.",
+                    "dtype": "string[pyarrow]",
+                    "name": "parent_id",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "Source record.",
+                    "dtype": "string[pyarrow]",
+                    "name": "source_record_ref",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [
+                      {
+                        "description": null,
+                        "kind": "python",
+                        "name": "valid_geometry",
+                        "options": {
+                          "element_wise": false,
+                          "ignore_na": true
+                        },
+                        "parameters": {}
+                      }
+                    ],
+                    "description": "Geometry.",
+                    "dtype": "geometry",
+                    "name": "geometry",
+                    "nullable": false,
+                    "parameters": {
+                      "crs": "EPSG:4326"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "source_id",
+                    "dtype": "float64",
+                    "name": "source_id",
+                    "nullable": true,
+                    "parameters": {},
+                    "unique": false,
+                    "unit": null
+                  }
+                ],
+                "geometry": "geometry",
+                "granularity": null,
+                "kind": "table",
+                "meaning": null,
+                "ordered": false,
+                "unique": null
+              }
+            }
+          },
+          "dependency": {
+            "operation": null,
+            "parameters": {},
+            "primary": false,
+            "provider": "reimagina_package_gate"
+          },
+          "description": null,
+          "provider": {
+            "contract": {
+              "data_revision": null,
+              "field_definitions": {},
+              "meaning": "Provider records",
+              "observation_period": null,
+              "provider_scope": {
+                "code_revision": "1",
+                "description": null,
+                "origins": [
+                  {
+                    "description": null,
+                    "id": "reimagina_load_packages",
+                    "revision": "1"
+                  }
+                ],
+                "provider_id": "reimagina_package_gate"
+              },
+              "release": null,
+              "structure": {
+                "id_column": "location_id",
+                "output": {
+                  "checks": [],
+                  "columns": [
+                    {
+                      "checks": [
+                        {
+                          "description": null,
+                          "kind": "python",
+                          "name": "nonempty",
+                          "options": {
+                            "element_wise": false,
+                            "ignore_na": true
+                          },
+                          "parameters": {}
+                        }
+                      ],
+                      "description": "Element ID.",
+                      "dtype": "string[pyarrow]",
+                      "name": "location_id",
+                      "nullable": false,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": true,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "Parent ID.",
+                      "dtype": "string[pyarrow]",
+                      "name": "parent_id",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "Source record.",
+                      "dtype": "string[pyarrow]",
+                      "name": "source_record_ref",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [
+                        {
+                          "description": null,
+                          "kind": "python",
+                          "name": "valid_geometry",
+                          "options": {
+                            "element_wise": false,
+                            "ignore_na": true
+                          },
+                          "parameters": {}
+                        }
+                      ],
+                      "description": "Geometry.",
+                      "dtype": "geometry",
+                      "name": "geometry",
+                      "nullable": false,
+                      "parameters": {
+                        "crs": "EPSG:4326"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "source_id",
+                      "dtype": "float64",
+                      "name": "source_id",
+                      "nullable": true,
+                      "parameters": {},
+                      "unique": false,
+                      "unit": null
+                    }
+                  ],
+                  "geometry": "geometry",
+                  "granularity": null,
+                  "kind": "table",
+                  "meaning": null,
+                  "ordered": false,
+                  "unique": null
+                }
+              }
+            },
+            "description": null,
+            "membership_capable": true,
+            "query_capable": false,
+            "query_schema": null,
+            "resource": "package_gate"
+          }
+        },
         "junctions": {
           "contract": {
             "data_revision": null,
@@ -9182,6 +9992,292 @@
             "query_capable": false,
             "query_schema": null,
             "resource": "package_lot"
+          }
+        },
+        "neighborhoods": {
+          "contract": {
+            "data_revision": null,
+            "field_definitions": {},
+            "meaning": "Provider records",
+            "observation_period": null,
+            "provider_scope": {
+              "code_revision": "1",
+              "description": null,
+              "origins": [
+                {
+                  "description": null,
+                  "id": "reimagina_load_packages",
+                  "revision": "1"
+                }
+              ],
+              "provider_id": "reimagina_package_neighborhood"
+            },
+            "release": null,
+            "structure": {
+              "id_column": "location_id",
+              "output": {
+                "checks": [],
+                "columns": [
+                  {
+                    "checks": [
+                      {
+                        "description": null,
+                        "kind": "python",
+                        "name": "nonempty",
+                        "options": {
+                          "element_wise": false,
+                          "ignore_na": true
+                        },
+                        "parameters": {}
+                      }
+                    ],
+                    "description": "Element ID.",
+                    "dtype": "string[pyarrow]",
+                    "name": "location_id",
+                    "nullable": false,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": true,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "Parent ID.",
+                    "dtype": "string[pyarrow]",
+                    "name": "parent_id",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "Source record.",
+                    "dtype": "string[pyarrow]",
+                    "name": "source_record_ref",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [
+                      {
+                        "description": null,
+                        "kind": "python",
+                        "name": "valid_geometry",
+                        "options": {
+                          "element_wise": false,
+                          "ignore_na": true
+                        },
+                        "parameters": {}
+                      }
+                    ],
+                    "description": "Geometry.",
+                    "dtype": "geometry",
+                    "name": "geometry",
+                    "nullable": false,
+                    "parameters": {
+                      "crs": "EPSG:4326"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "name",
+                    "dtype": "string[pyarrow]",
+                    "name": "name",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "source_fid",
+                    "dtype": "float64",
+                    "name": "source_fid",
+                    "nullable": true,
+                    "parameters": {},
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "wall_height_m",
+                    "dtype": "float64",
+                    "name": "wall_height_m",
+                    "nullable": true,
+                    "parameters": {},
+                    "unique": false,
+                    "unit": null
+                  }
+                ],
+                "geometry": "geometry",
+                "granularity": null,
+                "kind": "table",
+                "meaning": null,
+                "ordered": false,
+                "unique": null
+              }
+            }
+          },
+          "dependency": {
+            "operation": null,
+            "parameters": {},
+            "primary": false,
+            "provider": "reimagina_package_neighborhood"
+          },
+          "description": null,
+          "provider": {
+            "contract": {
+              "data_revision": null,
+              "field_definitions": {},
+              "meaning": "Provider records",
+              "observation_period": null,
+              "provider_scope": {
+                "code_revision": "1",
+                "description": null,
+                "origins": [
+                  {
+                    "description": null,
+                    "id": "reimagina_load_packages",
+                    "revision": "1"
+                  }
+                ],
+                "provider_id": "reimagina_package_neighborhood"
+              },
+              "release": null,
+              "structure": {
+                "id_column": "location_id",
+                "output": {
+                  "checks": [],
+                  "columns": [
+                    {
+                      "checks": [
+                        {
+                          "description": null,
+                          "kind": "python",
+                          "name": "nonempty",
+                          "options": {
+                            "element_wise": false,
+                            "ignore_na": true
+                          },
+                          "parameters": {}
+                        }
+                      ],
+                      "description": "Element ID.",
+                      "dtype": "string[pyarrow]",
+                      "name": "location_id",
+                      "nullable": false,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": true,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "Parent ID.",
+                      "dtype": "string[pyarrow]",
+                      "name": "parent_id",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "Source record.",
+                      "dtype": "string[pyarrow]",
+                      "name": "source_record_ref",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [
+                        {
+                          "description": null,
+                          "kind": "python",
+                          "name": "valid_geometry",
+                          "options": {
+                            "element_wise": false,
+                            "ignore_na": true
+                          },
+                          "parameters": {}
+                        }
+                      ],
+                      "description": "Geometry.",
+                      "dtype": "geometry",
+                      "name": "geometry",
+                      "nullable": false,
+                      "parameters": {
+                        "crs": "EPSG:4326"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "name",
+                      "dtype": "string[pyarrow]",
+                      "name": "name",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "source_fid",
+                      "dtype": "float64",
+                      "name": "source_fid",
+                      "nullable": true,
+                      "parameters": {},
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "wall_height_m",
+                      "dtype": "float64",
+                      "name": "wall_height_m",
+                      "nullable": true,
+                      "parameters": {},
+                      "unique": false,
+                      "unit": null
+                    }
+                  ],
+                  "geometry": "geometry",
+                  "granularity": null,
+                  "kind": "table",
+                  "meaning": null,
+                  "ordered": false,
+                  "unique": null
+                }
+              }
+            },
+            "description": null,
+            "membership_capable": true,
+            "query_capable": false,
+            "query_schema": null,
+            "resource": "package_neighborhood"
           }
         },
         "rights_of_way": {
@@ -13982,7 +15078,7 @@
     },
     {
       "code_revision": "1",
-      "description": "Walking distance over the road network from each lot to the nearest POI of each poi_catalog type, as GHSCI: points are their own entry and polygons are entered anywhere along their outline (a point every 20 m within 30 m of a street); entries join the street at their projection on the nearest segment, every street two-way.",
+      "description": "Walking distance over the road network from each lot to the nearest POI of each poi_catalog type, as GHSCI: points are their own entry and polygons are entered anywhere along their outline (a point every 20 m within 30 m of a street); entries join the street at their projection on the nearest segment, every street two-way. A park (public_space, lpugs) is reached at the outline of its lot.",
       "granularity": "full",
       "inputs": {
         "edges": {
@@ -14277,7 +15373,7 @@
     },
     {
       "code_revision": "1",
-      "description": "Diversity of each set of destinations within walking distance: the Shannon entropy of its subcategories, by category, among the POIs within 500 m over the road network, over ln k, k being how many subcategories the set has; and the workers of the establishments within 500 m (reachable jobs). Lots count the POIs their entries reach, walked as in reimagina_nearest_poi_distance; blocks average their lots weighted by population. Job diversity is the ULI's instead: the entropy of the categories of the establishments of each lot, and of each block's lots, over ln of the categories there.",
+      "description": "Diversity of each set of destinations within walking distance: the Shannon entropy of its subcategories, by category, among the POIs within 500 m over the road network, over ln k, k being how many subcategories the set has; and the workers of the establishments within 500 m (reachable jobs). As GHSCI, the POIs are counted at the network's nodes: a lot's entry takes the counts of its segment's two nodes, the nearer the more, and the lot averages its entries; blocks average their lots weighted by population. Reachable jobs are walked from the lots' entries. Job diversity is the ULI's instead: the entropy of the categories of the establishments of each lot, and of each block's lots, over ln of the categories there.",
       "granularity": "full",
       "inputs": {
         "blocks": {
@@ -19048,6 +20144,268 @@
               "revision": "1"
             }
           ],
+          "provider_id": "reimagina_package_neighborhood"
+        },
+        "release": null,
+        "structure": {
+          "id_column": "location_id",
+          "output": {
+            "checks": [],
+            "columns": [
+              {
+                "checks": [
+                  {
+                    "description": null,
+                    "kind": "python",
+                    "name": "nonempty",
+                    "options": {
+                      "element_wise": false,
+                      "ignore_na": true
+                    },
+                    "parameters": {}
+                  }
+                ],
+                "description": "Element ID.",
+                "dtype": "string[pyarrow]",
+                "name": "location_id",
+                "nullable": false,
+                "parameters": {
+                  "storage": "pyarrow"
+                },
+                "unique": true,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "Parent ID.",
+                "dtype": "string[pyarrow]",
+                "name": "parent_id",
+                "nullable": true,
+                "parameters": {
+                  "storage": "pyarrow"
+                },
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "Source record.",
+                "dtype": "string[pyarrow]",
+                "name": "source_record_ref",
+                "nullable": true,
+                "parameters": {
+                  "storage": "pyarrow"
+                },
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [
+                  {
+                    "description": null,
+                    "kind": "python",
+                    "name": "valid_geometry",
+                    "options": {
+                      "element_wise": false,
+                      "ignore_na": true
+                    },
+                    "parameters": {}
+                  }
+                ],
+                "description": "Geometry.",
+                "dtype": "geometry",
+                "name": "geometry",
+                "nullable": false,
+                "parameters": {
+                  "crs": "EPSG:4326"
+                },
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "name",
+                "dtype": "string[pyarrow]",
+                "name": "name",
+                "nullable": true,
+                "parameters": {
+                  "storage": "pyarrow"
+                },
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "source_fid",
+                "dtype": "float64",
+                "name": "source_fid",
+                "nullable": true,
+                "parameters": {},
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "wall_height_m",
+                "dtype": "float64",
+                "name": "wall_height_m",
+                "nullable": true,
+                "parameters": {},
+                "unique": false,
+                "unit": null
+              }
+            ],
+            "geometry": "geometry",
+            "granularity": null,
+            "kind": "table",
+            "meaning": null,
+            "ordered": false,
+            "unique": null
+          }
+        }
+      },
+      "description": null,
+      "membership_capable": true,
+      "query_capable": false,
+      "query_schema": null,
+      "resource": "package_neighborhood"
+    },
+    {
+      "contract": {
+        "data_revision": null,
+        "field_definitions": {},
+        "meaning": "Provider records",
+        "observation_period": null,
+        "provider_scope": {
+          "code_revision": "1",
+          "description": null,
+          "origins": [
+            {
+              "description": null,
+              "id": "reimagina_load_packages",
+              "revision": "1"
+            }
+          ],
+          "provider_id": "reimagina_package_gate"
+        },
+        "release": null,
+        "structure": {
+          "id_column": "location_id",
+          "output": {
+            "checks": [],
+            "columns": [
+              {
+                "checks": [
+                  {
+                    "description": null,
+                    "kind": "python",
+                    "name": "nonempty",
+                    "options": {
+                      "element_wise": false,
+                      "ignore_na": true
+                    },
+                    "parameters": {}
+                  }
+                ],
+                "description": "Element ID.",
+                "dtype": "string[pyarrow]",
+                "name": "location_id",
+                "nullable": false,
+                "parameters": {
+                  "storage": "pyarrow"
+                },
+                "unique": true,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "Parent ID.",
+                "dtype": "string[pyarrow]",
+                "name": "parent_id",
+                "nullable": true,
+                "parameters": {
+                  "storage": "pyarrow"
+                },
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "Source record.",
+                "dtype": "string[pyarrow]",
+                "name": "source_record_ref",
+                "nullable": true,
+                "parameters": {
+                  "storage": "pyarrow"
+                },
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [
+                  {
+                    "description": null,
+                    "kind": "python",
+                    "name": "valid_geometry",
+                    "options": {
+                      "element_wise": false,
+                      "ignore_na": true
+                    },
+                    "parameters": {}
+                  }
+                ],
+                "description": "Geometry.",
+                "dtype": "geometry",
+                "name": "geometry",
+                "nullable": false,
+                "parameters": {
+                  "crs": "EPSG:4326"
+                },
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "source_id",
+                "dtype": "float64",
+                "name": "source_id",
+                "nullable": true,
+                "parameters": {},
+                "unique": false,
+                "unit": null
+              }
+            ],
+            "geometry": "geometry",
+            "granularity": null,
+            "kind": "table",
+            "meaning": null,
+            "ordered": false,
+            "unique": null
+          }
+        }
+      },
+      "description": null,
+      "membership_capable": true,
+      "query_capable": false,
+      "query_schema": null,
+      "resource": "package_gate"
+    },
+    {
+      "contract": {
+        "data_revision": null,
+        "field_definitions": {},
+        "meaning": "Provider records",
+        "observation_period": null,
+        "provider_scope": {
+          "code_revision": "1",
+          "description": null,
+          "origins": [
+            {
+              "description": null,
+              "id": "reimagina_load_packages",
+              "revision": "1"
+            }
+          ],
           "provider_id": "reimagina_package_block"
         },
         "release": null,
@@ -20462,6 +21820,30 @@
       "secrets": [],
       "type": "abc:PackageEstablishmentProvider"
     },
+    "package_gate": {
+      "config_schema": {
+        "additionalProperties": false,
+        "description": "Where the cached packages are (default: ``package_cache.default_cache_dir``).",
+        "properties": {
+          "cache_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cache Dir"
+          }
+        },
+        "title": "PackageConfig",
+        "type": "object"
+      },
+      "secrets": [],
+      "type": "abc:PackageGateProvider"
+    },
     "package_junction": {
       "config_schema": {
         "additionalProperties": false,
@@ -20509,6 +21891,30 @@
       },
       "secrets": [],
       "type": "abc:PackageLotProvider"
+    },
+    "package_neighborhood": {
+      "config_schema": {
+        "additionalProperties": false,
+        "description": "Where the cached packages are (default: ``package_cache.default_cache_dir``).",
+        "properties": {
+          "cache_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cache Dir"
+          }
+        },
+        "title": "PackageConfig",
+        "type": "object"
+      },
+      "secrets": [],
+      "type": "abc:PackageNeighborhoodProvider"
     },
     "package_right_of_way": {
       "config_schema": {

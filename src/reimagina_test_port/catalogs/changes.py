@@ -185,7 +185,10 @@ def diff(
         # Every element that stays, not only the new or edited: a lot that did not
         # change still needs its block.
         present = target[element_type]
-        missing = present.loc[~present["parent_id"].isin(parents), "id"]
+        lost = ~present["parent_id"].isin(parents)
+        if CATALOGS[element_type].parent_optional:
+            lost &= present["parent_id"].notna()
+        missing = present.loc[lost, "id"]
         if len(missing):
             result.problems.append(
                 f"{len(missing)} {element_type}(s) have no {parent_type} "

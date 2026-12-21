@@ -6,7 +6,8 @@ project the base's elements are found again; an element the package adds keeps i
 id, marked ``@<uuid>`` (``ids.database_id``).
 
 - ``delete`` removes the element and, in cascade, what hangs from it (a block's lots,
-  a lot's amenities and establishments), as the API deletes a fork's elements.
+  a lot's amenities and establishments, a neighborhood's gates), as the API deletes a
+  fork's elements. A block outlives its neighborhood: it is left without a parent.
 - ``edit`` replaces only the values that come: an empty attribute, geometry or
   ``parent_element_id`` leaves the base's (as the API's ``attribute_delta``).
 - ``add`` adds the element; its parent is an element of the base or one it adds.
@@ -93,7 +94,10 @@ def apply_changes(
         }
     # Cascade, parents first.
     for element_type in ORDER:
-        parent_type = CATALOGS[element_type].parent_type
+        catalog = CATALOGS[element_type]
+        parent_type = catalog.parent_type
+        if catalog.parent_optional:
+            continue  # _target leaves them without a parent
         if parent_type and element_type in base and deleted[parent_type]:
             table = base[element_type]
             hanging = table["parent_id"].isin(deleted[parent_type])
@@ -101,7 +105,14 @@ def apply_changes(
 
     out: dict[str, gpd.GeoDataFrame] = {}
     for element_type in ORDER:
-        if element_type not in changes and not deleted[element_type]:
+        catalog = CATALOGS[element_type]
+        orphaned = (
+            catalog.parent_optional
+            and element_type in base
+            and bool(deleted[catalog.parent_type])
+            and base[element_type]["parent_id"].isin(deleted[catalog.parent_type]).any()
+        )
+        if element_type not in changes and not deleted[element_type] and not orphaned:
             continue
         target = _target(
             element_type,
@@ -172,10 +183,12 @@ def _target(
             geometry=gpd.GeoSeries([], crs=4326),
         )
     target = base.loc[~base["id"].isin(deleted[element_type]), columns].copy()
+    gone_parents = deleted.get(catalog.parent_type or "", set())
+    if catalog.parent_optional:
+        target.loc[target["parent_id"].isin(gone_parents), "parent_id"] = None
     if changes is None:
         return gpd.GeoDataFrame(target.reset_index(drop=True), crs=4326)
     own = known.get(element_type, {})
-    gone_parents = deleted.get(catalog.parent_type or "", set())
 
     edits = changes.loc[changes["op"].eq("edit")].copy()
     edits = edits.loc[edits["id"].isin(own)]

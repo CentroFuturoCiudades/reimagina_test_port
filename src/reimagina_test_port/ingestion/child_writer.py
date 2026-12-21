@@ -40,7 +40,7 @@ from reimagina_test_port.ingestion.baseline_writer import (
     refresh_element_statistics,
 )
 from reimagina_test_port.scenario import contract
-from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn
+from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn, touch_scenario
 
 logger = logging.getLogger(__name__)
 
@@ -414,6 +414,7 @@ def write_child(
         cur.execute(_INSERT_VALUES, params)
         cur.execute(_INSERT_INTERVENTIONS, params)
         interventions = cur.rowcount
+        touch_scenario(cur, scenario_id)
         if dry_run:
             conn.rollback()
         else:

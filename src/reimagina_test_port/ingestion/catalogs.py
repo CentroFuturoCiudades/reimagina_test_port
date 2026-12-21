@@ -70,6 +70,10 @@ ATTRIBUTES = {
     ("junction", "arms"): ("json", None, None),
     # What osm2streets made of the junction: Intersection, Fork, Connection, Terminus, MapEdge.
     ("junction", "kind"): ("text", None, None),
+    # Fraccionamientos: the source layer's FID, and the id of the gate's fraccionamiento.
+    ("neighborhood", "source_fid"): ("integer", None, None),
+    ("neighborhood", "wall_height_m"): ("number", None, "m"),
+    ("gate", "source_id"): ("integer", None, None),
 }
 
 # key -> (name, unit, value_type, job_code), on lots and blocks.

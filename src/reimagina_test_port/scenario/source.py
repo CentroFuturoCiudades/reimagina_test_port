@@ -251,6 +251,19 @@ class ScenarioNotFoundError(LookupError):
     """The scenario does not exist or was deleted."""
 
 
+_TOUCH_SCENARIO = sql.SQL(
+    "UPDATE {} SET updated_at = now() WHERE id = %s::uuid"
+).format(sql.Identifier(SCHEMA, "scenarios"))
+
+
+def touch_scenario(cur: psycopg.Cursor, scenario_id: str) -> None:
+    """Mark the scenario as changed (``scenarios.updated_at``), in the caller's
+    transaction. The API caches a baseline's responses under a version that
+    includes ``updated_at`` (its ``base_cache``): a write that does not touch it is
+    served stale until the cache expires."""
+    cur.execute(_TOUCH_SCENARIO, (scenario_id,))
+
+
 def resolve_dsn() -> str:
     """Read the DSN secret; TLS is required unless the DSN sets ``sslmode``."""
     dsn = os.environ.get(DSN_ENV_VAR)
