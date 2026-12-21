@@ -559,6 +559,10 @@ BASELINE_ATTRIBUTES = {
     # Public transport stops (ingestion/transit.py).
     "bus_stop": {"source": "text", "name": "text"},
     "station": {"source": "text", "name": "text"},
+    # Fraccionamientos (gated subdivisions) and their accesses: the frontend draws
+    # the wall from the outline, its height and the gates.
+    "neighborhood": {"name": "text", "source_fid": "number", "wall_height_m": "number"},
+    "gate": {"source_id": "number"},
 }
 TRANSIT_TYPES = ("bus_stop", "station")
 # Element type -> column of the write summary with its elements in the scenario.
@@ -598,6 +602,8 @@ WRITTEN_COLUMNS = {
     "junction": "junctions",
     "bus_stop": "bus_stops",
     "station": "stations",
+    "neighborhood": "neighborhoods",
+    "gate": "gates",
 }
 BASELINE_WRITE_DECLARATION = table_schema(
     columns=[
@@ -1181,6 +1187,30 @@ NETWORK_WRITE_DECLARATION = table_schema(
 )
 
 
+def h5_tables(
+    nodes: pd.DataFrame, edges: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The network's tables (reimagina_street_network) as the H5 takes them."""
+    return (
+        nodes.set_index("id")[["x", "y"]],
+        edges.rename(columns={"distance": "length"})[["from", "to", "length"]],
+    )
+
+
+def h5_uri(city_name: str, nodes: pd.DataFrame, edges: pd.DataFrame) -> str:
+    """Where reimagina_street_network_write puts this network (``h5_tables``):
+    the city's output_prefix and a name from its contents."""
+    from reimagina_test_port.ingestion import network
+
+    city = CITIES[city_name]
+    if city.streets is None:
+        msg = f"{city.name} has no sources.streets in its YAML."
+        raise ValueError(msg)
+    return (
+        f"{city.streets.output_prefix}/{network.h5_name(city.cve_code, nodes, edges)}"
+    )
+
+
 @metric(
     code_revision="1",
     name="reimagina_street_network_write",
@@ -1205,12 +1235,9 @@ def street_network_write(
     from reimagina_test_port.common import lake
     from reimagina_test_port.ingestion import network
 
-    city = CITIES[parameters.city]
-    nodes = nodes.set_index("id")[["x", "y"]]
-    edges = edges.rename(columns={"distance": "length"})[["from", "to", "length"]]
-    name = network.h5_name(city.cve_code, nodes, edges)
-    path = network.save_h5(nodes, edges, context.temp_dir / name)
-    uri = f"{city.streets.output_prefix}/{name}"
+    nodes, edges = h5_tables(nodes, edges)
+    uri = h5_uri(parameters.city, nodes, edges)
+    path = network.save_h5(nodes, edges, context.temp_dir / uri.rsplit("/", 1)[-1])
     if not parameters.dry_run:
         try:
             lake.upload(path, uri)

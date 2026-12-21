@@ -19,6 +19,7 @@ touching nothing else; forks see the new elements through the baseline.
 """
 
 import json
+import logging
 import math
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -33,6 +34,8 @@ from reimagina_test_port.ingestion import catalogs
 from reimagina_test_port.scenario import contract
 from reimagina_test_port.scenario.source import SCHEMA, resolve_dsn
 
+logger = logging.getLogger(__name__)
+
 _TABLES = {
     name: sql.Identifier(SCHEMA, name)
     for name in (
@@ -45,6 +48,30 @@ _TABLES = {
     )
 }
 
+# The API reads a scenario's elements by joining these tables. If their statistics
+# do not know the rows just written (a new project adds too few for autovacuum's
+# threshold), the planner takes the scenario for ~1 row and the API's geometry query
+# crawls. ANALYZE samples each table (seconds even with tens of millions of rows); a
+# lock it cannot get in time only skips it, as the scenario writer does.
+_ANALYZE_LOCK_TIMEOUT = "5s"
+_STATISTICS_TABLES = ("elements", "element_state", "element_state_attribute_value")
+
+
+def refresh_element_statistics(conn: psycopg.Connection) -> None:
+    """ANALYZE the element tables after a write, so the API plans it right."""
+    try:
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
+                sql.SQL("SET LOCAL lock_timeout = {}").format(
+                    sql.Literal(_ANALYZE_LOCK_TIMEOUT)
+                )
+            )
+            for name in _STATISTICS_TABLES:
+                cur.execute(sql.SQL("ANALYZE {}").format(_TABLES[name]))
+    except psycopg.Error as error:
+        logger.warning("ANALYZE of the element tables failed: %s", error)
+
+
 _INSERT_ELEMENTS = sql.SQL(
     """
     INSERT INTO {elements} (id, type, parent_element_id, origin_scenario_id,
@@ -54,6 +81,19 @@ _INSERT_ELEMENTS = sql.SQL(
     ON CONFLICT (id) DO NOTHING
     """
 ).format(schema=sql.Identifier(SCHEMA), **_TABLES)
+
+# Elements of the write that another project already owns (it created them).
+_FOREIGN_IDS = sql.SQL(
+    """
+    SELECT count(*), (array_agg(b.id::text ORDER BY b.id))[1:5]
+    FROM baseline_elements b
+    JOIN {elements} e ON e.id = b.id
+    JOIN {scenarios} s ON s.id = e.origin_scenario_id
+    WHERE s.project_id <> (
+        SELECT project_id FROM {scenarios} WHERE id = %(scenario)s::uuid
+    )
+    """
+).format(**_TABLES)
 
 _TYPE_CONFLICTS = sql.SQL(
     """
@@ -244,8 +284,13 @@ def write_baseline(
     attributes: dict[str, dict[str, str]],
     *,
     dry_run: bool = False,
+    isolate_ids: bool = False,
 ) -> dict[str, int]:
     """Write ``tables`` (``{element_type: table}``) into the baseline.
+
+    By default an element id that another project created is reused (the blocks of
+    a city read from the lake are shared by CVEGEO). With ``isolate_ids`` it is an
+    error instead: a package's ids are the project's own (``catalogs.ids``).
 
     ``attributes`` maps each element type to ``{column: kind}``, the columns
     written as attribute values; types not in ``tables`` are ignored. A dry run
@@ -276,9 +321,18 @@ def write_baseline(
         added = catalogs.upsert(cur, attributes)
         ids = contract.check(cur, "attribute_catalog", required, enums)
         _copy_elements(cur, "baseline_elements", tables)
+        params = {"scenario": scenario_id}
+        if isolate_ids:
+            cur.execute(_FOREIGN_IDS, params)
+            foreign, examples = cur.fetchone()
+            if foreign:
+                msg = (
+                    f"{foreign} element ids already belong to another project "
+                    f"(e.g. {examples})."
+                )
+                raise BaselineScenarioError(msg)
         values = _copy_attributes(cur, "baseline_attributes", tables, attributes, ids)
         cur.execute("ANALYZE baseline_elements")
-        params = {"scenario": scenario_id}
         cur.execute(_INSERT_ELEMENTS, params)
         created = cur.rowcount
         cur.execute(_TYPE_CONFLICTS)
@@ -297,6 +351,7 @@ def write_baseline(
             conn.rollback()
         else:
             conn.commit()
+            refresh_element_statistics(conn)
     return {
         "elements": sum(len(table) for table in tables.values()),
         "elements_created": created,

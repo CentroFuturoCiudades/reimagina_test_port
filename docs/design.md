@@ -89,7 +89,10 @@ through parameters (`scenario.revisions`):
   POIs and the streets indicators are reused.
 - Whoever starts a run reads the revisions first
   (`revisions.revision_parameters`, or the `reimagina_scenario_revisions` node)
-  and passes them with `scenario_id`. `reuse=False` computes everything again.
+  and passes them with `scenario_id`. A revision left out takes a value of that
+  run alone, so what depends on it is computed again: a caller that passes only
+  `scenario_id` gets a full, up to date run. `reuse=False` computes everything
+  again.
 - The writers (`reimagina_scenario_*` that write, and `reimagina_scenario_write`)
   declare the unversioned origin `common.nodes.DATABASE`: what they write depends
   on what Reimagina already stores, which no revision follows, so they run every

@@ -12,8 +12,10 @@ them and reuses the rest, from this run or an earlier one.
 A revision fingerprints the rows of its group in the scenario and its baseline:
 their count and last ``updated_at``, per scenario (``read_revisions``). Whoever
 starts a run reads them first, with ``reimagina_scenario_revisions`` or
-``revision_parameters``, and passes them as parameters. ``reuse=False`` (Lyra)
-computes everything again whatever the revisions.
+``revision_parameters``, and passes them as parameters. A revision left out takes a
+value of that run alone, so whatever depends on its group is computed again: a
+caller that knows nothing of revisions never gets a stale result. ``reuse=False``
+(Lyra) computes everything again whatever the revisions.
 
 The writers are not reused: what they write depends on what Reimagina already
 stores (``element_state_indicator_value``), which no revision follows. They run
@@ -26,6 +28,7 @@ from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from typing import Any
+from uuid import uuid4
 
 import pandas as pd
 import pandera.pandas as pa
@@ -117,14 +120,22 @@ def fields_of(groups: Iterable[str]) -> list[str]:
     return [field(g) for g in sorted(set(groups))]
 
 
+def _unknown_revision() -> str:
+    """A revision no other run has. Lyra fills it in the node that is run and
+    forwards it, so all the nodes of the run share it."""
+    return f"unknown-{uuid4().hex}"
+
+
 def _revision(description: str) -> tuple[type, Any]:
     return (
         str,
         Field(
+            default_factory=_unknown_revision,
             min_length=1,
             description=(
                 f"Revision of {description} (reimagina_scenario_revisions): Lyra "
-                "reuses results computed with the same revision."
+                "reuses results computed with the same revision. Left out, "
+                "everything that depends on it is computed again."
             ),
         ),
     )
