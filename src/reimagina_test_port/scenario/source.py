@@ -168,14 +168,14 @@ _ROAD_NETWORK_QUERY = sql.SQL(
 ).format(**_TABLES)
 
 # read_street_network's query: the present streets' ``network`` and ``axis``, each the
-# scenario's own value or else the baseline's, and whether the axis is the scenario's
-# own (a fork stores a value only where it differs from its baseline's; a baseline's
-# values are the network, none is its own).
+# scenario's own value or else the baseline's, whether the axis is the scenario's own
+# (a fork stores a value only where it differs from its baseline's; a baseline's
+# values are the network, none is its own) and the baseline's axis, to tell a moved
+# street from one whose axis only changed by a rounding.
 _STREET_NETWORK_QUERY = sql.SQL(
     """
     WITH value AS (
-        SELECT DISTINCT ON (v.element_id, v.attribute_id)
-               v.element_id, ac.key, v.value_json::text AS value,
+        SELECT v.element_id, ac.key, v.value_json::text AS value,
                (%(baseline)s::uuid IS NOT NULL
                 AND v.scenario_id = %(scenario)s::uuid) AS own
         FROM {element_state_attribute_value} v
@@ -183,8 +183,6 @@ _STREET_NETWORK_QUERY = sql.SQL(
         WHERE v.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
           AND ac.element_type::text = 'right_of_way'
           AND ac.key IN ('network', 'axis')
-        ORDER BY v.element_id, v.attribute_id,
-                 (v.scenario_id = %(scenario)s::uuid) DESC
     ),
     state AS (
         SELECT DISTINCT ON (es.element_id) es.element_id, es.deleted_at
@@ -194,9 +192,12 @@ _STREET_NETWORK_QUERY = sql.SQL(
         ORDER BY es.element_id, (es.scenario_id = %(scenario)s::uuid) DESC
     )
     SELECT st.element_id::text,
-           max(v.value) FILTER (WHERE v.key = 'network'),
-           max(v.value) FILTER (WHERE v.key = 'axis'),
-           bool_or(v.own) FILTER (WHERE v.key = 'axis')
+           coalesce(max(v.value) FILTER (WHERE v.key = 'network' AND v.own),
+                    max(v.value) FILTER (WHERE v.key = 'network' AND NOT v.own)),
+           coalesce(max(v.value) FILTER (WHERE v.key = 'axis' AND v.own),
+                    max(v.value) FILTER (WHERE v.key = 'axis' AND NOT v.own)),
+           bool_or(v.own) FILTER (WHERE v.key = 'axis'),
+           max(v.value) FILTER (WHERE v.key = 'axis' AND NOT v.own)
     FROM state st
     JOIN {elements} e ON e.id = st.element_id
     JOIN value v ON v.element_id = st.element_id
@@ -439,11 +440,12 @@ def read_road_network_uri(scenario_id: str) -> str | None:
 
 def read_street_network(
     scenario_id: str,
-) -> list[tuple[str, str | None, str | None, bool | None]]:
-    """The scenario's present streets as ``(id, network, axis, axis_is_own)``: the
-    JSON text of their ``network`` and ``axis`` values and whether the axis is the
-    scenario's own (see ``scenario.street_network``). Empty when no street has either:
-    an older baseline."""
+) -> list[tuple[str, str | None, str | None, bool | None, str | None]]:
+    """The scenario's present streets as ``(id, network, axis, axis_is_own,
+    baseline_axis)``: the JSON text of their ``network`` and ``axis`` values, whether
+    the axis is the scenario's own and the baseline's axis (see
+    ``scenario.street_network``). Empty when no street has either: an older
+    baseline."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
         baseline = _baseline_id(cur, scenario_id)
         cur.execute(

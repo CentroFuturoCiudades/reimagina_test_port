@@ -2621,9 +2621,14 @@ def test_street_network_reads_stored_and_own_axes(dsn):
         add_json_element(
             conn, FORK, STREET[4], "right_of_way", LINE, {"axis": axis_value(0.001)}
         )
+    rows = scenario.read_street_network(FORK)
+    # The baseline's axis, whether or not the fork has one of its own.
+    base_axis = {row[0]: row[4] and json.loads(row[4]) for row in rows}
+    assert base_axis[STREET[1]] == axis_value(0.0)
+    assert base_axis[STREET[4]] is None
     got = {
         row[0]: (json.loads(row[1]) if row[1] else None, json.loads(row[2]), row[3])
-        for row in scenario.read_street_network(FORK)
+        for row in rows
     }
     assert set(got) == {STREET[0], STREET[1], STREET[3], STREET[4]}
     # Kept as stored: the baseline's axis, not the fork's own.

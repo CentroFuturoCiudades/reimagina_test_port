@@ -5,7 +5,8 @@ coordinates (``ingestion.streets.network_attribute``). A scenario's network is:
 
 - the ``network`` edges of every present street whose axis is the baseline's, exact as
   the baseline's H5 holds them;
-- plus the axes of the streets a fork added or moved (an ``axis`` value of its own),
+- plus the axes of the streets a fork added or moved (an ``axis`` value of its own,
+  more than ``AXIS_MOVED_M`` from the baseline's),
   sewn to that network by geometry: an end within ``SNAP_M`` of a node is that node,
   else it hangs on the nearest edge within ``SPLIT_M`` (the edge is split there), and
   the lines are noded where they cross. It is ``ingestion.network.merge_streets``
@@ -42,6 +43,9 @@ SPLIT_M = 5.0
 GATE_RADIUS_M = 50.0
 # The two streets an access joins are at least this far apart.
 GATE_MIN_SEPARATION_M = 10.0
+# A fork's own axis this close to its baseline's (Hausdorff) is the same street: its
+# stored edges are kept.
+AXIS_MOVED_M = 0.5
 PARAMS = NetworkParams(snap_m=SNAP_M, split_max_m=SPLIT_M, connector_max_m=SPLIT_M)
 
 
@@ -54,20 +58,45 @@ def metric_crs(lon: np.ndarray, lat: np.ndarray) -> str:
     return points.estimate_utm_crs().to_string()
 
 
+def moved(axis: str, baseline_axis: str | None) -> bool:
+    """Whether a fork's own axis (GeoJSON, EPSG:4326) is more than ``AXIS_MOVED_M``
+    from its baseline's anywhere (Hausdorff distance): an axis the app sent back
+    rounded, or with a vertex added on the line, is the same street."""
+    if baseline_axis is None:
+        return True
+    a = shapely.geometry.shape(json.loads(axis))
+    b = shapely.geometry.shape(json.loads(baseline_axis))
+    # Metres about the axis, as an equirectangular projection: exact enough within
+    # a street's length for a tolerance of centimetres.
+    lon0, lat0 = a.coords[0]
+    kx = 111_320.0 * np.cos(np.radians(lat0))
+    ky = 110_540.0
+
+    def metric(g):
+        return shapely.transform(g, lambda c: (c - (lon0, lat0)) * (kx, ky))
+
+    return shapely.hausdorff_distance(metric(a), metric(b)) > AXIS_MOVED_M
+
+
 def build(
-    streets: list[tuple[str, str | None, str | None, bool | None]],
+    streets: list[tuple[str, str | None, str | None, bool | None, str | None]],
     gates: list[tuple[str, float, float]] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
     """``streets``: ``source.read_street_network``'s rows, ``(element_id, network JSON,
-    axis JSON, whether the axis is the fork's own)``. Returns ``(nodes, edges, report)``, in the tables ``reimagina_road_network`` returns:
-    nodes ``id, x, y``; edges ``from, to, distance, two_way``. ``report`` counts the
-    streets whose edges are kept (``stored``), sewn (``sewn``), without edges
-    (``empty``) and the pieces sewn. ``gates``: the accesses the fork added or moved,
-    ``(id, lon, lat)``; each joins the nearest street on each side of it (``gates``,
-    ``gates_unmatched`` in the report)."""
+    axis JSON, whether the axis is the fork's own, the baseline's axis JSON)``.
+    Returns ``(nodes, edges, report)``, in the tables ``reimagina_road_network``
+    returns: nodes ``id, x, y``; edges ``from, to, distance, two_way``. ``report``
+    counts the streets whose edges are kept (``stored``; ``unmoved`` of them with an
+    axis of the fork's own within ``AXIS_MOVED_M`` of the baseline's), sewn
+    (``sewn``), without edges (``empty``) and the pieces sewn. ``gates``: the
+    accesses the fork added or moved, ``(id, lon, lat)``; each joins the nearest
+    street on each side of it (``gates``, ``gates_unmatched`` in the report)."""
     stored_edges, stored_nodes, sewn = [], {}, []
-    report = {"stored": 0, "sewn": 0, "empty": 0}
-    for _, network, axis, own_axis in streets:
+    report = {"stored": 0, "unmoved": 0, "sewn": 0, "empty": 0}
+    for _, network, axis, own_axis, baseline_axis in streets:
+        if own_axis and network is not None and not moved(axis, baseline_axis):
+            report["unmoved"] += 1
+            own_axis = False
         if own_axis or network is None:
             if axis is None:
                 report["empty"] += 1
@@ -155,7 +184,11 @@ def _gate_connectors(
         if len(near) < 2:
             continue
         nearest = [
-            (gate.distance(segments[i]), i, shapely.ops.nearest_points(gate, segments[i])[1])
+            (
+                gate.distance(segments[i]),
+                i,
+                shapely.ops.nearest_points(gate, segments[i])[1],
+            )
             for i in near
         ]
         nearest.sort(key=lambda t: t[0])

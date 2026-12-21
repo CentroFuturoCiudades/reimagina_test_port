@@ -164,7 +164,7 @@ def main() -> int:
 def _built_lonlat(streets: list[tuple]) -> tuple[np.ndarray, np.ndarray]:
     """The stored nodes' coordinates, as ``street_network.build`` reads them."""
     points = {}
-    for _, network, _, _ in streets:
+    for _, network, *_ in streets:
         if network is not None:
             points.update(
                 {i: (lon, lat) for i, lon, lat in json.loads(network)["nodes"]}

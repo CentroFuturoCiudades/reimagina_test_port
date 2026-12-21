@@ -231,7 +231,7 @@ def road_network(
             streets = source.read_street_network(parameters.scenario_id)
     except source.ScenarioNotFoundError as exc:
         raise error(str(exc)) from exc
-    if any(network is not None for _, network, _, _ in streets):
+    if any(row[1] is not None for row in streets):
         with timed("road network", context.logger):
             nodes, edges, report = street_network.build(
                 streets, source.read_own_gates(parameters.scenario_id)
