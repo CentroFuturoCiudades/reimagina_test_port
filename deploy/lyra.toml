@@ -38,3 +38,7 @@ distribution = "reimagina-test-port"
 
 [worker]
 concurrency = 2
+# Nodes of one job that do not depend on each other run at the same time (threads):
+# the scenario's readers (lots, attributes, blocks, POIs, streets, network) and
+# then the indicators over them.
+max_parallel_metrics = 4

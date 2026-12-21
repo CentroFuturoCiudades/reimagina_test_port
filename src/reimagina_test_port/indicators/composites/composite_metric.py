@@ -26,7 +26,13 @@ from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 from pydantic import BaseModel, Field, create_model, model_validator
 
 from reimagina_test_port.common import lake
-from reimagina_test_port.common.nodes import LAKE, table_schema, timed
+from reimagina_test_port.common.nodes import (
+    LAKE,
+    Parameters,
+    parameters_for,
+    table_schema,
+    timed,
+)
 from reimagina_test_port.common.schema import IDENTITY, UNITS, identity_columns
 from reimagina_test_port.indicators.accessibility.nodes import ACCESSIBILITY_KEYS
 from reimagina_test_port.indicators.composites import access_scores
@@ -504,7 +510,7 @@ def weighted_parameters(
 def composite_metric(
     node: dict,
     element: str,
-    parameters_type: type[MetricParameters],
+    parameters_type: Parameters,
     boundary: bool,
     parts: list[tuple[str | None, str, float]] | None = None,
     root: bool = False,
@@ -516,6 +522,8 @@ def composite_metric(
         {"boundary": Dependency(BOUNDARY, producer=BOUNDARY)} if boundary else {}
     )
     output = output_name(node["name"], element)
+    name = f"reimagina_composite_{node['name']}"
+    parameters_type = parameters_for(parameters_type, name, inputs)
     if root:
         parameters_type = weighted_parameters(parameters_type, node)
 
@@ -539,7 +547,7 @@ def composite_metric(
     names = ", ".join(child_name(child) for child in node["children"])
     return metric(
         code_revision="1",
-        name=f"reimagina_composite_{node['name']}",
+        name=name,
         description=(
             f"Composite indicator {node['name']} per {element[:-1]}, 0-100: the "
             f"weighted Mazziotta-Pareto index "
@@ -557,7 +565,7 @@ def load_config(path: Path = CONFIG) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def boundary_dataset(uri: str, parameters_type: type[MetricParameters]):
+def boundary_dataset(uri: str, parameters_type: Parameters):
     """reimagina_composite_boundary: the config's boundary, read once a run."""
 
     def handler(parameters) -> gpd.GeoDataFrame:
@@ -566,7 +574,7 @@ def boundary_dataset(uri: str, parameters_type: type[MetricParameters]):
         except (OSError, ValueError) as exc:
             raise MetricInputError(BOUNDARY, "boundary", str(exc)) from exc
 
-    handler.__annotations__ = {"parameters": parameters_type}
+    handler.__annotations__ = {"parameters": parameters_for(parameters_type, BOUNDARY)}
     return metric(
         private=True,
         code_revision="1",
@@ -613,7 +621,7 @@ def without_sources(config: dict, missing: Collection[str]) -> dict:
 
 
 def composite_metrics(
-    parameters_type: type[MetricParameters],
+    parameters_type: Parameters,
     config: dict | None = None,
     missing: Collection[str] = (),
 ) -> list:

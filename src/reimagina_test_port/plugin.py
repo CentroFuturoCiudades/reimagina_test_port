@@ -37,31 +37,34 @@ def create_plugin() -> PluginDefinition:
     """Production graph over Reimagina scenarios; registers without connecting."""
     return PluginDefinition(
         metrics=[
+            *scenario_nodes.GROUP_READERS,
             scenario_nodes.scenario_dataset,
             scenario_nodes.scenario_pois,
             scenario_nodes.road_network,
             scenario_nodes.scenario_rights_of_way,
+            scenario_nodes.scenario_revisions,
             *built_form_nodes.built_form_metrics(
-                scenario_nodes.ScenarioParameters,
+                scenario_nodes.node_parameters,
                 scenario_nodes.LOTS,
                 scenario_nodes.BLOCKS,
             ),
             accessibility_metric(
-                scenario_nodes.ScenarioParameters,
+                scenario_nodes.node_parameters,
                 scenario_nodes.POIS,
                 scenario_nodes.NETWORK_NODES,
                 scenario_nodes.NETWORK_EDGES,
             ),
             *population_access_metrics(
-                scenario_nodes.ScenarioParameters,
+                scenario_nodes.node_parameters,
                 scenario_nodes.LOTS,
                 scenario_nodes.POIS,
                 scenario_nodes.NETWORK_NODES,
                 scenario_nodes.NETWORK_EDGES,
                 scenario_source.read_coverage_m,
+                lot_geometry=scenario_nodes.LOT_GEOMETRY,
             ),
             poi_diversity_metric(
-                scenario_nodes.ScenarioParameters,
+                scenario_nodes.node_parameters,
                 scenario_nodes.POIS,
                 scenario_nodes.NETWORK_NODES,
                 scenario_nodes.NETWORK_EDGES,
@@ -70,7 +73,7 @@ def create_plugin() -> PluginDefinition:
             streets_nodes.streets,
             public_space_nodes.public_space,
             walkability_nodes.walkability_metric,
-            *composite_metrics(scenario_nodes.ScenarioParameters),
+            *composite_metrics(scenario_nodes.node_parameters),
             scenario_nodes.scenario_indicators,
             scenario_nodes.scenario_accessibility,
             scenario_nodes.scenario_population_access,

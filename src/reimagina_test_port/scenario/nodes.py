@@ -9,7 +9,7 @@ reimagina_scenario_write."""
 
 import inspect
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import geopandas as gpd
@@ -21,7 +21,6 @@ from pydantic import Field
 
 from reimagina_test_port.common.nodes import (
     DATABASE,
-    DATABASE_AND_LAKE,
     as_declared,
     table_schema,
     timed,
@@ -55,7 +54,7 @@ from reimagina_test_port.indicators.streets.calculation import lane_flags
 from reimagina_test_port.indicators.walkability.calculation import (
     KEYS as WALKABILITY_KEYS,
 )
-from reimagina_test_port.scenario import source, writer
+from reimagina_test_port.scenario import revisions, source, writer
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +62,11 @@ logger = logging.getLogger(__name__)
 # element type and workers of the reachable jobs, and the lot of the job diversity.
 # The scenario's tables, as the indicator factories read them.
 LOTS = Dependency("reimagina_scenario_lots", producer="reimagina_scenario")
-BLOCKS = Dependency("reimagina_scenario_blocks", producer="reimagina_scenario")
+BLOCKS = Dependency("reimagina_scenario_blocks", producer="reimagina_scenario_blocks")
+# Lots without their attributes: for what reads only where lots are.
+LOT_GEOMETRY = Dependency(
+    "reimagina_scenario_lot_geometry", producer="reimagina_scenario_lot_geometry"
+)
 POIS = Dependency("reimagina_scenario_pois", producer="reimagina_scenario_pois")
 NETWORK_NODES = Dependency(
     "reimagina_road_network_nodes", producer="reimagina_road_network"
@@ -131,6 +134,19 @@ class ScenarioParameters(MetricParameters):
     )
 
 
+def node_parameters(
+    name: str,
+    inputs: Mapping[str, Dependency] | None = None,
+    base: type[MetricParameters] | None = None,
+) -> type[MetricParameters]:
+    """``base`` (ScenarioParameters) with the revisions of the groups node
+    ``name`` depends on (scenario.revisions): the scenario graph's Parameters."""
+    return revisions.parameters(name, base or ScenarioParameters, inputs)
+
+
+scenario_revisions = revisions.revisions_metric(ScenarioParameters)
+
+
 def scenario_error(message: str) -> MetricInputError:
     """Attach source-node and parameter context to scenario failures."""
     return MetricInputError("reimagina_scenario", "parameters.scenario_id", message)
@@ -154,30 +170,103 @@ def read_scenario(scenario_id: str) -> dict[str, gpd.GeoDataFrame]:
     }
 
 
+LOT_VALUES_DECLARATION = table_schema(
+    columns=[
+        pa.Column(
+            "str", name="id", nullable=False, description="Lot ID.",
+            metadata={"unit": None},
+        ),
+        *(
+            column
+            for name, column in source_declaration().columns.items()
+            if name in ATTRIBUTES
+        ),
+    ]
+)  # fmt: skip
+
+
+_KINDS = {"lots": "lot", "blocks": "block"}
+
+
+def group_reader(group: str, name: str, output: pa.DataFrameSchema):
+    """``name``: a scenario's effective ``group`` (its baseline's rows with its
+    own on top), versioned by ``<group>_revision``."""
+    kind = _KINDS.get(group, "lot")
+
+    def handler(parameters, context: RunContext):
+        with timed(f"read {group.replace('_', ' ')}", context.logger):
+            try:
+                if group == "lot_attributes":
+                    table = source.read_lot_values(parameters.scenario_id, ATTRIBUTES)
+                else:
+                    table = source.read_geometry(parameters.scenario_id, (kind,))[kind]
+            except source.ScenarioNotFoundError as exc:
+                raise scenario_error(str(exc)) from exc
+        if group == "lot_attributes":
+            table[NUMERIC_ATTRIBUTES] = table[NUMERIC_ATTRIBUTES].astype("float64")
+        elif kind == "block" and table.empty:
+            raise scenario_error(
+                f"No block elements for scenario {parameters.scenario_id!r}"
+            )
+        return as_declared(table, output)
+
+    handler.__annotations__["parameters"] = node_parameters(name)
+    what = {
+        "lots": "lots (identity, block and geometry, without attributes)",
+        "lot_attributes": "lot attribute values",
+        "blocks": "blocks",
+    }[group]
+    return metric(
+        private=True,
+        code_revision="1",
+        name=name,
+        description=f"Acquire a scenario's effective {what} from Reimagina.",
+        outputs={name: output},
+    )(handler)
+
+
+GROUP_READERS = [
+    group_reader(
+        "lots", "reimagina_scenario_lot_geometry", source_declaration(blocks=True)
+    ),
+    group_reader(
+        "lot_attributes", "reimagina_scenario_lot_attributes", LOT_VALUES_DECLARATION
+    ),
+    group_reader(
+        "blocks", "reimagina_scenario_blocks", source_declaration(blocks=True)
+    ),
+]
+
+
 @metric(
     private=True,
     code_revision="1",
     name="reimagina_scenario",
-    origins=(DATABASE,),
-    description="Acquire a scenario's effective lots and blocks from Reimagina.",
-    outputs={
-        "reimagina_scenario_lots": source_declaration(),
-        "reimagina_scenario_blocks": source_declaration(blocks=True),
+    description="A scenario's effective lots: their geometry and attributes.",
+    inputs={
+        "lots": LOT_GEOMETRY,
+        "values": Dependency(
+            "reimagina_scenario_lot_attributes",
+            producer="reimagina_scenario_lot_attributes",
+        ),
     },
+    outputs={"reimagina_scenario_lots": source_declaration()},
 )
 def scenario_dataset(
-    parameters: ScenarioParameters, context: RunContext
-) -> dict[str, gpd.GeoDataFrame]:
-    """Acquire both tables once per graph invocation."""
-    with timed("read scenario", context.logger):
-        return read_scenario(parameters.scenario_id)
+    parameters: node_parameters("reimagina_scenario"),
+    lots: gpd.GeoDataFrame,
+    values: pd.DataFrame,
+) -> gpd.GeoDataFrame:
+    """The lot geometry with its attributes, by id."""
+    table = source.with_values(lots, values, ATTRIBUTES)
+    table[NUMERIC_ATTRIBUTES] = table[NUMERIC_ATTRIBUTES].astype("float64")
+    return as_declared(table, source_declaration())
 
 
 @metric(
     private=True,
     code_revision="1",
     name="reimagina_scenario_pois",
-    origins=(DATABASE,),
     description=(
         "Acquire a scenario's present amenities and establishments, one row per "
         "active poi_catalog type whose rule they meet."
@@ -185,7 +274,7 @@ def scenario_dataset(
     outputs={"reimagina_scenario_pois": SCENARIO_POIS_DECLARATION},
 )
 def scenario_pois(
-    parameters: ScenarioParameters, context: RunContext
+    parameters: node_parameters("reimagina_scenario_pois"), context: RunContext
 ) -> gpd.GeoDataFrame:
     """Destinations of the accessibility model, with baseline fallback."""
     try:
@@ -203,7 +292,6 @@ def scenario_pois(
     private=True,
     code_revision="1",
     name="reimagina_road_network",
-    origins=(DATABASE_AND_LAKE,),
     description=(
         "Acquire the road network H5 of the scenario's project "
         "(projects.road_network_uri) as node and edge tables."
@@ -214,7 +302,7 @@ def scenario_pois(
     },
 )
 def road_network(
-    parameters: ScenarioParameters, context: RunContext
+    parameters: node_parameters("reimagina_road_network"), context: RunContext
 ) -> dict[str, pd.DataFrame]:
     """Download into the job's scratch folder and read the H5."""
 
@@ -288,7 +376,6 @@ def read_elements(
     private=True,
     code_revision="1",
     name="reimagina_scenario_rights_of_way",
-    origins=(DATABASE,),
     description=(
         "Acquire a scenario's present streets (right_of_way): whether their "
         "bands.use has a bike lane and a protected one, and their streetlights."
@@ -296,7 +383,7 @@ def read_elements(
     outputs={"reimagina_scenario_rights_of_way": RIGHTS_OF_WAY_DECLARATION},
 )
 def scenario_rights_of_way(
-    parameters: ScenarioParameters, context: RunContext
+    parameters: node_parameters("reimagina_scenario_rights_of_way"), context: RunContext
 ) -> gpd.GeoDataFrame:
     """Streets (polygons; an older baseline's, lines), with baseline fallback; a list column has no Lyra type, so
     bands.use leaves as two flags."""
@@ -445,6 +532,7 @@ def write_group(
 @metric(
     code_revision="1",
     name="reimagina_scenario_indicators",
+    origins=(DATABASE,),
     description=(
         "Compute a scenario's built-form indicators and write them to Reimagina's "
         "element_state_indicator_value. Only keys active in indicator_catalog are "
@@ -463,7 +551,7 @@ def write_group(
     outputs={"reimagina_scenario_indicators": WRITE_DECLARATION},
 )
 def scenario_indicators(
-    parameters: WriteParameters,
+    parameters: node_parameters("reimagina_scenario_indicators", base=WriteParameters),
     lots: gpd.GeoDataFrame,
     blocks: gpd.GeoDataFrame,
     context: RunContext,
@@ -481,6 +569,7 @@ def scenario_indicators(
 @metric(
     code_revision="1",
     name="reimagina_scenario_accessibility",
+    origins=(DATABASE,),
     description=(
         "Compute a scenario's accessibility and write it to Reimagina's "
         "element_state_indicator_value, under the same rules as "
@@ -497,7 +586,9 @@ def scenario_indicators(
     outputs={"reimagina_scenario_accessibility": WRITE_DECLARATION},
 )
 def scenario_accessibility(
-    parameters: WriteParameters,
+    parameters: node_parameters(
+        "reimagina_scenario_accessibility", base=WriteParameters
+    ),
     blocks: gpd.GeoDataFrame,
     context: RunContext,
 ) -> pd.DataFrame:
@@ -523,6 +614,7 @@ class PopulationAccessWriteParameters(WriteParameters):
 @metric(
     code_revision="1",
     name="reimagina_scenario_population_access",
+    origins=(DATABASE,),
     description=(
         "Compute a scenario's population access and write it to Reimagina's "
         "element_state_indicator_value, under the same rules as "
@@ -537,7 +629,9 @@ class PopulationAccessWriteParameters(WriteParameters):
     outputs={"reimagina_scenario_population_access": WRITE_DECLARATION},
 )
 def scenario_population_access(
-    parameters: PopulationAccessWriteParameters,
+    parameters: node_parameters(
+        "reimagina_scenario_population_access", base=PopulationAccessWriteParameters
+    ),
     blocks: gpd.GeoDataFrame,
     context: RunContext,
 ) -> pd.DataFrame:
@@ -571,6 +665,7 @@ def block_description(what: str) -> str:
 @metric(
     code_revision="1",
     name="reimagina_scenario_land_use",
+    origins=(DATABASE,),
     description=block_description(
         "net residential density, commercial land share and land use mix"
     ),
@@ -580,7 +675,9 @@ def block_description(what: str) -> str:
     outputs={"reimagina_scenario_land_use": WRITE_DECLARATION},
 )
 def scenario_land_use(
-    parameters: WriteParameters, blocks: gpd.GeoDataFrame, context: RunContext
+    parameters: node_parameters("reimagina_scenario_land_use", base=WriteParameters),
+    blocks: gpd.GeoDataFrame,
+    context: RunContext,
 ) -> pd.DataFrame:
     return write_group(
         parameters,
@@ -594,6 +691,7 @@ def scenario_land_use(
 @metric(
     code_revision="1",
     name="reimagina_scenario_streets",
+    origins=(DATABASE,),
     description=block_description(
         "bike lane and street lighting coverage and street connectivity"
     ),
@@ -603,7 +701,9 @@ def scenario_land_use(
     outputs={"reimagina_scenario_streets": WRITE_DECLARATION},
 )
 def scenario_streets(
-    parameters: WriteParameters, blocks: gpd.GeoDataFrame, context: RunContext
+    parameters: node_parameters("reimagina_scenario_streets", base=WriteParameters),
+    blocks: gpd.GeoDataFrame,
+    context: RunContext,
 ) -> pd.DataFrame:
     return write_group(
         parameters,
@@ -617,6 +717,7 @@ def scenario_streets(
 @metric(
     code_revision="1",
     name="reimagina_scenario_public_space",
+    origins=(DATABASE,),
     description=block_description("LPUGS land-area shares"),
     inputs={
         "blocks": Dependency(
@@ -626,7 +727,11 @@ def scenario_streets(
     outputs={"reimagina_scenario_public_space": WRITE_DECLARATION},
 )
 def scenario_public_space(
-    parameters: WriteParameters, blocks: gpd.GeoDataFrame, context: RunContext
+    parameters: node_parameters(
+        "reimagina_scenario_public_space", base=WriteParameters
+    ),
+    blocks: gpd.GeoDataFrame,
+    context: RunContext,
 ) -> pd.DataFrame:
     return write_group(
         parameters,
@@ -640,6 +745,7 @@ def scenario_public_space(
 @metric(
     code_revision="1",
     name="reimagina_scenario_walkability",
+    origins=(DATABASE,),
     description=block_description("walkability and its components"),
     inputs={
         "blocks": Dependency(
@@ -649,7 +755,9 @@ def scenario_public_space(
     outputs={"reimagina_scenario_walkability": WRITE_DECLARATION},
 )
 def scenario_walkability(
-    parameters: WriteParameters, blocks: gpd.GeoDataFrame, context: RunContext
+    parameters: node_parameters("reimagina_scenario_walkability", base=WriteParameters),
+    blocks: gpd.GeoDataFrame,
+    context: RunContext,
 ) -> pd.DataFrame:
     return write_group(
         parameters,
@@ -714,10 +822,16 @@ def composites_write():
             for key in ["parameters", *inputs, "context"]
         ]
     )
-    handler.__annotations__ = {"parameters": WriteParameters, "context": RunContext}
+    handler.__annotations__ = {
+        "parameters": node_parameters(
+            "reimagina_scenario_composites", base=WriteParameters
+        ),
+        "context": RunContext,
+    }
     return metric(
         code_revision="1",
         name="reimagina_scenario_composites",
+        origins=(DATABASE,),
         description=(
             "Compute a scenario's composite indicators and write each one's index "
             f"to Reimagina's element_state_indicator_value as composite_<name> "
@@ -736,6 +850,7 @@ def composites_write():
 @metric(
     code_revision="1",
     name="reimagina_scenario_poi_diversity",
+    origins=(DATABASE,),
     description=(
         "Compute a scenario's diversity of each set of destinations and write it "
         "and its reachable jobs to Reimagina's element_state_indicator_value as "
@@ -750,7 +865,9 @@ def composites_write():
     outputs={"reimagina_scenario_poi_diversity": WRITE_DECLARATION},
 )
 def scenario_poi_diversity(
-    parameters: WriteParameters,
+    parameters: node_parameters(
+        "reimagina_scenario_poi_diversity", base=WriteParameters
+    ),
     blocks: gpd.GeoDataFrame,
     context: RunContext,
 ) -> pd.DataFrame:
@@ -767,6 +884,7 @@ def scenario_poi_diversity(
 @metric(
     code_revision="1",
     name="reimagina_scenario_write",
+    origins=(DATABASE,),
     description=(
         "Compute and write a scenario's built-form indicators, accessibility, "
         "population access, POI diversity, land use, streets, public space, "
@@ -815,7 +933,7 @@ def scenario_poi_diversity(
     outputs={"reimagina_scenario_write": WRITE_DECLARATION},
 )
 def scenario_write(
-    parameters: WriteParameters,
+    parameters: node_parameters("reimagina_scenario_write", base=WriteParameters),
     indicators: pd.DataFrame,
     accessibility: pd.DataFrame,
     population_access: pd.DataFrame,
