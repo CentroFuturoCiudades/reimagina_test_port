@@ -11,7 +11,7 @@ from reimagina_test_port.indicators.land_use.calculation import (
     KEYS,
     land_use_by_block,
 )
-from reimagina_test_port.scenario.nodes import ScenarioParameters
+from reimagina_test_port.scenario.nodes import node_parameters
 
 OUTPUT = "reimagina_land_use_blocks"
 
@@ -69,7 +69,7 @@ OUTPUT = "reimagina_land_use_blocks"
     },
 )
 def land_use(
-    parameters: ScenarioParameters,
+    parameters: node_parameters("reimagina_land_use"),
     lots: gpd.GeoDataFrame,
     homes: gpd.GeoDataFrame,
     blocks: gpd.GeoDataFrame,

@@ -33,10 +33,11 @@ A new indicator type is a new `indicators/<type>/` with its `nodes.py`, added to
 
 ## Graph
 
-`reimagina_scenario` is an internal dataset producing a Reimagina scenario's
-effective lots and blocks from Postgres. `reimagina_lot_built_form` depends on
-its lot output and computes all lot indicators. `reimagina_built_form` depends on
-that metric's result and on the source block output, aggregates lots by parent
+`reimagina_scenario` produces a Reimagina scenario's effective lots, joining
+two readers of Postgres: their geometry and their attributes;
+`reimagina_scenario_blocks` reads its blocks. `reimagina_lot_built_form` depends on
+the lots and computes all lot indicators. `reimagina_built_form` depends on
+that metric's result and on the blocks, aggregates lots by parent
 ID, and returns both tables. `reimagina_accessibility` depends on both
 built-form tables and on two more datasets: `reimagina_scenario_pois` (present
 amenities and establishments, one row per `poi_catalog` type whose rule they meet) and `reimagina_road_network` (the project's road
@@ -69,13 +70,40 @@ them to the indicator factories. Every node declares a `code_revision`.
 
 Lyra saves each node's validated result and reuses it in a later run when nothing
 it declares has changed: name, `code_revision`, parameters, inputs and origins.
-A node that reads Reimagina's database, the data lake or a snapshot file
-declares an unversioned origin (`common.nodes.DATABASE`, `LAKE`, `SNAPSHOTS`:
-`revision` None), so Lyra never reuses it, nor anything downstream of it, from
-another run: a scenario is read and computed again each time, as before the
-cache. Reuse comes once lots and blocks are versioned location providers; until
-then, bump a node's `code_revision` when its logic changes anyway, so the cache
-is right when it starts being used.
+It computes that key before reading any data, so a scenario's data reaches it
+through parameters (`scenario.revisions`):
+
+- The scenario is read in groups, each by its own node: lot geometry
+  (`reimagina_scenario_lot_geometry`), lot attributes
+  (`reimagina_scenario_lot_attributes`), blocks, POIs (with `poi_catalog`),
+  rights of way and the road network. `reimagina_scenario` joins the first two.
+- Each group has a revision, a parameter `<group>_revision`: a hash of the count
+  and last `updated_at` of its rows in the scenario and its baseline
+  (`element_state`, `element_state_attribute_value`, `poi_catalog`; the network's
+  is its `road_network_uri`, already content-addressed).
+- Each node takes the revisions of the groups it depends on
+  (`revisions.NODE_GROUPS`; composites, those of their inputs), and Lyra forwards
+  them by name to its inputs. `tests/test_revisions.py` checks them against the
+  graph. Editing a lot's attributes changes `lot_attributes_revision` only: the
+  built form and what depends on it run again; the lot entries, the distances to
+  POIs and the streets indicators are reused.
+- Whoever starts a run reads the revisions first
+  (`revisions.revision_parameters`, or the `reimagina_scenario_revisions` node)
+  and passes them with `scenario_id`. A revision left out takes a value of that
+  run alone, so what depends on it is computed again: a caller that passes only
+  `scenario_id` gets a full, up to date run. `reuse=False` computes everything
+  again.
+- The writers (`reimagina_scenario_*` that write, and `reimagina_scenario_write`)
+  declare the unversioned origin `common.nodes.DATABASE`: what they write depends
+  on what Reimagina already stores, which no revision follows, so they run every
+  time over reused results and write only the differences.
+- Ingestion and the composites' boundary still declare unversioned origins
+  (`DATABASE`, `LAKE`, `SNAPSHOTS`: `revision` None) and are never reused.
+
+Independent nodes run at the same time: `max_parallel_metrics` in
+`deploy/lyra.toml` (`[worker]`) and in the scripts' runners. Bump a node's
+`code_revision` when its logic changes, or Lyra reuses results computed by the
+old code.
 
 ## Scenario source
 
@@ -92,11 +120,11 @@ EPSG:4326.
 
 The worker connects with `REIMAGINA_POSTGRES_DSN`, not Lyra's `[database]`.
 TLS is required unless the DSN sets `sslmode`. An unknown scenario or one
-without lots and blocks fails as an input error on `parameters.scenario_id`.
+without blocks fails as an input error on `parameters.scenario_id`.
 
-All nodes share the source's explicit parameter (`scenario_id` or `snapshot`). Lyra memoizes the dataset within
-one invocation, so the two branches share one acquisition. Separate jobs read
-fresh data. Imports and the factory perform no acquisition. Snapshot files
+All nodes share the source's explicit parameter (`scenario_id` or `snapshot`),
+and over a scenario the revisions above. Lyra memoizes each reader within one
+invocation, so the branches share one acquisition. Imports and the factory perform no acquisition. Snapshot files
 should remain unchanged throughout an invocation; this pilot does not provide
 atomic multi-file ingestion, persistent caching, or content-addressed provenance.
 

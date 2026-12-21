@@ -7,9 +7,14 @@ from typing import Any
 import geopandas as gpd
 import pandas as pd
 import pandera.pandas as pa
-from lyra.sdk import Dependency, MetricParameters, RunContext, metric
+from lyra.sdk import Dependency, RunContext, metric
 
-from reimagina_test_port.common.nodes import table_schema, timed
+from reimagina_test_port.common.nodes import (
+    Parameters,
+    parameters_for,
+    table_schema,
+    timed,
+)
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.common.vocabulary import DESTINATION_TYPES
 
@@ -193,7 +198,7 @@ def accessibility_tables(
 
 
 def accessibility_metric(
-    parameters_type: type[MetricParameters],
+    parameters_type: Parameters,
     pois: Dependency,
     nodes: Dependency,
     edges: Dependency,
@@ -211,7 +216,20 @@ def accessibility_metric(
     ) -> dict[str, gpd.GeoDataFrame]:
         return accessibility_tables(lots, blocks, pois, nodes, edges, context.logger)
 
-    handler.__annotations__["parameters"] = parameters_type
+    inputs = {
+        "lots": Dependency(
+            "reimagina_built_form_lots", producer="reimagina_built_form"
+        ),
+        "blocks": Dependency(
+            "reimagina_built_form_blocks", producer="reimagina_built_form"
+        ),
+        "pois": pois,
+        "nodes": nodes,
+        "edges": edges,
+    }
+    handler.__annotations__["parameters"] = parameters_for(
+        parameters_type, "reimagina_accessibility", inputs
+    )
     return metric(
         code_revision="1",
         name="reimagina_accessibility",
@@ -223,17 +241,7 @@ def accessibility_metric(
             "type within 10 km on the road network at "
             "4.8 km/h. Null means none is reachable."
         ),
-        inputs={
-            "lots": Dependency(
-                "reimagina_built_form_lots", producer="reimagina_built_form"
-            ),
-            "blocks": Dependency(
-                "reimagina_built_form_blocks", producer="reimagina_built_form"
-            ),
-            "pois": pois,
-            "nodes": nodes,
-            "edges": edges,
-        },
+        inputs=inputs,
         outputs={
             "reimagina_accessibility_lots": accessibility_declaration(),
             "reimagina_accessibility_blocks": accessibility_declaration(),

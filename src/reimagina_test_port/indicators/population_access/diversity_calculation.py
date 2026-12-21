@@ -247,7 +247,7 @@ def poi_diversity(
         node_entries(network),
     )
     segment = origins["segment"].to_numpy()
-    along = origins[["along_start", "along_end"]].to_numpy()
+    along = origins[["along_start", "along_end"]].to_numpy(dtype="float64")
     length = along.sum(axis=1)
     # The start node's weight; half each on a segment without length.
     start = np.divide(

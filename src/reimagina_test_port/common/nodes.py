@@ -3,14 +3,14 @@ geometry CRS, strict Pandera output schemas and stage timing."""
 
 import logging
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
 import pandas as pd
 import pandera.pandas as pa
-from lyra.sdk import Origin
+from lyra.sdk import Dependency, MetricParameters, Origin
 from pandera.engines.geopandas_engine import Geometry
 
 logger = logging.getLogger(__name__)
@@ -42,6 +42,24 @@ SNAPSHOTS = Origin(
 # tables have another (the snapshots': geometry_crs).
 CRS = "EPSG:4326"
 _GEOMETRY_CRS = ContextVar("geometry_crs", default=CRS)
+
+
+# A graph's parameters: one model for every node (the snapshot graph's), or a
+# function of the node's name and inputs that gives its own (the scenario graph's:
+# scenario_id and the revisions it depends on, scenario.revisions).
+Parameters = (
+    type[MetricParameters]
+    | Callable[[str, Mapping[str, Dependency]], type[MetricParameters]]
+)
+
+
+def parameters_for(
+    parameters: Parameters, name: str, inputs: Mapping[str, Dependency] | None = None
+) -> type[MetricParameters]:
+    """The parameter model of node ``name``, with ``inputs``."""
+    if isinstance(parameters, type):
+        return parameters
+    return parameters(name, inputs or {})
 
 
 @contextmanager

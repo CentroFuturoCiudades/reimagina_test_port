@@ -266,13 +266,19 @@ def main() -> None:
     if args.runs:
         load_env()
         OUT.mkdir(parents=True, exist_ok=True)
+    if args.runs:
+        from reimagina_test_port.plugin import create_plugin
+        from reimagina_test_port.scenario.revisions import revision_parameters
+
+        create_plugin()  # registers the composites' revision groups
     for spec in args.runs:
         label, _, scenario_id = spec.partition("=")
-        parameters = {
-            "scenario_id": scenario_id,
-            "dry_run": not args.write,
+        parameters = revision_parameters(
+            scenario_id,
+            args.metric,
+            dry_run=not args.write,
             **dict(p.split("=", 1) for p in args.param),
-        }
+        )
         logger.info("%s: %s %s", label, args.metric, parameters)
         result = run(args.metric, parameters, ROOT / ".cache/bench/work" / label)
         path = OUT / f"{label}-{time.strftime('%Y%m%d-%H%M%S')}.json"

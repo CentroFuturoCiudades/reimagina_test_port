@@ -25,12 +25,11 @@ WRITERS = {
     "reimagina_baseline_load",
     "reimagina_child_load",
 }
-# Nodes that read live data: Postgres, the lake or local files.
+# Nodes that read live data: Postgres, the lake or local files. The scenario's
+# readers are not here: they are reused while their data's revision is the same
+# (``SCENARIO_READERS``).
 SOURCES = {
-    "reimagina_scenario",
-    "reimagina_scenario_pois",
-    "reimagina_road_network",
-    "reimagina_scenario_rights_of_way",
+    "reimagina_scenario_revisions",
     "reimagina_baseline",
     "reimagina_baseline_streets",
     "reimagina_baseline_transit_stops",
@@ -38,6 +37,15 @@ SOURCES = {
     "reimagina_prepared_snapshot",
     "reimagina_prepared_accessibility",
     "reimagina_load_plan",
+}
+
+SCENARIO_READERS = {
+    "reimagina_scenario_lot_geometry": "lots_revision",
+    "reimagina_scenario_lot_attributes": "lot_attributes_revision",
+    "reimagina_scenario_blocks": "blocks_revision",
+    "reimagina_scenario_pois": "pois_revision",
+    "reimagina_road_network": "network_revision",
+    "reimagina_scenario_rights_of_way": "rights_of_way_revision",
 }
 
 
@@ -84,6 +92,17 @@ def test_live_sources_and_writers_are_never_reused(nodes):
         assert any(origin["revision"] is None for origin in origins), name
     for name in WRITERS & set(nodes):
         assert unversioned(name, nodes), f"Lyra would reuse {name}: it would not write"
+
+
+def test_scenario_readers_are_versioned_by_their_revision():
+    """Each reader takes its group's revision. It is optional, for callers that do
+    not know it, and has no fixed default, which Lyra would reuse forever."""
+    nodes = manifest_nodes(plugin.create_plugin())
+    for name, field in SCENARIO_READERS.items():
+        schema = nodes[name]["parameters_schema"]
+        assert field in schema["properties"], name
+        assert field not in schema.get("required", []), name
+        assert "default" not in schema["properties"][field], name
 
 
 def test_only_an_unversioned_origin_makes_a_metric_run_every_time():

@@ -19,7 +19,7 @@ from reimagina_test_port.indicators.public_space.calculation import (
     land_shares,
     public_space_areas,
 )
-from reimagina_test_port.scenario.nodes import ScenarioParameters
+from reimagina_test_port.scenario.nodes import node_parameters
 
 OUTPUT = "reimagina_public_space_blocks"
 
@@ -88,7 +88,7 @@ OUTPUT = "reimagina_public_space_blocks"
     },
 )
 def public_space(
-    parameters: ScenarioParameters,
+    parameters: node_parameters("reimagina_public_space"),
     lots: gpd.GeoDataFrame,
     blocks: gpd.GeoDataFrame,
     pois: gpd.GeoDataFrame,

@@ -24,9 +24,14 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pandera.pandas as pa
-from lyra.sdk import Dependency, MetricParameters, RunContext, metric
+from lyra.sdk import Dependency, RunContext, metric
 
-from reimagina_test_port.common.nodes import table_schema, timed
+from reimagina_test_port.common.nodes import (
+    Parameters,
+    parameters_for,
+    table_schema,
+    timed,
+)
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.composites.composite import transform_indicator
 from reimagina_test_port.indicators.population_access.nodes import DISTANCE_OUTPUT
@@ -87,7 +92,7 @@ def access_scores(
 
 
 def access_scores_metric(
-    parameters_type: type[MetricParameters], config: dict, missing: Collection[str] = ()
+    parameters_type: Parameters, config: dict, missing: Collection[str] = ()
 ):
     """The metric over ``config``'s ``access_scores`` leaves, or None without any
     (or when the graph lacks the source)."""
@@ -131,7 +136,20 @@ def access_scores_metric(
             for name, source in (("lots", lots), ("blocks", blocks))
         }
 
-    handler.__annotations__["parameters"] = parameters_type
+    inputs = {
+        "lots": Dependency(
+            "reimagina_built_form_lots", producer="reimagina_built_form"
+        ),
+        "blocks": Dependency(
+            "reimagina_built_form_blocks", producer="reimagina_built_form"
+        ),
+        "distances": Dependency(
+            DISTANCE_OUTPUT, producer="reimagina_nearest_poi_distance"
+        ),
+    }
+    handler.__annotations__["parameters"] = parameters_for(
+        parameters_type, PREFIX, inputs
+    )
     return metric(
         private=True,
         code_revision="1",
@@ -142,16 +160,6 @@ def access_scores_metric(
             "leaf's soft threshold or step, and each block's lots' average weighted "
             "by population."
         ),
-        inputs={
-            "lots": Dependency(
-                "reimagina_built_form_lots", producer="reimagina_built_form"
-            ),
-            "blocks": Dependency(
-                "reimagina_built_form_blocks", producer="reimagina_built_form"
-            ),
-            "distances": Dependency(
-                DISTANCE_OUTPUT, producer="reimagina_nearest_poi_distance"
-            ),
-        },
+        inputs=inputs,
         outputs={f"{PREFIX}_lots": output, f"{PREFIX}_blocks": output},
     )(handler)
