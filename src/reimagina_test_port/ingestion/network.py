@@ -545,8 +545,10 @@ def sew(
 
 
 def _tags(edge: pd.Series) -> dict:
-    """``edge``'s OSM tags and ``detour``: what the pieces it is split into keep."""
-    return {tag: edge[tag] for tag in (*OSM_TAGS, "detour") if tag in edge.index}
+    """``edge``'s OSM tags, ``detour`` and ``stored``: what the pieces it is split
+    into keep."""
+    carried = (*OSM_TAGS, "detour", "stored")
+    return {tag: edge[tag] for tag in carried if tag in edge.index}
 
 
 def _detour(edge: pd.Series) -> float:

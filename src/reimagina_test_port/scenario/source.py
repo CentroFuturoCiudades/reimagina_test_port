@@ -241,6 +241,42 @@ _OWN_GATES_QUERY = sql.SQL(
     """
 ).format(**_TABLES)
 
+# The walls a drawn street can't go through: the present fraccionamientos (the
+# ``neighborhood``s loaded from a city's layer, which carry ``source_fid``; not the
+# macroblocks drawn in the app) and the present accesses, all as the scenario sees
+# them.
+_WALLS_QUERY = sql.SQL(
+    """
+    WITH element AS (
+        SELECT e.id, e.type::text AS type
+        FROM {elements} e
+        WHERE e.deleted_at IS NULL
+          AND e.id IN (
+              SELECT es.element_id FROM {element_state} es
+              JOIN {elements} el ON el.id = es.element_id
+              WHERE es.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
+                AND el.type::text IN ('neighborhood', 'gate'))
+          AND (e.type::text = 'gate' OR EXISTS (
+              SELECT 1 FROM {element_state_attribute_value} v
+              JOIN {attribute_catalog} ac ON ac.id = v.attribute_id
+              WHERE v.element_id = e.id AND ac.key = 'source_fid'))
+    ),
+    state AS (
+        SELECT DISTINCT ON (es.element_id) es.element_id, es.geometry, es.deleted_at
+        FROM {element_state} es
+        WHERE es.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
+          AND es.element_id IN (SELECT id FROM element)
+        ORDER BY es.element_id, (es.scenario_id = %(scenario)s::uuid) DESC
+    )
+    SELECT element.type, ST_AsGeoJSON(state.geometry),
+           ST_X(ST_PointOnSurface(state.geometry)),
+           ST_Y(ST_PointOnSurface(state.geometry))
+    FROM state
+    JOIN element ON element.id = state.element_id
+    WHERE state.deleted_at IS NULL AND state.geometry IS NOT NULL
+    """
+).format(**_TABLES)
+
 _BASELINE_QUERY = sql.SQL(
     "SELECT parent_scenario_id::text FROM {scenarios} "
     "WHERE id = %s::uuid AND deleted_at IS NULL"
@@ -472,6 +508,21 @@ def read_own_gates(
             {"scenario": scenario_id, "baseline": baseline, "moved_m": GATE_MOVED_M},
         )
         return cur.fetchall()
+
+
+def read_walls(
+    scenario_id: str,
+) -> tuple[list[str], list[tuple[float, float]]]:
+    """The scenario's fraccionamientos' outlines (GeoJSON) and accesses
+    ``(lon, lat)``."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        baseline = baseline_id(cur, scenario_id)
+        cur.execute(_WALLS_QUERY, {"scenario": scenario_id, "baseline": baseline})
+        rows = cur.fetchall()
+    return (
+        [outline for kind, outline, _, _ in rows if kind == "neighborhood"],
+        [(lon, lat) for kind, _, lon, lat in rows if kind == "gate"],
+    )
 
 
 def read_geometry(

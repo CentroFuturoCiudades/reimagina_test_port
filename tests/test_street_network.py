@@ -300,3 +300,86 @@ def test_a_gate_with_a_single_street_in_reach_joins_nothing():
     assert report["gates"] == 0
     assert report["gates_unmatched"] == 1
     assert len(edges) == 3
+
+
+# A fraccionamiento north of street 1: its south wall is y = 50, and one of its
+# streets (5-6) runs inside, along y = 100.
+INSIDE = {5: (50.0, 100.0), 6: (150.0, 100.0)}
+WALL = outline(20.0, 50.0, 180.0, 150.0)
+
+
+def entrance_streets(*new: tuple) -> list[tuple]:
+    return [
+        *stored(),
+        *rows(INSIDE, [(5, 6)]),
+        *new,
+    ]
+
+
+def walled(gate_x: float | None = None) -> tuple:
+    gates = [] if gate_x is None else [lonlat(gate_x, 50.0)]
+    return ([WALL], gates)
+
+
+def joined(nodes: pd.DataFrame, edges: pd.DataFrame, a: int, b: int) -> bool:
+    graph = nx.Graph(zip(edges["from"], edges["to"]))
+    return a in graph and b in graph and nx.has_path(graph, a, b)
+
+
+def test_a_drawn_street_does_not_cross_a_wall_without_an_entrance():
+    streets_ = entrance_streets(drawn("new", (100.0, 0.0), (100.0, 100.0)))
+    nodes, edges, report = street_network.build(streets_, walls=walled())
+    assert report["walls_blocked"] == 1
+    assert not joined(nodes, edges, 1, 5)
+    # Each side keeps its part of the street.
+    assert joined(nodes, edges, 1, node_at(nodes, 100, 0))
+    assert joined(nodes, edges, 5, node_at(nodes, 100, 100))
+    # Without walls, it joins.
+    nodes, edges, _ = street_network.build(streets_)
+    assert joined(nodes, edges, 1, 5)
+
+
+@pytest.mark.parametrize(
+    "gate_x, through", [(100.0, True), (110.0, True), (140, False)]
+)
+def test_a_drawn_street_crosses_a_wall_at_an_access(gate_x, through):
+    streets_ = entrance_streets(drawn("new", (100.0, 0.0), (100.0, 100.0)))
+    nodes, edges, _ = street_network.build(streets_, walls=walled(gate_x))
+    assert joined(nodes, edges, 1, 5) is through
+
+
+def test_an_end_short_of_the_wall_is_not_joined_across_it():
+    # The inner street runs 2 m from the wall: the drawn one stops 1 m short of the
+    # wall, within reach of it.
+    streets_ = [
+        *stored(),
+        *rows({5: (50.0, 52.0), 6: (150.0, 52.0)}, [(5, 6)]),
+        drawn("new", (100.0, 0.0), (100.0, 49.0)),
+    ]
+    nodes, edges, _ = street_network.build(streets_, walls=walled())
+    assert not joined(nodes, edges, 1, 5)
+
+
+def test_a_street_of_the_city_through_a_wall_stays():
+    streets_ = [
+        *stored(),
+        *rows({5: (100.0, 30.0), 6: (100.0, 100.0)}, [(5, 6)]),
+        drawn("new", (0.0, 0.0), (100.0, 30.0)),
+    ]
+    nodes, edges, report = street_network.build(streets_, walls=walled())
+    assert report["walls_blocked"] == 0
+    assert joined(nodes, edges, 1, 6)
+
+
+def test_a_moved_street_keeps_the_entrance_its_baseline_had():
+    moved_street = (
+        "s9",
+        None,
+        axis((110.0, 0.0), (100.0, 100.0)),
+        True,
+        axis((100.0, 0.0), (100.0, 100.0)),
+    )
+    nodes, edges, _ = street_network.build(
+        entrance_streets(moved_street), walls=walled()
+    )
+    assert joined(nodes, edges, 1, 5)
