@@ -10,8 +10,10 @@ from shapely.geometry import (
     MultiPoint,
     Point,
 )
+from scipy.spatial import cKDTree
 from shapely.ops import unary_union
 
+from reimagina_test_port.common.vocabulary import ADDED_NODE_ID_FLOOR
 
 NETWORK_ORIGIN_COL = "network_origin_id"
 EGRESS_DISTANCE_COL = "egress_distance"
@@ -19,6 +21,9 @@ IS_PRIVATE_ORIGIN_COL = "is_private_origin"
 PRIVATE_AREA_COL = "private_area_id"
 POI_NETWORK_COL = "destination_network_id"
 POI_SNAP_DISTANCE_COL = "destination_snap_distance"
+# A destination farther than this from the city's nodes is in a new area: it may go
+# on a node a fork's street added.
+NEW_AREA_M = 100.0
 
 
 def _iter_line_parts(geometry):
@@ -174,8 +179,51 @@ def _nearest_network_node_distance(net: pdna.Network, point: Point) -> tuple[int
     return node_id, node_distance
 
 
-def _poi_network_assignments(net: pdna.Network, pois_coords: pd.DataFrame) -> pd.DataFrame:
-    poi_network_ids = net.get_node_ids(pois_coords["x"], pois_coords["y"])
+def _nearest_nodes(nodes: pd.DataFrame, coords: pd.DataFrame) -> tuple:
+    """For each point of ``coords``, the id of the nearest of ``nodes`` and its
+    distance."""
+    distance, index = cKDTree(nodes[["x", "y"]].to_numpy()).query(
+        coords[["x", "y"]].to_numpy()
+    )
+    return nodes.index.to_numpy()[index], distance
+
+
+def _split_nodes(net: pdna.Network) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The network's nodes: the city's and those a fork's streets added."""
+    added = net.nodes_df.index >= ADDED_NODE_ID_FLOOR
+    return net.nodes_df.loc[~added], net.nodes_df.loc[added]
+
+
+def _destination_nodes(net: pdna.Network, pois_coords: pd.DataFrame) -> pd.Series:
+    """Each destination's node: the city's nearest, as without the fork's streets,
+    unless it is farther than ``NEW_AREA_M`` and an added one is nearer."""
+    city, added = _split_nodes(net)
+    if added.empty or city.empty:
+        return net.get_node_ids(pois_coords["x"], pois_coords["y"])
+    ids, distance = _nearest_nodes(city, pois_coords)
+    new_ids, new_distance = _nearest_nodes(added, pois_coords)
+    use_new = (distance > NEW_AREA_M) & (new_distance < distance)
+    return pd.Series(np.where(use_new, new_ids, ids), index=pois_coords.index)
+
+
+def _origin_nodes(net: pdna.Network, coords: pd.DataFrame) -> tuple:
+    """Each origin's node (the city's nearest) and its other candidates: the added
+    nodes nearer to it than that one, as ``(row of coords, node)``."""
+    city, added = _split_nodes(net)
+    if added.empty or city.empty:
+        return net.get_node_ids(coords["x"], coords["y"]), []
+    ids, distance = _nearest_nodes(city, coords)
+    near = cKDTree(added[["x", "y"]].to_numpy()).query_ball_point(
+        coords[["x", "y"]].to_numpy(), distance
+    )
+    added_ids = added.index.to_numpy()
+    candidates = [(i, added_ids[j]) for i, found in enumerate(near) for j in found]
+    return pd.Series(ids, index=coords.index), candidates
+
+
+def _poi_network_assignments(
+    net: pdna.Network, pois_coords: pd.DataFrame, poi_network_ids: pd.Series
+) -> pd.DataFrame:
     network_nodes = net.nodes_df.loc[poi_network_ids.values]
     poi_snap_distances = np.sqrt(
         (pois_coords["x"].to_numpy() - network_nodes["x"].to_numpy()) ** 2
@@ -300,7 +348,7 @@ def create_origin_destination_mappings(
     coords = block_centroids.get_coordinates()
 
     # Get the nearest network node for each CVEGEO
-    id_to_network_origin_map = net.get_node_ids(coords["x"], coords["y"])
+    id_to_network_origin_map, candidates = _origin_nodes(net, coords)
     origin_metadata = pd.DataFrame(
         {
             "origin_id": id_to_network_origin_map,
@@ -329,12 +377,24 @@ def create_origin_destination_mappings(
             subset=[NETWORK_ORIGIN_COL],
             how="any",
         )
+    # A block with candidates is an origin of its own.
+    candidates = [
+        (coords.index[i], node)
+        for i, node in candidates
+        if coords.index[i] not in private_assignments.index
+        or NETWORK_ORIGIN_COL not in private_assignments.columns
+    ]
+    own = pd.Index(list(dict.fromkeys(block for block, _ in candidates)))
+    synthetic_ids = _synthetic_origin_ids(
+        len(own) + len(private_assignments) * (NETWORK_ORIGIN_COL in private_assignments),
+        existing_ids=net.node_ids,
+    )
+    if len(own):
+        origin_metadata.loc[own, "origin_id"] = synthetic_ids[: len(own)]
     if not private_assignments.empty:
-        synthetic_ids = _synthetic_origin_ids(
-            len(private_assignments),
-            existing_ids=net.node_ids,
-        )
-        origin_metadata.loc[private_assignments.index, "origin_id"] = synthetic_ids
+        origin_metadata.loc[private_assignments.index, "origin_id"] = synthetic_ids[
+            len(own) :
+        ]
         origin_metadata.loc[private_assignments.index, NETWORK_ORIGIN_COL] = (
             private_assignments[NETWORK_ORIGIN_COL]
         )
@@ -368,10 +428,18 @@ def create_origin_destination_mappings(
         .groupby("origin_id")[numerical_cols]
         .sum()
     )
-    if use_private_inputs:
+    if use_private_inputs or candidates:
         df_accessibility = df_accessibility.join(metadata_by_origin)
 
-    return df_accessibility, origin_to_id_map, id_to_origin_map
+    origin_candidates = pd.DataFrame(
+        {
+            "origin_id": [id_to_origin_map[block] for block, _ in candidates],
+            NETWORK_ORIGIN_COL: [node for _, node in candidates],
+            EGRESS_DISTANCE_COL: 0.0,
+        }
+    ).set_index("origin_id")
+
+    return df_accessibility, origin_to_id_map, id_to_origin_map, origin_candidates
 
 def get_proximities(
     net: pdna.Network,
@@ -383,7 +451,10 @@ def get_proximities(
     include_poi_snap_distance: bool = False,
 ) -> pd.DataFrame:
     
-    net.set_pois(pois_category, max_distance, num_pois, pois_coords["x"], pois_coords["y"])
+    poi_nodes = _destination_nodes(net, pois_coords)
+    # Each destination where its node is, so pandana puts it on that one.
+    at = net.nodes_df.loc[poi_nodes.to_numpy()].set_index(pois_coords.index)
+    net.set_pois(pois_category, max_distance, num_pois, at["x"], at["y"])
     origin_col = NETWORK_ORIGIN_COL if origin_network_map is not None else "origin_id"
     res = (
         net.nearest_pois(
@@ -403,7 +474,7 @@ def get_proximities(
         sep="",
     ).rename(columns={"poi": "destination_id"}).reset_index()
 
-    poi_network_assignments = _poi_network_assignments(net, pois_coords)
+    poi_network_assignments = _poi_network_assignments(net, pois_coords, poi_nodes)
     final_df = final_df.merge(
         poi_network_assignments,
         left_on="destination_id",
@@ -425,6 +496,15 @@ def get_proximities(
         final_df["distance"] = final_df["distance"] + final_df[EGRESS_DISTANCE_COL]
         beyond_max_distance = final_df["distance"] > max_distance
         final_df.loc[beyond_max_distance, ["distance", "destination_id"]] = np.nan
+        if origin_network_map.index.has_duplicates:
+            # Of an origin's nodes, the one nearest to a destination; on a tie, the
+            # first (the city's).
+            best = (
+                final_df.loc[final_df["num_poi"] == 1]
+                .sort_values("distance", kind="stable")
+                .drop_duplicates("origin_id")[["origin_id", NETWORK_ORIGIN_COL]]
+            )
+            final_df = final_df.merge(best, on=["origin_id", NETWORK_ORIGIN_COL])
 
     # TODO: validate if filtering here is correct
     #final_df = final_df[final_df.distance<max_distance]
@@ -511,6 +591,7 @@ def compute_pois_accessibility_scores(
     adjustment_factor: float,
     travel_speed: float,
     include_poi_snap_distance: bool = False,
+    origin_candidates: pd.DataFrame = None,
 ) -> pd.DataFrame:
     scores = []
     origin_network_map = None
@@ -521,8 +602,13 @@ def compute_pois_accessibility_scores(
     }.issubset(
         df_accessibility.columns,
     )
-    if has_origin_network_map and df_accessibility[IS_PRIVATE_ORIGIN_COL].any():
+    has_candidates = origin_candidates is not None and not origin_candidates.empty
+    if has_origin_network_map and (
+        has_candidates or df_accessibility[IS_PRIVATE_ORIGIN_COL].any()
+    ):
         origin_network_map = df_accessibility[[NETWORK_ORIGIN_COL, EGRESS_DISTANCE_COL]]
+        if has_candidates:
+            origin_network_map = pd.concat([origin_network_map, origin_candidates])
 
     for category_name, item in POIS_CONFIG.items():
         df_temp = df_pois.query("category == @category_name")

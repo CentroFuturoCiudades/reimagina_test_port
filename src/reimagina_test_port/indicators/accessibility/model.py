@@ -194,8 +194,8 @@ def accessibility_by_block(
         logger.warning("No block has %s > 0; no accessibility.", POB_COL)
         return {}
     destinations = load_pois(pois, crs)
-    df_accessibility, _, id_to_origin_map = create_origin_destination_mappings(
-        network, origins, [POB_COL, VIV_COL]
+    df_accessibility, _, id_to_origin_map, origin_candidates = (
+        create_origin_destination_mappings(network, origins, [POB_COL, VIV_COL])
     )
     # A category without POIs breaks pandana's kd-tree; absent means unreachable.
     available = set(destinations["category"])
@@ -213,6 +213,7 @@ def accessibility_by_block(
         adjustment_factor=ADJUSTMENT_FACTOR,
         travel_speed=WALK_SPEED_KMH,
         include_poi_snap_distance=True,
+        origin_candidates=origin_candidates,
     )
     worst = worst_amenity_by_origin(scores)
     per_category = category_metrics_by_origin(scores)

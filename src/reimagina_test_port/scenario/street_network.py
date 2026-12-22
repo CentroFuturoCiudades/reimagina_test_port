@@ -34,6 +34,7 @@ import shapely.geometry
 import shapely.ops
 from pyproj import Transformer
 
+from reimagina_test_port.common.vocabulary import ADDED_NODE_ID_FLOOR
 from reimagina_test_port.ingestion import network as sewing
 from reimagina_test_port.ingestion.cities import NetworkParams
 
@@ -201,8 +202,18 @@ def build(
             len(edges) - before,
             merged,
         )
-    node_table, edge_table = _tables(nodes, edges)
+    node_table, edge_table = _tables(*_mark_added(nodes, edges, stored_nodes))
     return node_table, edge_table, report | {"pieces": pieces}
+
+
+def _mark_added(
+    nodes: pd.DataFrame, edges: pd.DataFrame, stored: dict
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Give the nodes the city does not have (not ``stored``) ids from
+    ``ADDED_NODE_ID_FLOOR``."""
+    added = nodes.index[~nodes.index.isin(list(stored))]
+    ids = dict(zip(added, range(ADDED_NODE_ID_FLOOR, ADDED_NODE_ID_FLOOR + len(added))))
+    return nodes.rename(index=ids), edges.replace({"from": ids, "to": ids})
 
 
 def _walls(

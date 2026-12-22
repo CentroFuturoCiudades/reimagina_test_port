@@ -103,3 +103,8 @@ if set(DESTINATION_TYPES) != set(DESTINATION_ACCESSIBILITY_PARAMS):
     raise RuntimeError(
         "DESTINATION_TYPES y DESTINATION_ACCESSIBILITY_PARAMS no coinciden"
     )
+
+# Network nodes a fork's streets added (scenario/street_network.py) have ids from
+# here on: the accessibility model treats them apart, so that adding a street never
+# takes a block or a destination away from the node it had.
+ADDED_NODE_ID_FLOOR = 1_000_000_000_000
