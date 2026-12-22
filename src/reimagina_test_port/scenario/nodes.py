@@ -322,7 +322,9 @@ def road_network(
     if any(row[1] is not None for row in streets):
         with timed("road network", context.logger):
             nodes, edges, report = street_network.build(
-                streets, source.read_own_gates(parameters.scenario_id)
+                streets,
+                source.read_own_gates(parameters.scenario_id),
+                source.read_walls(parameters.scenario_id),
             )
         context.logger.info("Road network from the streets: %s", report)
         return {

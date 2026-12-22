@@ -9,9 +9,14 @@ coordinates (``ingestion.streets.network_attribute``). A scenario's network is:
   more than ``AXIS_MOVED_M`` from the baseline's),
   sewn to that network by geometry: an end within ``SNAP_M`` of a node is that node,
   else it hangs on the nearest edge within ``SPLIT_M`` (the edge is split there), and
-  the lines are noded where they cross. It is ``ingestion.network.merge_streets``
-  with nothing cut, so a street drawn in the app joins the network as a street of a
-  city loaded from OpenStreetMap does.
+  the lines are noded where they cross, each other and the network (``_join_drawn``).
+  Then ``ingestion.network.merge_streets`` with nothing cut. A split edge keeps its
+  length along the way, in proportion.
+
+A street a fork added or moved goes through a fraccionamiento's wall only at an
+entrance: an access (``gate``) within ``OPENING_M``, or where the moved street's
+baseline axis already went through. Elsewhere it is cut there. The city's own
+streets are left as they are.
 
 A street without ``network`` and without an axis (an older baseline) has no edges. The
 street's polygon is never used: only its axis.
@@ -22,6 +27,7 @@ import logging
 import os
 
 import geopandas as gpd
+import networkx as nx
 import numpy as np
 import pandas as pd
 import shapely
@@ -29,6 +35,7 @@ import shapely.geometry
 import shapely.ops
 from pyproj import Transformer
 
+from reimagina_test_port.common.vocabulary import ADDED_NODE_ID_FLOOR
 from reimagina_test_port.ingestion import network as sewing
 from reimagina_test_port.ingestion.cities import NetworkParams
 
@@ -41,11 +48,19 @@ SNAP_M = 2.0
 SPLIT_M = 5.0
 # An access joins the streets within this radius, one on each side of it.
 GATE_RADIUS_M = 50.0
-# The two streets an access joins are at least this far apart.
+# Two streets nearer than this at an access are often already joined through the wall:
+# the access joins them only if going from one to the other along the network is
+# longer than GATE_JOINED_M.
 GATE_MIN_SEPARATION_M = 10.0
+GATE_JOINED_M = 50.0
 # A street that stops at the wall is preferred to a nearer one inside, if it is within
 # this distance more than the nearest.
 GATE_DEAD_END_M = 15.0
+# A drawn street may cross a wall this close to an entrance.
+OPENING_M = 15.0
+# How far from a wall a drawn street cut there stops: more than SPLIT_M, so neither
+# end is hung on the other side.
+WALL_GAP_M = SPLIT_M + 1.0
 # A fork's own axis this close to its baseline's (Hausdorff) is the same street: its
 # stored edges are kept.
 AXIS_MOVED_M = 0.5
@@ -84,6 +99,7 @@ def moved(axis: str, baseline_axis: str | None) -> bool:
 def build(
     streets: list[tuple[str, str | None, str | None, bool | None, str | None]],
     gates: list[tuple[str, float, float, str | None]] | None = None,
+    walls: tuple[list[str], list[tuple[float, float]]] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
     """``streets``: ``source.read_street_network``'s rows, ``(element_id, network JSON,
     axis JSON, whether the axis is the fork's own, the baseline's axis JSON)``.
@@ -94,9 +110,13 @@ def build(
     (``sewn``), without edges (``empty``) and the pieces sewn. ``gates``: the
     accesses the fork added or moved, ``(id, lon, lat, outline)``, the outline being
     its fraccionamiento's (GeoJSON); each joins a street inside it and one outside
-    (``gates``, ``gates_unmatched`` in the report). Without an outline, it joins
-    nothing."""
+    (``gates``, ``gates_unmatched`` in the report; ``gates_joined``, those whose
+    streets were joined already). Without an outline, it joins nothing. ``walls``: the scenario's fraccionamientos' outlines (GeoJSON) and its
+    accesses ``(lon, lat)``; without them no street is cut. ``walls_blocked`` in the
+    report counts the crossings without an entrance."""
     stored_edges, stored_nodes, sewn = [], {}, []
+    # Which of ``sewn`` the fork drew or moved, and the moved ones' baseline axes.
+    own, baseline_lines = [], []
     report = {"stored": 0, "unmoved": 0, "sewn": 0, "empty": 0}
     for _, network, axis, own_axis, baseline_axis in streets:
         if own_axis and network is not None and not moved(axis, baseline_axis):
@@ -107,6 +127,9 @@ def build(
                 report["empty"] += 1
                 continue
             sewn.append(shapely.geometry.shape(json.loads(axis)))
+            own.append(bool(own_axis))
+            if own_axis and baseline_axis is not None:
+                baseline_lines.append(shapely.geometry.shape(json.loads(baseline_axis)))
             report["sewn"] += 1
             continue
         value = json.loads(network)
@@ -143,17 +166,40 @@ def build(
     pieces = 0
     metric_lines = [shapely.ops.transform(to_metric.transform, g) for g in sewn]
     if gates and len(ids):
-        connectors = _gate_connectors(nodes, edges, gates, to_metric)
+        connectors, joined_already = _gate_connectors(nodes, edges, gates, to_metric)
         metric_lines += connectors
         report["gates"] = len(connectors)
-        report["gates_unmatched"] = len(gates) - len(connectors)
+        report["gates_joined"] = joined_already
+        report["gates_unmatched"] = len(gates) - len(connectors) - joined_already
+    boundary, openings = None, []
+    if walls is not None and walls[0] and any(own):
+        boundary, openings = _walls(walls, baseline_lines, to_metric)
+        report["walls_blocked"] = 0
+        open_lines = []
+        for line, is_own in zip(metric_lines[: len(sewn)], own, strict=True):
+            parts = [line]
+            if is_own:
+                parts, blocked = _cut_at_walls(line, boundary, openings)
+                report["walls_blocked"] += blocked
+            open_lines.append(parts)
+        kept = [part for parts in open_lines for part in parts]
+        metric_lines = kept + metric_lines[len(sewn) :]
+    # The drawn streets only: an access's connector joins two streets, no other.
+    drawn = len(metric_lines) - report.get("gates", 0)
+    if drawn and len(ids):
+        nodes, edges, joined = _join_drawn(nodes, edges, metric_lines[:drawn])
+        metric_lines = joined + metric_lines[drawn:]
     if metric_lines:
         lines = gpd.GeoSeries(metric_lines, crs=crs)
         before = len(edges)
+        edges = edges.assign(stored=True)
         nodes, edges, merged = sewing.merge_streets(
             nodes, edges, lines, PARAMS, zone=shapely.Polygon()
         )
         pieces = merged["new_pieces"]
+        if boundary is not None:
+            # A hung end or a bridge can still reach across a wall.
+            nodes, edges = _drop_through_walls(nodes, edges, boundary, openings)
         logger.info(
             "Road network: %d streets sewn (%d pieces, %d edges added): %s",
             len(metric_lines),
@@ -161,8 +207,278 @@ def build(
             len(edges) - before,
             merged,
         )
-    node_table, edge_table = _tables(nodes, edges)
+    node_table, edge_table = _tables(*_mark_added(nodes, edges, stored_nodes))
     return node_table, edge_table, report | {"pieces": pieces}
+
+
+def _mark_added(
+    nodes: pd.DataFrame, edges: pd.DataFrame, stored: dict
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Give the nodes the city does not have (not ``stored``) ids from
+    ``ADDED_NODE_ID_FLOOR``."""
+    added = nodes.index[~nodes.index.isin(list(stored))]
+    ids = dict(zip(added, range(ADDED_NODE_ID_FLOOR, ADDED_NODE_ID_FLOOR + len(added))))
+    return nodes.rename(index=ids), edges.replace({"from": ids, "to": ids})
+
+
+def _walls(
+    walls: tuple[list[str], list[tuple[float, float]]],
+    baseline_lines: list[shapely.geometry.LineString],
+    to_metric: Transformer,
+) -> tuple[shapely.Geometry, list[shapely.Point]]:
+    """The walls (every outline's boundary) and their entrances, in metric
+    coordinates: the accesses, and where the moved streets' baseline axes cross."""
+    outlines, gates = walls
+
+    def metric(g: shapely.Geometry) -> shapely.Geometry:
+        return shapely.ops.transform(to_metric.transform, g)
+
+    boundary = shapely.union_all(
+        [metric(shapely.geometry.shape(json.loads(o))).boundary for o in outlines]
+    )
+    shapely.prepare(boundary)
+    openings = [shapely.Point(to_metric.transform(*gate)) for gate in gates]
+    for line in baseline_lines:
+        openings += _crossings(metric(line), boundary)
+    return boundary, openings
+
+
+def _crossings(
+    line: shapely.Geometry, boundary: shapely.Geometry
+) -> list[shapely.Point]:
+    return list(shapely.points(shapely.get_coordinates(line.intersection(boundary))))
+
+
+def _blocked(
+    line: shapely.Geometry,
+    boundary: shapely.Geometry,
+    openings: list[shapely.Point],
+) -> list[shapely.Point]:
+    """Where ``line`` crosses a wall with no entrance near."""
+    return [
+        point
+        for point in _crossings(line, boundary)
+        if not any(point.distance(o) <= OPENING_M for o in openings)
+    ]
+
+
+def _cut_at_walls(
+    line: shapely.geometry.LineString,
+    boundary: shapely.Geometry,
+    openings: list[shapely.Point],
+) -> tuple[list[shapely.geometry.LineString], int]:
+    """``line`` without ``WALL_GAP_M`` around each crossing that has no entrance,
+    and how many those are."""
+    blocked = _blocked(line, boundary, openings)
+    if not blocked:
+        return [line], 0
+    rest = line.difference(shapely.union_all(blocked).buffer(WALL_GAP_M))
+    return [p for p in shapely.get_parts(rest) if p.length > 0], len(blocked)
+
+
+def _drop_through_walls(
+    nodes: pd.DataFrame,
+    edges: pd.DataFrame,
+    boundary: shapely.Geometry,
+    openings: list[shapely.Point],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Drop the added edges that cross a wall with no entrance, and the nodes they
+    leave alone. The city's own (``stored``) stay."""
+    new = edges.loc[edges["stored"].ne(True)]
+    if new.empty:
+        return nodes, edges
+    start = nodes.loc[new["from"], ["x", "y"]].to_numpy()
+    end = nodes.loc[new["to"], ["x", "y"]].to_numpy()
+    shapes = shapely.linestrings(np.stack([start, end], axis=1))
+    if "geometry" in new.columns:
+        drawn = new["geometry"].to_numpy()
+        shapes = np.where(pd.notna(drawn), drawn, shapes)
+    across = [
+        index
+        for index, shape in zip(new.index, shapes, strict=True)
+        if boundary.intersects(shape) and _blocked(shape, boundary, openings)
+    ]
+    if not across:
+        return nodes, edges
+    dropped = edges.loc[across]
+    edges = edges.drop(index=across)
+    alone = (set(dropped["from"]) | set(dropped["to"])) - (
+        set(edges["from"]) | set(edges["to"])
+    )
+    return nodes.drop(index=list(alone)), edges.reset_index(drop=True)
+
+
+def _join_drawn(
+    nodes: pd.DataFrame, edges: pd.DataFrame, lines: list[shapely.geometry.LineString]
+) -> tuple[pd.DataFrame, pd.DataFrame, list[shapely.geometry.LineString]]:
+    """Make the drawn ``lines`` (metric) share a point with what they meet, which
+    ``merge_streets`` alone does not: it nodes the lines only among themselves and
+    hangs only their loose ends on the network.
+
+    - An end within ``SPLIT_M`` of another drawn line, and no nearer to the network,
+      is moved onto it, and the line gets a vertex there: a point snapped onto a
+      segment by the editor is not exactly on it, so noding would miss it.
+    - The network's edges are split where a line crosses them, or has an end or a
+      vertex within ``SNAP_M``; a line passing within ``SNAP_M`` of a node goes
+      through it. The lines are cut at those points.
+
+    Returns the nodes, the edges (split ones keep their ``detour``) and the lines."""
+    nodes = nodes.copy()
+    start = nodes.loc[edges["from"], ["x", "y"]].to_numpy()
+    end = nodes.loc[edges["to"], ["x", "y"]].to_numpy()
+    segments = shapely.linestrings(np.stack([start, end], axis=1))
+    chord = shapely.length(segments)
+    detour = np.divide(
+        edges["length"].to_numpy(), chord, out=np.ones(len(edges)), where=chord > 0
+    )
+    edges = edges.assign(detour=detour)
+    tree = shapely.STRtree(segments)
+    lines = _join_ends(list(lines), tree, segments)
+
+    node_ids = nodes.index.to_numpy()
+    node_xy = nodes[["x", "y"]].to_numpy()
+    # Per line, the points it must go through: an existing node's id, or a cut
+    # ``(edge, position along it)`` that becomes a node below.
+    met: list[list] = [[] for _ in lines]
+    cuts: dict[int, list[float]] = {}
+    for k, line in enumerate(lines):
+        vertices = shapely.points(shapely.get_coordinates(line))
+        for i in tree.query(line, predicate="dwithin", distance=SNAP_M):
+            # Where they cross (or run along each other: the stretch's ends), and the
+            # line's vertices on the edge or within SNAP_M of it.
+            points = list(vertices[shapely.distance(vertices, segments[i]) <= SNAP_M])
+            for part in shapely.get_parts(line.intersection(segments[i])):
+                coords = shapely.get_coordinates(part)
+                if len(coords):
+                    points += list(shapely.points(coords[[0, -1]]))
+            for point in points:
+                at = float(segments[i].project(point))
+                if at < SNAP_M:
+                    met[k].append(int(edges["from"].iat[i]))
+                elif at > chord[i] - SNAP_M:
+                    met[k].append(int(edges["to"].iat[i]))
+                else:
+                    cuts.setdefault(int(i), []).append(at)
+                    met[k].append((int(i), at))
+        xmin, ymin, xmax, ymax = shapely.buffer(line, SNAP_M).bounds
+        near = np.flatnonzero(
+            (node_xy[:, 0] >= xmin)
+            & (node_xy[:, 0] <= xmax)
+            & (node_xy[:, 1] >= ymin)
+            & (node_xy[:, 1] <= ymax)
+        )
+        passed = shapely.distance(line, shapely.points(node_xy[near])) <= SNAP_M
+        met[k] += [int(n) for n in node_ids[near[passed]]]
+
+    # Split the crossed edges; cuts within SNAP_M of each other are one node.
+    next_id = max(sewing.NODE_ID_FLOOR, int(node_ids.max()) + 1)
+    cut_node: dict[tuple[int, float], int] = {}
+    rows = []
+    for i, positions in cuts.items():
+        # Not ``edges.iloc[i]``: a row of ints and floats is all floats, and the
+        # city's ids can be past 2**53, where a float is another id.
+        previous, previous_at, last = int(edges["from"].iat[i]), 0.0, None
+        for at in sorted(set(positions)):
+            if last is None or at - previous_at >= SNAP_M:
+                point = segments[i].interpolate(at)
+                nodes.loc[next_id] = [point.x, point.y]
+                rows.append(
+                    {
+                        "from": previous,
+                        "to": next_id,
+                        "length": (at - previous_at) * detour[i],
+                        "detour": detour[i],
+                        "stored": True,
+                    }
+                )
+                previous, previous_at, last = next_id, at, next_id
+                next_id += 1
+            cut_node[(i, at)] = last
+        rows.append(
+            {
+                "from": previous,
+                "to": int(edges["to"].iat[i]),
+                "length": (chord[i] - previous_at) * detour[i],
+                "detour": detour[i],
+                "stored": True,
+            }
+        )
+    if rows:
+        edges = pd.concat(
+            [edges.drop(index=edges.index[list(cuts)]), pd.DataFrame(rows)],
+            ignore_index=True,
+        )
+    cut_lines = []
+    for line, points in zip(lines, met, strict=True):
+        ids = {p if isinstance(p, int) else cut_node[p] for p in points}
+        through = [tuple(nodes.loc[n, ["x", "y"]].to_numpy(float)) for n in ids]
+        cut_lines += _cut_line(line, through)
+    return nodes, edges, cut_lines
+
+
+def _join_ends(
+    lines: list[shapely.geometry.LineString],
+    tree: shapely.STRtree,
+    segments: np.ndarray,
+) -> list[shapely.geometry.LineString]:
+    """Move each line's end that reaches another drawn line onto it (see
+    ``_join_drawn``), inserting that point as a vertex of the other line."""
+    coords = [[tuple(c[:2]) for c in line.coords] for line in lines]
+    for k in range(len(coords)):
+        for end in (0, -1):
+            point = shapely.Point(coords[k][end])
+            others = [
+                (point.distance(shapely.LineString(c)), j)
+                for j, c in enumerate(coords)
+                if j != k
+            ]
+            if not others:
+                continue
+            distance, j = min(others)
+            network = tree.query_nearest(point, return_distance=True)[1]
+            if distance > SPLIT_M or (len(network) and network.min() < distance):
+                continue
+            other = shapely.LineString(coords[j])
+            at = other.project(point)
+            along = [other.project(shapely.Point(c)) for c in coords[j]]
+            vertex = int(np.argmin(np.abs(np.array(along) - at)))
+            if abs(along[vertex] - at) < SNAP_M:
+                coords[k][end] = coords[j][vertex]
+                continue
+            on = other.interpolate(at)
+            coords[j].insert(int(np.searchsorted(along, at)), (on.x, on.y))
+            coords[k][end] = (on.x, on.y)
+    return [shapely.LineString(c) for c in coords]
+
+
+def _cut_line(
+    line: shapely.geometry.LineString, through: list[tuple[float, float]]
+) -> list[shapely.geometry.LineString]:
+    """``line`` in pieces that end exactly on each of the ``through`` points it
+    passes; an end within ``SNAP_M`` of one moves onto it."""
+    coords = [tuple(c[:2]) for c in line.coords]
+    stops = sorted((line.project(shapely.Point(p)), p) for p in through)
+    first, last = coords[0], coords[-1]
+    middle = []
+    for at, point in stops:
+        if at <= SNAP_M:
+            first = point
+        elif at >= line.length - SNAP_M:
+            last = point
+        else:
+            middle.append((at, point))
+    along = [line.project(shapely.Point(c)) for c in coords]
+    pieces, current, done = [], [first], 0.0
+    for at, point in [*middle, (line.length, last)]:
+        current += [
+            c
+            for c, s in zip(coords[1:-1], along[1:-1], strict=True)
+            if done + SNAP_M < s < at - SNAP_M
+        ]
+        current.append(point)
+        pieces.append(shapely.LineString(current))
+        current, done = [point], at
+    return [p for p in pieces if p.length > 0]
 
 
 def _gate_connectors(
@@ -170,13 +486,15 @@ def _gate_connectors(
     edges: pd.DataFrame,
     gates: list[tuple[str, float, float, str | None]],
     to_metric: Transformer,
-) -> list[shapely.geometry.LineString]:
+) -> tuple[list[shapely.geometry.LineString], int]:
     """For each access, a line ``street A -> gate -> street B`` in metric coordinates:
     A inside the outline of the gate's fraccionamiento, B outside it, each the nearest
     within ``GATE_RADIUS_M``, except that a dead end inside (a street that stops at
     the wall) within ``GATE_DEAD_END_M`` of the nearest one is preferred. Sewn like a
     drawn street, it joins both through the gate. A gate without an outline, or with
-    no street within reach on either side, joins nothing."""
+    no street within reach on either side, joins nothing. Neither does one whose
+    streets are already joined there (``GATE_MIN_SEPARATION_M``): how many those are
+    is returned too."""
     xy = nodes[["x", "y"]]
     start = xy.loc[edges["from"]].to_numpy()
     end = xy.loc[edges["to"]].to_numpy()
@@ -188,7 +506,9 @@ def _gate_connectors(
     )
     midpoints = shapely.line_interpolate_point(segments, 0.5, normalized=True)
     tree = shapely.STRtree(segments)
-    connectors = []
+    lengths = edges["length"].to_numpy()
+    ends = edges[["from", "to"]].to_numpy()
+    connectors, joined = [], 0
     for _, lon, lat, outline in gates:
         if outline is None:
             continue
@@ -208,17 +528,48 @@ def _gate_connectors(
                     (dead_end[0][i] and point.distance(shapely.Point(start[i])) < 0.5)
                     or (dead_end[1][i] and point.distance(shapely.Point(end[i])) < 0.5)
                 ),
+                int(i),
             )
             (inner if inside.contains(midpoints[i]) else outer).append(candidate)
         if not inner or not outer:
             continue
         inner.sort(key=lambda t: t[0])
         near = [c for c in inner if c[0] <= inner[0][0] + GATE_DEAD_END_M]
-        a = next((c[1] for c in near if c[2]), inner[0][1])
-        b = min(outer, key=lambda t: t[0])[1]
-        if a.distance(b) >= GATE_MIN_SEPARATION_M:
-            connectors.append(shapely.geometry.LineString([a, gate, b]))
-    return connectors
+        _, a, _, edge_a = next((c for c in near if c[2]), inner[0])
+        _, b, _, edge_b = min(outer, key=lambda t: t[0])
+        if a.distance(b) < GATE_MIN_SEPARATION_M:
+            around = tree.query(a.buffer(GATE_JOINED_M))
+            if _joined_nearby(
+                segments, ends, lengths, around, (edge_a, a), (edge_b, b)
+            ):
+                joined += 1
+                continue
+        connector = shapely.geometry.LineString([a, gate, b])
+        if connector.length > 0:
+            connectors.append(connector)
+    return connectors, joined
+
+
+def _joined_nearby(
+    segments: np.ndarray,
+    ends: np.ndarray,
+    lengths: np.ndarray,
+    around: np.ndarray,
+    a: tuple[int, shapely.Point],
+    b: tuple[int, shapely.Point],
+) -> bool:
+    """Whether the point ``a`` (its edge's position, the point) reaches ``b`` within
+    ``GATE_JOINED_M`` along the edges ``around``."""
+    graph = nx.Graph()
+    for i in around:
+        graph.add_edge(int(ends[i][0]), int(ends[i][1]), weight=lengths[i])
+    for name, (i, point) in (("a", a), ("b", b)):
+        at = segments[i].project(point, normalized=True) * lengths[i]
+        graph.add_edge(name, int(ends[i][0]), weight=at)
+        graph.add_edge(name, int(ends[i][1]), weight=lengths[i] - at)
+    return "b" in nx.single_source_dijkstra_path_length(
+        graph, "a", cutoff=GATE_JOINED_M
+    )
 
 
 def _tables(
