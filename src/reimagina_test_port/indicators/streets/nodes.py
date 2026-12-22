@@ -16,7 +16,7 @@ from reimagina_test_port.indicators.streets.calculation import (
     coverage_by_block,
     intersection_density,
 )
-from reimagina_test_port.scenario.nodes import ScenarioParameters
+from reimagina_test_port.scenario.nodes import BLOCKS, node_parameters
 
 OUTPUT = "reimagina_streets_blocks"
 
@@ -35,9 +35,8 @@ OUTPUT = "reimagina_streets_blocks"
         "('Block size'): its perimeter."
     ),
     inputs={
-        "blocks": Dependency(
-            "reimagina_built_form_blocks", producer="reimagina_built_form"
-        ),
+        # Where blocks are: their geometry, not their built form.
+        "blocks": BLOCKS,
         "streets": Dependency(
             "reimagina_scenario_rights_of_way",
             producer="reimagina_scenario_rights_of_way",
@@ -99,7 +98,7 @@ OUTPUT = "reimagina_streets_blocks"
     },
 )
 def streets(
-    parameters: ScenarioParameters,
+    parameters: node_parameters("reimagina_streets"),
     blocks: gpd.GeoDataFrame,
     streets: gpd.GeoDataFrame,
     nodes: pd.DataFrame,

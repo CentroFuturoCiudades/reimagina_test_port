@@ -69,7 +69,7 @@ _ELEMENTS_QUERY = sql.SQL(
         ST_AsBinary(st.geometry) AS geometry
     FROM states st
     JOIN {elements} e ON e.id = st.element_id
-    WHERE e.deleted_at IS NULL AND e.type IN ('block', 'lot')
+    WHERE e.deleted_at IS NULL AND e.type::text = ANY(%(types)s)
     ORDER BY e.type, st.element_id
     """
 ).format(**_TABLES)
@@ -289,19 +289,14 @@ def decode_value(value_type: str, num: Any, text: Any, js: Any) -> Any:
     raise ValueError(msg)
 
 
-def _baseline_id(cur: psycopg.Cursor, scenario_id: str) -> str | None:
+def baseline_id(cur: psycopg.Cursor, scenario_id: str) -> str | None:
+    """The baseline of fork ``scenario_id``; None for a baseline."""
     cur.execute(_BASELINE_QUERY, (scenario_id,))
     row = cur.fetchone()
     if row is None:
         msg = f"Scenario {scenario_id!r} does not exist."
         raise ScenarioNotFoundError(msg)
     return row[0]
-
-
-def _fetch_all(query: sql.Composed, params: dict[str, Any]) -> list[tuple]:
-    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
-        cur.execute(query, params)
-        return cur.fetchall()
 
 
 def _geometry(values: pd.Series) -> gpd.GeoSeries:
@@ -357,7 +352,7 @@ def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
         params = {
             "scenario": scenario_id,
-            "baseline": _baseline_id(cur, scenario_id),
+            "baseline": baseline_id(cur, scenario_id),
             "types": ["amenity", "establishment", "bus_stop", "station"],
         }
         rules = _destination_rules(cur)
@@ -419,7 +414,7 @@ def read_elements(
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
         params = {
             "scenario": scenario_id,
-            "baseline": _baseline_id(cur, scenario_id),
+            "baseline": baseline_id(cur, scenario_id),
             "types": element_types,
             "keys": keys,
         }
@@ -443,7 +438,7 @@ def read_coverage_m() -> dict[str, float]:
 def read_road_network_uri(scenario_id: str) -> str | None:
     """The scenario's ``projects.road_network_uri``, or None when it is empty."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
-        _baseline_id(cur, scenario_id)
+        baseline_id(cur, scenario_id)
         cur.execute(_ROAD_NETWORK_QUERY, (scenario_id,))
         row = cur.fetchone()
     return None if row is None else row[0]
@@ -458,7 +453,7 @@ def read_street_network(
     ``scenario.street_network``). Empty when no street has either: an older
     baseline."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
-        baseline = _baseline_id(cur, scenario_id)
+        baseline = baseline_id(cur, scenario_id)
         cur.execute(
             _STREET_NETWORK_QUERY, {"scenario": scenario_id, "baseline": baseline}
         )
@@ -471,7 +466,7 @@ def read_own_gates(
     """The accesses the scenario added or moved, as ``(id, lon, lat, outline)``: the
     outline of the gate's fraccionamiento (GeoJSON), ``None`` without one."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
-        baseline = _baseline_id(cur, scenario_id)
+        baseline = baseline_id(cur, scenario_id)
         cur.execute(
             _OWN_GATES_QUERY,
             {"scenario": scenario_id, "baseline": baseline, "moved_m": GATE_MOVED_M},
@@ -479,44 +474,78 @@ def read_own_gates(
         return cur.fetchall()
 
 
-def read_scenario(scenario_id: str, keys: list[str]) -> dict[str, gpd.GeoDataFrame]:
-    """Return effective ``lot`` and ``block`` tables with attribute ``keys`` as columns."""
+def read_geometry(
+    scenario_id: str, kinds: tuple[str, ...] = ("lot", "block")
+) -> dict[str, gpd.GeoDataFrame]:
+    """Present elements of ``kinds`` (``lot``, ``block``): id, parent_id,
+    source_record_ref and geometry, one table per kind."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        params = {
+            "scenario": scenario_id,
+            "baseline": baseline_id(cur, scenario_id),
+            "types": list(kinds),
+        }
+        cur.execute(_ELEMENTS_QUERY, params)
+        rows = cur.fetchall()
+    elements = pd.DataFrame(
+        rows, columns=["id", "parent_id", "source_record_ref", "type", "geometry"]
+    )
+    result = {}
+    for kind in kinds:
+        frame = elements[elements["type"] == kind].reset_index(drop=True)
+        result[kind] = gpd.GeoDataFrame(
+            frame[["id", "parent_id", "source_record_ref"]],
+            geometry=_geometry(frame["geometry"]),
+            crs=CRS,
+        )
+    return result
+
+
+def read_lot_values(scenario_id: str, keys: list[str]) -> pd.DataFrame:
+    """The effective values of lot attributes ``keys``: ``id`` and one column per
+    key (object, missing when unset), one row per lot with any of them."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
         cur.execute(_LOT_ATTRIBUTES_QUERY, {"keys": keys})
         catalog = {id_: (key, value_type) for id_, key, value_type in cur.fetchall()}
-        params = {
-            "scenario": scenario_id,
-            "baseline": _baseline_id(cur, scenario_id),
-            "attributes": list(catalog),
-        }
-    # Independent queries: each on its own connection, at the same time.
-    with ThreadPoolExecutor(2) as pool:
-        element_rows, attribute_rows = pool.map(
-            lambda query: _fetch_all(query, params),
-            [_ELEMENTS_QUERY, _ATTRIBUTES_QUERY],
+        cur.execute(
+            _ATTRIBUTES_QUERY,
+            {
+                "scenario": scenario_id,
+                "baseline": baseline_id(cur, scenario_id),
+                "attributes": list(catalog),
+            },
         )
-    elements = pd.DataFrame(
-        element_rows,
-        columns=["id", "parent_id", "source_record_ref", "type", "geometry"],
-    )
-
-    attributes: dict[str, dict[str, Any]] = {}
-    for element_id, ids, nums, texts, jsons in attribute_rows:
-        values = attributes.setdefault(element_id, {})
-        for id_, num, text, js in zip(ids, nums, texts, jsons, strict=True):
+        rows = cur.fetchall()
+    ids, values = [], []
+    for element_id, attribute_ids, nums, texts, jsons in rows:
+        decoded = {}
+        for id_, num, text, js in zip(attribute_ids, nums, texts, jsons, strict=True):
             key, value_type = catalog[id_]
-            values[key] = decode_value(value_type, num, text, js)
-    result = {}
-    for kind in ("lot", "block"):
-        frame = elements[elements["type"] == kind].reset_index(drop=True)
-        values = [attributes.get(i, {}) for i in frame["id"]]
-        table = frame[["id", "parent_id", "source_record_ref"]].copy()
-        if kind == "lot":
-            for key in keys:
-                table[key] = pd.Series(
-                    [value.get(key) for value in values], dtype=object
-                )
-        result[kind] = gpd.GeoDataFrame(
-            table, geometry=_geometry(frame["geometry"]), crs=CRS
-        )
-    return result
+            decoded[key] = decode_value(value_type, num, text, js)
+        ids.append(element_id)
+        values.append(decoded)
+    table = pd.DataFrame({"id": pd.Series(ids, dtype=object)})
+    for key in keys:
+        table[key] = pd.Series([value.get(key) for value in values], dtype=object)
+    return table
+
+
+def with_values(lots: gpd.GeoDataFrame, values: pd.DataFrame, keys: list[str]):
+    """``lots`` with the columns ``keys`` of ``values`` (by id; missing when a lot
+    has none)."""
+    by_id = values.set_index("id").reindex(lots["id"].to_numpy())
+    table = lots[["id", "parent_id", "source_record_ref"]].copy()
+    for key in keys:
+        table[key] = pd.Series(by_id[key].to_numpy(), dtype=object)
+    return gpd.GeoDataFrame(table, geometry=lots.geometry.to_numpy(), crs=lots.crs)
+
+
+def read_scenario(scenario_id: str, keys: list[str]) -> dict[str, gpd.GeoDataFrame]:
+    """Return effective ``lot`` and ``block`` tables with attribute ``keys`` as
+    columns: ``read_geometry`` and ``read_lot_values`` at the same time."""
+    with ThreadPoolExecutor(2) as pool:
+        geometry = pool.submit(read_geometry, scenario_id)
+        values = pool.submit(read_lot_values, scenario_id, keys)
+        tables = geometry.result()
+        tables["lot"] = with_values(tables["lot"], values.result(), keys)
+    return tables

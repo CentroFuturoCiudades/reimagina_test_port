@@ -21,7 +21,7 @@ from reimagina_test_port.indicators.walkability.calculation import (
     neighbourhood_densities,
     walkability,
 )
-from reimagina_test_port.scenario.nodes import ScenarioParameters
+from reimagina_test_port.scenario.nodes import node_parameters
 
 OUTPUT = "reimagina_walkability_blocks"
 
@@ -99,7 +99,7 @@ OUTPUT = "reimagina_walkability_blocks"
     },
 )
 def walkability_metric(
-    parameters: ScenarioParameters,
+    parameters: node_parameters("reimagina_walkability"),
     lots: gpd.GeoDataFrame,
     blocks: gpd.GeoDataFrame,
     distances: pd.DataFrame,

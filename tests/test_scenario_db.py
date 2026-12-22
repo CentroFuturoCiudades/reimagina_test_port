@@ -20,6 +20,7 @@ import psycopg
 import pytest
 from lyra.contracts.errors import MetricInputError
 from lyra.runtime.execution import GraphExecutionError
+from lyra.runtime.invocation import BoundPlugin
 from lyra.runtime.local import LocalRunner
 from package_fixtures import added_uuid, write_manifest
 from psycopg import conninfo, sql
@@ -57,9 +58,10 @@ from reimagina_test_port.ingestion import (
     load_job,
 )
 from reimagina_test_port.ingestion import nodes as ingestion_nodes
-from reimagina_test_port.scenario import contract, writer
+from reimagina_test_port.scenario import contract, revisions, writer
 from reimagina_test_port.scenario import nodes as scenario_nodes
 from reimagina_test_port.scenario import source as scenario
+from reimagina_test_port.scenario.revisions import revision_parameters
 
 pytestmark = pytest.mark.postgis
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,7 +109,9 @@ CREATE TABLE elements (
     type element_type NOT NULL,
     origin_scenario_id uuid,
     source_record_ref text,
-    deleted_at timestamptz
+    deleted_at timestamptz,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 CREATE TABLE element_state (
     scenario_id uuid NOT NULL REFERENCES scenarios (id),
@@ -115,6 +119,8 @@ CREATE TABLE element_state (
     parent_element_id uuid REFERENCES elements (id),
     geometry geometry(Geometry, 4326) NOT NULL,
     deleted_at timestamptz,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
     PRIMARY KEY (scenario_id, element_id)
 );
 CREATE TABLE intervention (
@@ -145,6 +151,8 @@ CREATE TABLE element_state_attribute_value (
     value_num double precision,
     value_text text,
     value_json jsonb,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
     PRIMARY KEY (scenario_id, element_id, attribute_id),
     FOREIGN KEY (scenario_id, element_id)
         REFERENCES element_state (scenario_id, element_id)
@@ -213,11 +221,20 @@ INSERT INTO attribute_catalog (element_type, key, value_type) VALUES
     ('block', 'housing.people_per_household', 'number'),
     ('amenity', 'category', 'enum'), ('amenity', 'scian_code', 'text'),
     ('establishment', 'category', 'enum'), ('establishment', 'scian_code', 'text');
+-- As dev's tr_update_element_state*: an update stamps updated_at.
+CREATE FUNCTION fn_update_at() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN NEW.updated_at = clock_timestamp(); RETURN NEW; END $$;
+CREATE TRIGGER tr_update_element_state BEFORE UPDATE ON element_state
+    FOR EACH ROW EXECUTE FUNCTION fn_update_at();
+CREATE TRIGGER tr_update_element_state_attribute_value
+    BEFORE UPDATE ON element_state_attribute_value
+    FOR EACH ROW EXECUTE FUNCTION fn_update_at();
 CREATE TABLE poi_catalog (
     poi_type text PRIMARY KEY,
     rule_criteria jsonb NOT NULL,
     params jsonb NOT NULL DEFAULT '{}',
-    status text NOT NULL DEFAULT 'active'
+    status text NOT NULL DEFAULT 'active',
+    updated_at timestamptz DEFAULT now()
 );
 -- Rules as the API's poi_catalog by category; "park" is active but has no
 -- accessibility outputs, "care" is inactive.
@@ -425,7 +442,8 @@ def run(scenario_id: str):
         {"reimagina-test-port": plugin.create_plugin()}
     )
     return runner.run(
-        "reimagina_built_form", parameters={"scenario_id": scenario_id}
+        "reimagina_built_form",
+        parameters=revision_parameters(scenario_id, "reimagina_built_form"),
     ).tables
 
 
@@ -503,10 +521,28 @@ def test_baseline_is_not_modified_by_fork(dsn):
 
 
 def test_unknown_scenario(dsn):
+    unknown = str(uuid4())
+    with pytest.raises(scenario.ScenarioNotFoundError):
+        revision_parameters(unknown)
+    # Given revisions anyway, the readers say so.
+    runner = LocalRunner.from_definitions(
+        {"reimagina-test-port": plugin.create_plugin()}
+    )
     with pytest.raises(GraphExecutionError) as failure:
-        run(str(uuid4()))
+        runner.run(
+            "reimagina_built_form",
+            parameters={
+                "scenario_id": unknown,
+                **{
+                    name: "x"
+                    for name in revisions.fields_of(
+                        revisions.groups_of("reimagina_built_form")
+                    )
+                },
+            },
+        )
     assert isinstance(failure.value.__cause__, MetricInputError)
-    assert failure.value.node == "reimagina_scenario"
+    assert failure.value.node.startswith("reimagina_scenario")
 
 
 def test_missing_dsn(monkeypatch):
@@ -566,7 +602,10 @@ def test_road_network_uri(dsn, network_uri):
         {"reimagina-test-port": plugin.create_plugin()}
     )
     with pytest.raises(GraphExecutionError) as failure:
-        runner.run("reimagina_accessibility", parameters={"scenario_id": BASELINE})
+        runner.run(
+            "reimagina_accessibility",
+            parameters=revision_parameters(BASELINE, "reimagina_accessibility"),
+        )
     assert isinstance(failure.value.__cause__, MetricInputError)
     assert failure.value.node == "reimagina_road_network"
 
@@ -576,7 +615,8 @@ def test_fork_accessibility(dsn):
         {"reimagina-test-port": plugin.create_plugin()}
     )
     results = runner.run(
-        "reimagina_accessibility", parameters={"scenario_id": FORK}
+        "reimagina_accessibility",
+        parameters=revision_parameters(FORK, "reimagina_accessibility"),
     ).tables
     blocks = by_id(results["reimagina_accessibility_blocks"])
     lots = by_id(results["reimagina_accessibility_lots"])
@@ -602,7 +642,9 @@ def run_metric(name: str, scenario_id: str, **options) -> dict:
     runner = LocalRunner.from_definitions(
         {"reimagina-test-port": plugin.create_plugin()}
     )
-    result = runner.run(name, parameters={"scenario_id": scenario_id, **options}).tables
+    result = runner.run(
+        name, parameters=revision_parameters(scenario_id, name, **options)
+    ).tables
     return result[name].iloc[0].to_dict()
 
 
@@ -914,6 +956,100 @@ def test_dry_run_and_job_run(dsn):
     assert values[(SHOP, "num_levels")][2] == job
 
 
+WRITERS = {
+    "reimagina_scenario_indicators",
+    "reimagina_scenario_accessibility",
+    "reimagina_scenario_population_access",
+    "reimagina_scenario_poi_diversity",
+    "reimagina_scenario_land_use",
+    "reimagina_scenario_streets",
+    "reimagina_scenario_public_space",
+    "reimagina_scenario_walkability",
+    "reimagina_scenario_composites",
+    "reimagina_scenario_write",
+}
+
+
+def test_reuse_follows_the_revisions(dsn, monkeypatch):
+    invoked: list[str] = []
+    invoke = BoundPlugin.invoke
+
+    def counting(self, invocation, *args, **kwargs):
+        invoked.append(invocation.node)
+        return invoke(self, invocation, *args, **kwargs)
+
+    monkeypatch.setattr(BoundPlugin, "invoke", counting)
+    write(BASELINE)
+    computed = set(invoked)
+    assert {"reimagina_nearest_poi_distance", "reimagina_streets"} <= computed
+
+    # Nothing changed: Lyra reuses every result; only the writers run.
+    invoked.clear()
+    write(BASELINE)
+    assert set(invoked) == WRITERS
+
+    # A lot attribute: what depends on it runs again, the rest is reused.
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "UPDATE reimagina_urbano.element_state_attribute_value "
+            "SET value_num = 3 WHERE scenario_id = %s AND element_id = %s "
+            "AND attribute_id = (SELECT id FROM reimagina_urbano.attribute_catalog "
+            "WHERE key = 'num_levels')",
+            (BASELINE, HOUSE),
+        )
+    invoked.clear()
+    write(BASELINE)
+    again = set(invoked) - WRITERS
+    assert {
+        "reimagina_scenario_lot_attributes",
+        "reimagina_built_form",
+        "reimagina_population_access",
+        "reimagina_composite_index",
+    } <= again
+    assert not again & {
+        "reimagina_scenario_lot_geometry",
+        "reimagina_scenario_blocks",
+        "reimagina_scenario_pois",
+        "reimagina_road_network",
+        "reimagina_lot_entries",
+        "reimagina_nearest_poi_distance",
+        "reimagina_streets",
+        "reimagina_composite_pedestrian_infrastructure",
+    }
+    assert stored(dsn, BASELINE)[(HOUSE, "num_levels")][0] == 3
+
+
+def test_without_revisions_nothing_is_reused(dsn, monkeypatch):
+    """A caller that passes only scenario_id (the API) gets a full run every time."""
+    invoked: list[str] = []
+    invoke = BoundPlugin.invoke
+
+    def counting(self, invocation, *args, **kwargs):
+        invoked.append(invocation.node)
+        return invoke(self, invocation, *args, **kwargs)
+
+    monkeypatch.setattr(BoundPlugin, "invoke", counting)
+    runs = []
+    for levels in (3, 4):
+        with psycopg.connect(dsn) as conn:
+            conn.execute(
+                "UPDATE reimagina_urbano.element_state_attribute_value "
+                "SET value_num = %s WHERE scenario_id = %s AND element_id = %s "
+                "AND attribute_id = (SELECT id FROM reimagina_urbano.attribute_catalog "
+                "WHERE key = 'num_levels')",
+                (levels, BASELINE, HOUSE),
+            )
+        invoked.clear()
+        LocalRunner.from_definitions(
+            {"reimagina-test-port": plugin.create_plugin()}
+        ).run("reimagina_scenario_write", parameters={"scenario_id": BASELINE})
+        assert stored(dsn, BASELINE)[(HOUSE, "num_levels")][0] == levels
+        assert len(invoked) == len(set(invoked))  # each node once in a run
+        # The composites' boundary comes from the config, not from the scenario.
+        runs.append(set(invoked) - {"reimagina_composite_boundary"})
+    assert runs[0] == runs[1]
+
+
 def scenario_statistics(dsn: str) -> list[str]:
     """The scenario ids the planner's statistics know in the value table."""
     with psycopg.connect(dsn) as conn:
@@ -989,7 +1125,7 @@ def test_a_fork_is_scored_against_the_fixed_goalposts(dsn):
     )
     name = "reimagina_composite_index"
     tables = {
-        scenario_id: runner.run(name, parameters={"scenario_id": scenario_id})
+        scenario_id: runner.run(name, parameters=revision_parameters(scenario_id, name))
         .tables[f"{name}_blocks"]
         .set_index("id")
         for scenario_id in (BASELINE, FORK)

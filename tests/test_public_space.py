@@ -95,5 +95,5 @@ def test_block_perimeter():
     )
     parts = MultiPolygon([box(0, 0, 10, 10), box(20, 0, 30, 10)])
     blocks = gpd.GeoDataFrame(geometry=[holed, parts, None], crs=CRS)
-    # The hole's outline does not count; the parts add up.
-    np.testing.assert_allclose(block_perimeter(blocks, CRS), [400, 80, np.nan])
+    # The hole's outline counts (``geometry.length``); the parts add up.
+    np.testing.assert_allclose(block_perimeter(blocks, CRS), [480, 80, np.nan])

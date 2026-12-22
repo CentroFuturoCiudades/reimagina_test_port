@@ -19,7 +19,12 @@ import pandera.pandas as pa
 from lyra.sdk import Dependency, MetricParameters, RunContext, metric
 from pydantic import Field
 
-from reimagina_test_port.common.nodes import table_schema, timed
+from reimagina_test_port.common.nodes import (
+    Parameters,
+    parameters_for,
+    table_schema,
+    timed,
+)
 from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.common.vocabulary import (
     DESTINATION_COVERAGE_M,
@@ -157,21 +162,43 @@ def destinations(
 
 
 def population_access_metrics(
-    parameters_type: type[MetricParameters],
+    parameters_type: Parameters,
     lots: Dependency,
     pois: Dependency,
     nodes: Dependency,
     edges: Dependency,
     coverage_m: Callable[[], Mapping[str, float]],
+    lot_geometry: Dependency | None = None,
 ) -> list:
-    """Both nodes over one source's lots, POIs, road network and coverage distances."""
+    """Both nodes over one source's lots, POIs, road network and coverage
+    distances. The entries and the distances read ``lot_geometry`` (by default
+    ``lots``): where lots are, not their attributes."""
+    lot_geometry = lot_geometry or lots
+    entries = Dependency(ENTRIES_OUTPUT, producer="reimagina_lot_entries")
+    entries_inputs = {"lots": lot_geometry, "nodes": nodes, "edges": edges}
+    distance_inputs = {**entries_inputs, "pois": pois, "entries": entries}
+    access_inputs = {
+        "lots": Dependency(
+            "reimagina_built_form_lots", producer="reimagina_built_form"
+        ),
+        "blocks": Dependency(
+            "reimagina_built_form_blocks", producer="reimagina_built_form"
+        ),
+        "distances": Dependency(
+            DISTANCE_OUTPUT, producer="reimagina_nearest_poi_distance"
+        ),
+    }
 
-    class PopulationAccessParameters(parameters_type):  # ty: ignore[unsupported-base]
-        """The source's parameter, plus the poi_catalog types to measure."""
+    def with_poi_types(base: type[MetricParameters]) -> type[MetricParameters]:
+        class PopulationAccessParameters(base):  # ty: ignore[unsupported-base]
+            """The source's parameter, plus the poi_catalog types to measure."""
 
-        poi_types: list[PoiType] | None = Field(
-            default=None, description="Types to measure; all when omitted."
-        )
+            poi_types: list[PoiType] | None = Field(
+                default=None, description="Types to measure; all when omitted."
+            )
+
+        PopulationAccessParameters.__name__ = f"{base.__name__}PoiTypes"
+        return PopulationAccessParameters
 
     def requested(parameters) -> Sequence[str]:
         return (
@@ -254,9 +281,17 @@ def population_access_metrics(
         }
 
     # The source's parameters alone: one run for the distances and the diversity.
-    entries_handler.__annotations__["parameters"] = parameters_type
-    distance_handler.__annotations__["parameters"] = PopulationAccessParameters
-    access_handler.__annotations__["parameters"] = PopulationAccessParameters
+    entries_handler.__annotations__["parameters"] = parameters_for(
+        parameters_type, "reimagina_lot_entries", entries_inputs
+    )
+    distance_handler.__annotations__["parameters"] = with_poi_types(
+        parameters_for(
+            parameters_type, "reimagina_nearest_poi_distance", distance_inputs
+        )
+    )
+    access_handler.__annotations__["parameters"] = with_poi_types(
+        parameters_for(parameters_type, "reimagina_population_access", access_inputs)
+    )
     population_access_output = table_schema(
         columns=[
             *identity_columns(),
@@ -277,11 +312,7 @@ def population_access_metrics(
                 "at its projection on the nearest segment. Shared by the nearest "
                 "POI distances and the diversity."
             ),
-            inputs={
-                "lots": lots,
-                "nodes": nodes,
-                "edges": edges,
-            },
+            inputs=entries_inputs,
             outputs={ENTRIES_OUTPUT: table_schema(columns=ENTRIES_COLUMNS)},
         )(entries_handler),
         metric(
@@ -295,13 +326,7 @@ def population_access_metrics(
                 "at their projection on the nearest segment, every street two-way. "
                 "A park (public_space, lpugs) is reached at the outline of its lot."
             ),
-            inputs={
-                "lots": lots,
-                "pois": pois,
-                "nodes": nodes,
-                "edges": edges,
-                "entries": Dependency(ENTRIES_OUTPUT, producer="reimagina_lot_entries"),
-            },
+            inputs=distance_inputs,
             outputs={
                 DISTANCE_OUTPUT: table_schema(
                     columns=[*identity_columns(), *DISTANCE_COLUMNS]
@@ -319,17 +344,7 @@ def population_access_metrics(
                 "within the distance count their built-form population; blocks add "
                 "up their lots and average their distances weighted by population."
             ),
-            inputs={
-                "lots": Dependency(
-                    "reimagina_built_form_lots", producer="reimagina_built_form"
-                ),
-                "blocks": Dependency(
-                    "reimagina_built_form_blocks", producer="reimagina_built_form"
-                ),
-                "distances": Dependency(
-                    DISTANCE_OUTPUT, producer="reimagina_nearest_poi_distance"
-                ),
-            },
+            inputs=access_inputs,
             outputs={
                 "reimagina_population_access_lots": population_access_output,
                 "reimagina_population_access_blocks": population_access_output,
@@ -439,7 +454,7 @@ DIVERSITY_COLUMNS = [
 
 
 def poi_diversity_metric(
-    parameters_type: type[MetricParameters],
+    parameters_type: Parameters,
     pois: Dependency,
     nodes: Dependency,
     edges: Dependency,
@@ -514,7 +529,21 @@ def poi_diversity_metric(
             for name, source in (("lots", lots), ("blocks", blocks))
         }
 
-    diversity_handler.__annotations__["parameters"] = parameters_type
+    inputs = {
+        "lots": Dependency(
+            "reimagina_built_form_lots", producer="reimagina_built_form"
+        ),
+        "blocks": Dependency(
+            "reimagina_built_form_blocks", producer="reimagina_built_form"
+        ),
+        "pois": pois,
+        "nodes": nodes,
+        "edges": edges,
+        "entries": Dependency(ENTRIES_OUTPUT, producer="reimagina_lot_entries"),
+    }
+    diversity_handler.__annotations__["parameters"] = parameters_for(
+        parameters_type, "reimagina_poi_diversity", inputs
+    )
     output = table_schema(
         columns=[*identity_columns(), *DIVERSITY_COLUMNS, REACHABLE_JOBS_COLUMN],
         geometry="geometry",
@@ -535,18 +564,7 @@ def poi_diversity_metric(
             "instead: the entropy of the categories of the establishments of each "
             "lot, and of each block's lots, over ln of the categories there."
         ),
-        inputs={
-            "lots": Dependency(
-                "reimagina_built_form_lots", producer="reimagina_built_form"
-            ),
-            "blocks": Dependency(
-                "reimagina_built_form_blocks", producer="reimagina_built_form"
-            ),
-            "pois": pois,
-            "nodes": nodes,
-            "edges": edges,
-            "entries": Dependency(ENTRIES_OUTPUT, producer="reimagina_lot_entries"),
-        },
+        inputs=inputs,
         outputs={
             "reimagina_poi_diversity_lots": output,
             "reimagina_poi_diversity_blocks": output,

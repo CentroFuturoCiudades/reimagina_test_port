@@ -6,9 +6,14 @@ from typing import Any
 import geopandas as gpd
 import pandas as pd
 import pandera.pandas as pa
-from lyra.sdk import Dependency, MetricParameters, RunContext, metric
+from lyra.sdk import Dependency, RunContext, metric
 
-from reimagina_test_port.common.nodes import table_schema, timed
+from reimagina_test_port.common.nodes import (
+    Parameters,
+    parameters_for,
+    table_schema,
+    timed,
+)
 from reimagina_test_port.common.schema import (
     ATTRIBUTES,
     IDENTITY,
@@ -82,7 +87,7 @@ def built_form(
 
 
 def built_form_metrics(
-    parameters_type: type[MetricParameters],
+    parameters_type: Parameters,
     lots: Dependency,
     blocks: Dependency,
 ) -> list:
@@ -103,8 +108,18 @@ def built_form_metrics(
         with timed("block built-form", context.logger):
             return built_form(lots, blocks)
 
-    lot_handler.__annotations__["parameters"] = parameters_type
-    block_handler.__annotations__["parameters"] = parameters_type
+    block_inputs = {
+        "lots": Dependency(
+            "reimagina_lot_indicators", producer="reimagina_lot_built_form"
+        ),
+        "blocks": blocks,
+    }
+    lot_handler.__annotations__["parameters"] = parameters_for(
+        parameters_type, "reimagina_lot_built_form", {"lots": lots}
+    )
+    block_handler.__annotations__["parameters"] = parameters_for(
+        parameters_type, "reimagina_built_form", block_inputs
+    )
     return [
         metric(
             code_revision="1",
@@ -117,12 +132,7 @@ def built_form_metrics(
             code_revision="1",
             name="reimagina_built_form",
             description="Return lot indicators and their block aggregates.",
-            inputs={
-                "lots": Dependency(
-                    "reimagina_lot_indicators", producer="reimagina_lot_built_form"
-                ),
-                "blocks": blocks,
-            },
+            inputs=block_inputs,
             outputs={
                 "reimagina_built_form_lots": built_form_declaration(),
                 "reimagina_built_form_blocks": built_form_declaration(),
