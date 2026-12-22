@@ -106,5 +106,6 @@ if set(DESTINATION_TYPES) != set(DESTINATION_ACCESSIBILITY_PARAMS):
 
 # Network nodes a fork's streets added (scenario/street_network.py) have ids from
 # here on: the accessibility model treats them apart, so that adding a street never
-# takes a block or a destination away from the node it had.
-ADDED_NODE_ID_FLOOR = 1_000_000_000_000
+# takes a block or a destination away from the node it had. Above any city's own:
+# Mexicali's reach 2**60.
+ADDED_NODE_ID_FLOOR = 2**62

@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 from pyproj import Transformer
 
+from reimagina_test_port.common.vocabulary import ADDED_NODE_ID_FLOOR
 from reimagina_test_port.ingestion import streets
 from reimagina_test_port.scenario import street_network
 
@@ -95,6 +96,27 @@ def test_a_street_crossing_another_mid_block_joins_it():
     south = node_at(nodes, 100, -50)
     assert distance(nodes, edges, south, 1) == pytest.approx(150, abs=0.5)
     assert distance(nodes, edges, south, 2) == pytest.approx(150, abs=0.5)
+
+
+def test_a_street_joins_a_city_whose_ids_do_not_fit_a_float():
+    # Mexicali's node ids: past 2**53, a float rounds them to another id.
+    big = {i: 2**60 + i for i in (1, 2, 3, 4)}
+    rows = []
+    for name, network, *rest in stored():
+        value = json.loads(network)
+        value["edges"] = [[big[a], big[b], d] for a, b, d in value["edges"]]
+        value["nodes"] = [[big[i], *xy] for i, *xy in value["nodes"]]
+        rows.append((name, json.dumps(value), *rest))
+    rows.append(drawn("new", (100.0, -50.0), (100.0, 100.0)))
+    nodes, edges, _ = street_network.build(rows)
+    assert set(edges["from"]) | set(edges["to"]) == set(nodes["id"])
+    south = node_at(nodes, 100, -50)
+    assert distance(nodes, edges, south, big[1]) == pytest.approx(150, abs=0.5)
+    assert distance(nodes, edges, south, big[2]) == pytest.approx(150, abs=0.5)
+    # The city's keep their ids, below the added ones'.
+    added = nodes["id"] >= ADDED_NODE_ID_FLOOR
+    assert set(nodes.loc[~added, "id"]) == set(big.values())
+    assert added.sum() == 3
 
 
 def test_a_street_passing_through_a_node_joins_it():

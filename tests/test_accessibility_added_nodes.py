@@ -12,10 +12,11 @@ from reimagina_test_port.indicators.accessibility import model
 CRS = "EPSG:32611"
 X, Y = 650_000.0, 3_610_000.0
 ADDED = ADDED_NODE_ID_FLOOR
-# The city: a street 1 (0,0) - 2 (1000,0). A block 60 m north of node 1, a school
-# at node 2.
-CITY = {1: (0, 0), 2: (1000, 0)}
-ROAD = [(1, 2, 1000.0)]
+# The city: a street WEST (0,0) - EAST (1000,0), with ids as big as Mexicali's. A
+# block 60 m north of WEST, a school at EAST.
+WEST, EAST = 2**60 + 1, 2**60 + 2
+CITY = {WEST: (0, 0), EAST: (1000, 0)}
+ROAD = [(WEST, EAST, 1000.0)]
 
 
 def distance_to_school(
@@ -62,7 +63,7 @@ def test_the_city_alone():
     "edges",
     [
         [],  # loose: it reaches nothing
-        [(ADDED, 1, 500.0)],  # joined the long way round
+        [(ADDED, WEST, 500.0)],  # joined the long way round
     ],
 )
 def test_a_nearer_added_node_that_is_worse_is_not_taken(edges):
@@ -71,12 +72,12 @@ def test_a_nearer_added_node_that_is_worse_is_not_taken(edges):
 
 
 def test_a_nearer_added_node_that_is_better_is_taken():
-    got = distance_to_school({ADDED: (0, 50)}, [(ADDED, 2, 400.0)])
+    got = distance_to_school({ADDED: (0, 50)}, [(ADDED, EAST, 400.0)])
     assert got == pytest.approx(minutes(400), abs=0.1)
 
 
 def test_an_added_node_farther_than_the_blocks_is_not_a_candidate():
-    got = distance_to_school({ADDED: (0, 200)}, [(ADDED, 2, 100.0)])
+    got = distance_to_school({ADDED: (0, 200)}, [(ADDED, EAST, 100.0)])
     assert got == pytest.approx(minutes(1000), abs=0.1)
 
 
@@ -88,6 +89,6 @@ def test_a_destination_stays_on_the_citys_node():
 
 def test_a_destination_in_a_new_area_goes_on_an_added_node():
     got = distance_to_school(
-        {ADDED: (1000, 300)}, [(2, ADDED, 300.0)], school=(1000, 300)
+        {ADDED: (1000, 300)}, [(EAST, ADDED, 300.0)], school=(1000, 300)
     )
     assert got == pytest.approx(minutes(1300), abs=0.1)

@@ -370,8 +370,9 @@ def _join_drawn(
     cut_node: dict[tuple[int, float], int] = {}
     rows = []
     for i, positions in cuts.items():
-        edge = edges.iloc[i]
-        previous, previous_at, last = int(edge["from"]), 0.0, None
+        # Not ``edges.iloc[i]``: a row of ints and floats is all floats, and the
+        # city's ids can be past 2**53, where a float is another id.
+        previous, previous_at, last = int(edges["from"].iat[i]), 0.0, None
         for at in sorted(set(positions)):
             if last is None or at - previous_at >= SNAP_M:
                 point = segments[i].interpolate(at)
@@ -391,7 +392,7 @@ def _join_drawn(
         rows.append(
             {
                 "from": previous,
-                "to": int(edge["to"]),
+                "to": int(edges["to"].iat[i]),
                 "length": (chord[i] - previous_at) * detour[i],
                 "detour": detour[i],
                 "stored": True,
