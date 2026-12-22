@@ -82,6 +82,8 @@ sources:
       # took ~10 min (2026-11-13). Turning it off changes the vehicular
       # right_of_way keys.
       refine: true
+      # Classes (links included) of the major roads, for right_of_way major_road.
+      major_osm: [motorway, trunk, primary, secondary, tertiary]
   # right_of_way elements over that network (ingestion/streets.py):
   # streetlights from INEGI's 2020 housing inventory block faces (national, one file
   # per state): a street takes the faces within max_distance_m; ALUMPUB 1 lit, 3 not.
@@ -103,6 +105,14 @@ sources:
       type_column: TIPO
       protected: [SEGREGADO INDEPENDIENTE, EXCLUSIVO DE TRAZO INDEPENDIENTE]
       max_distance_m: 15
+  # right_of_way major_road (ingestion/streets.py), from one source alone. Mexicali's
+  # is OpenStreetMap's class (streets.params.major_osm), as the ULI work sheet's
+  # "Proximity to major roads" (data source: OSM Road Network; the delivered values
+  # follow OSM down to tertiary). IMIP's road hierarchy (evial_mxli.shp in the lake's
+  # raw/.../imip/) can decide instead with a `road_hierarchy` source:
+  #   road_hierarchy:
+  #     uri: az://raw/por_estado/02_baja_california/002_mexicali/imip/evial_mxli.shp
+  #     params: {type_column: JERARQUIA, major: [EJE RADIAL, PRIMARIA, ...], max_distance_m: 20}
   # tree_coverage of lots and rights of way (ingestion/canopy.py): Meta & WRI's
   # 1 m canopy height map (alsgedi_global_v6_float/chm), cut to Mexicali once by
   # scripts/canopy_raster.py and uploaded here. A pixel at least min_height_m tall

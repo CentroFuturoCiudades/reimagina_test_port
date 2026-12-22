@@ -117,6 +117,15 @@ RIGHT_OF_WAY_DECLARATION = table_schema(
         ),
         pa.Column(
             "float64",
+            name="major_road",
+            nullable=True,
+            description="1 if the street is a major road, else 0: by the city's road hierarchy "
+            "(sources.road_hierarchy, IMIP's) if it has one, else by OpenStreetMap's class "
+            "(sources.streets.params.major_osm).",
+            metadata={"unit": None},
+        ),
+        pa.Column(
+            "float64",
             name="tree_coverage",
             nullable=True,
             description="Share of its area under tree canopy (Meta's canopy height); only a "
@@ -345,7 +354,8 @@ def baseline_dataset(
         "network (reimagina_street_network), with streetlights from the block faces "
         "near each street and a bike lane band where the street's midpoint lies "
         "near one of the city's bike lanes (sources.street_lighting, "
-        "sources.bike_lanes). With sources.streets.params.refine, the vehicular "
+        "sources.bike_lanes), and whether each is a major road (sources.road_hierarchy "
+        "or, without it, OpenStreetMap's class). With sources.streets.params.refine, the vehicular "
         "streets are fitted to the cadastre's lots instead: one right of way per "
         "stretch from intersection to intersection, centred between the lot fronts, "
         "with bands of the measured width and the lighting and bike lane matches "
@@ -560,6 +570,7 @@ BASELINE_ATTRIBUTES = {
         "bands.share": "json",
         "bands.dir": "json",
         "streetlights": "number",
+        "major_road": "number",
         "tree_coverage": "number",
         # Only with sources.streets.params.geometry: osm2streets_native (``baseline_write``
         # leaves them out otherwise).

@@ -62,6 +62,7 @@ ATTRIBUTES = {
     ("right_of_way", "bands.share"): ("json", None, "%"),
     ("right_of_way", "bands.dir"): ("json", None, None),
     ("right_of_way", "streetlights"): ("number", None, "%"),
+    ("right_of_way", "major_road"): ("number", None, None),
     ("right_of_way", "tree_coverage"): ("number", None, "%"),
     ("right_of_way", "axis"): ("json", None, None),
     ("right_of_way", "width_m"): ("number", None, "m"),
@@ -145,6 +146,12 @@ INDICATORS = {
         "streets",
     ),
     "block_perimeter_m": ("Perimetro de la manzana", "m", "number", "streets"),
+    "major_road_length_500m": (
+        "Vialidades principales a 500 m",
+        "m",
+        "number",
+        "streets",
+    ),
     "daily_living_300m": (
         "Vida diaria a 300 m (de 3)",
         None,

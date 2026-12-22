@@ -223,6 +223,11 @@ never 0.
   length of the block's geometry in metres, holes' outlines included
   (`geometry.length`, as Juan's `average_block_size.ipynb`); a block in parts adds
   them up.
+  `major_road_length_500m` (ULI "Proximity to major roads", Carl's
+  `ext_major_road_length_300m` over 500 m): metres of street with `major_road` 1
+  within 500 m of the block (the streets' length clipped to the neighbourhood, as
+  the coverages); null where no street around has the attribute (a baseline from
+  before it). Lower is better; no composite reads it yet.
 - `reimagina_public_space`: the large public green space (LPUGS) land-area
   shares, the ULI sheet's sub-variables the ULI does not compute
   (`subvariables_20261208.xlsx`, rows 19, 21 and 22). `land_share_near_lpugs`:
@@ -732,6 +737,19 @@ the city YAML fill its attributes; another city changes the files and columns:
   within `max_distance_m` (15) of one has a bike lane: a `protected_bike_lane`
   band when the lane's `type_column` is in `protected`, else its lanes are
   `shared_lanes`. Mexicali: IMIP's existing lanes (`TIPO`).
+- `major_road` (1 or 0, right_of_way): one source alone decides. By default,
+  OpenStreetMap's class: major if in `sources.streets.params.major_osm` (default and
+  Mexicali's `motorway, trunk, primary, secondary, tertiary`, links included), as the
+  ULI work sheet's "Proximity to major roads" (data source: OSM Road Network).
+  `sources.road_hierarchy` (optional) makes the city's own hierarchy lines decide
+  instead: a street whose midpoint lies within `max_distance_m` (20) of one takes the
+  nearest line's `type_column` value and is major if it is in `major`; a street with
+  no line near is not. Mexicali's would be IMIP's `evial_mxli.shp` (the lake's
+  `raw/.../imip/`, the same layer as `data/evial/evial.geojson` of
+  uli_mexicali_calculations_notebooks), not configured.
+  Carl's values follow OpenStreetMap down to `tertiary` (r 0.82 over 600 blocks at
+  300 m; IMIP's `EJE RADIAL` and `PRIMARIA` alone, 0.40): the list is a parameter
+  to tune when validating. Rebuild the baselines to write the attribute.
 
 The traffic lanes are one band, `lanes`: their total space, not lane by lane.
 Only a protected bike lane takes a band of its own, next to the sidewalk.

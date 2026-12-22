@@ -30,6 +30,7 @@ from reimagina_test_port.ingestion import (
 from reimagina_test_port.ingestion.cities import (
     CITIES,
     BikeLanes,
+    RoadHierarchy,
     Source,
     StreetLighting,
     TreeCanopy,
@@ -435,7 +436,22 @@ def write_streets(root: Path) -> dict:
         geometry=[LineString([(0, 0), (40, 0)]), LineString([(0, 60), (40, 60)])],
         crs=CRS,
     ).to_file(root / "lanes.geojson")
+    # IMIP's hierarchy: an arterial along the streets 1-2 and 2-3, a collector by 5-6.
+    gpd.GeoDataFrame(
+        {"JERARQUIA": ["EJE RADIAL", "COLECTORA"]},
+        geometry=[
+            LineString([(-10, -5), (110, -5)]),
+            LineString([(0, -295), (100, -295)]),
+        ],
+        crs=CRS,
+    ).to_file(root / "hierarchy.geojson")
     return {
+        "road_hierarchy": RoadHierarchy(
+            Source(str(root / "hierarchy.geojson")),
+            type_column="JERARQUIA",
+            major=("EJE RADIAL",),
+            max_distance_m=20,
+        ),
         "street_lighting": StreetLighting(
             Source(str(root / "faces.geojson")),
             column="ALUMPUB",
@@ -782,7 +798,7 @@ def test_refined_streets(refined_city, tmp_path):
     # Only the four attributes: nothing of width, lanes or name is written.
     assert list(table.columns) == [
         "id", "parent_id", "source_record_ref", "bands.use", "bands.share", "bands.dir",
-        "streetlights", "tree_coverage", "axis", "width_m", "corridor", "geometry",
+        "streetlights", "major_road", "tree_coverage", "axis", "width_m", "corridor", "geometry",
     ]  # fmt: skip
 
 
@@ -793,7 +809,7 @@ def test_streets_are_polygons_with_their_attributes(city, refined_city, tmp_path
         assert table.geometry.is_valid.all() and not table.geometry.is_empty.any()
         assert list(table.columns) == [
             "id", "parent_id", "source_record_ref", "bands.use", "bands.share", "bands.dir",
-            "streetlights", "tree_coverage", "axis", "width_m", "corridor", "geometry",
+            "streetlights", "major_road", "tree_coverage", "axis", "width_m", "corridor", "geometry",
         ]  # fmt: skip
         # Without osm2streets, neither axis nor width.
         assert table["axis"].isna().all() and table["width_m"].isna().all()
@@ -819,11 +835,40 @@ def test_unrefined_streets_unchanged(city, tmp_path):
     )
     assert sorted(plain.source_record_ref) == ["1-2", "2-3", "5-6", "7-8"]
     assert "fit" in plain.attrs and plain.attrs["fit"]["fitted"] == 0
-    # Only the polygons' widths follow the class (untagged: residential).
+    # Only the polygons' widths and ``major_road`` follow the class (untagged:
+    # residential).
     pd.testing.assert_frame_equal(
-        plain.drop(columns="geometry"), untagged.drop(columns="geometry")
+        plain.drop(columns=["geometry", "major_road"]),
+        untagged.drop(columns=["geometry", "major_road"]),
     )
     assert set(plain.geom_type) == {"Polygon"} == set(untagged.geom_type)
+
+
+def test_major_road_by_one_source_alone(city, tmp_path):
+    # Refine off: the network's own keys.
+    city = replace(city, streets=replace(city.streets, refine=False))
+    network = refined_network()
+    by_imip = streets.build(city, *network, tmp_path / "a").set_index(
+        "source_record_ref"
+    )
+    # IMIP's lines decide alone: 1-2 and 2-3 are on the arterial; 5-6 (OSM's trunk) is
+    # by a collector, so it is not major.
+    assert by_imip["major_road"].to_dict() == {
+        "1-2": 1.0,
+        "2-3": 1.0,
+        "5-6": 0.0,
+        "7-8": 0.0,
+    }
+    by_osm = streets.build(
+        replace(city, road_hierarchy=None), *network, tmp_path / "b"
+    ).set_index("source_record_ref")
+    # Without the hierarchy, OpenStreetMap's class: only the trunk.
+    assert by_osm["major_road"].to_dict() == {
+        "1-2": 0.0,
+        "2-3": 0.0,
+        "5-6": 1.0,
+        "7-8": 0.0,
+    }
 
 
 def bike_lanes_of(rows: list[tuple], path: Path) -> BikeLanes:
@@ -1007,6 +1052,7 @@ def test_baseline_attributes_drop_only_the_empty_native_ones():
             "bands.use": ['["lanes"]'],
             "bands.dir": [None],
             "streetlights": [np.nan],
+            "major_road": [np.nan],
             "tree_coverage": [np.nan],
             "axis": [None],
             "width_m": [np.nan],
@@ -1019,6 +1065,7 @@ def test_baseline_attributes_drop_only_the_empty_native_ones():
         "bands.use",
         "bands.share",
         "streetlights",
+        "major_road",
         "tree_coverage",
         "network",
     }
@@ -1112,7 +1159,12 @@ def test_streets_are_optional(tmp_path):
             config["sources"].pop(name)
 
     preset = cities.from_yaml(write_city(tmp_path, "mexicali", drop))
-    assert (preset.streets, preset.street_lighting, preset.bike_lanes) == (None,) * 3
+    assert (
+        preset.streets,
+        preset.street_lighting,
+        preset.bike_lanes,
+        preset.road_hierarchy,
+    ) == (None,) * 4
 
 
 def test_existing_land_use_is_optional(tmp_path):
