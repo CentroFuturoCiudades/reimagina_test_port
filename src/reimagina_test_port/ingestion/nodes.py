@@ -153,8 +153,8 @@ RIGHT_OF_WAY_DECLARATION = table_schema(
             "str",
             name="network",
             nullable=True,
-            description="Its edges of the street network, as JSON: {\"edges\": [[from, to, "
-            "length_m], ...], \"nodes\": [[id, lon, lat], ...]} (EPSG:4326). A scenario's "
+            description='Its edges of the street network, as JSON: {"edges": [[from, to, '
+            'length_m], ...], "nodes": [[id, lon, lat], ...]} (EPSG:4326). A scenario\'s '
             "road network is built from them.",
             metadata={"unit": None},
         ),

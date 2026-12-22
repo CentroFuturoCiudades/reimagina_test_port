@@ -1236,7 +1236,11 @@ def test_network_attribute_has_each_streets_edges_with_their_lengths():
     )
     nodes[["x", "y"]] = nodes[["x", "y"]] + [500000.0, 3600000.0]
     edges = pd.DataFrame(
-        {"from": [1, 3, 2, 4], "to": [2, 2, 3, 3], "distance": [130.5, 90.0, 95.0, 80.0]}
+        {
+            "from": [1, 3, 2, 4],
+            "to": [2, 2, 3, 3],
+            "distance": [130.5, 90.0, 95.0, 80.0],
+        }
     )
     keys = pd.Series(["1-2", "dual:2-3|3-4", "9-10"])
     got = streets.network_attribute(keys, nodes, edges, "EPSG:32611")

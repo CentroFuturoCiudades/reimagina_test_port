@@ -182,7 +182,9 @@ def network_attribute(
     }
     out = []
     for key in keys:
-        parts = key.removeprefix("dual:").split("|") if key.startswith("dual:") else [key]
+        parts = (
+            key.removeprefix("dual:").split("|") if key.startswith("dual:") else [key]
+        )
         street_edges, street_nodes = [], {}
         for part in parts:
             lo, hi = (int(n) for n in part.split("-"))
