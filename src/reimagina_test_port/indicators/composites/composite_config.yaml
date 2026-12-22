@@ -347,14 +347,17 @@ trees:
             children:
               # ULI major_roads: metres of major road within 500 m of the block
               # (the ULI work sheet's radius; the delivered column is named 300 m),
-              # fewer is better: 0 m scores 100 and 4 km or more 0 (team decision,
-              # Dec 16: Carl's goalposts). Major roads: OpenStreetMap's down to
-              # tertiary (right_of_way major_road, ingestion/streets.py).
+              # fewer is better: 0 m scores 100 and 8 km or more 0. Carl's goalposts
+              # are 0 to 4 km at 300 m (uli_0_100_scale_and_weights_en.md: none to
+              # about the region's 95th percentile); at 500 m that percentile is
+              # about 8 km (OpenStreetMap down to tertiary, 1,500 manzanas, 22 Dec
+              # 2026: 4 km would score 0 on 39% of them). Major roads: OpenStreetMap's
+              # down to tertiary (right_of_way major_road, ingestion/streets.py).
               - name: major_roads
                 source: streets
                 variable: major_road_length_500m
                 polarity: negative
-                goalposts: {min: 0, max: 4000}
+                goalposts: {min: 0, max: 8000}
 
       # -- Built environment ----------------------------------------------------
       - name: built_environment
