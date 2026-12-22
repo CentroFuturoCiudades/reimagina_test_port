@@ -172,6 +172,75 @@ def test_splitting_a_curved_street_keeps_its_length(end_y):
     assert distance(nodes, edges, middle, 2) == pytest.approx(150, abs=0.5)
 
 
+def curved(length: float = 260.0) -> list[tuple]:
+    """The L with street 1 bulging 60 m south of the straight line between its nodes:
+    its axis, short of both crossings."""
+    rows = stored()
+    network = json.loads(rows[0][1])
+    network["edges"] = [[1, 2, length]]
+    line = axis((4.0, -4.0), (50.0, -60.0), (150.0, -60.0), (196.0, -4.0))
+    rows[0] = ("s0", json.dumps(network), line, False, line)
+    return rows
+
+
+@pytest.mark.parametrize("end_y", [-60.0, -63.0])
+def test_a_street_ending_on_the_axis_of_a_curved_street_joins_it_there(end_y):
+    # From the south to the middle of the curve, or 3 m short of it: 60 m from the
+    # straight line between the nodes.
+    rows = [*curved(), drawn("new", (100.0, -160.0), (100.0, end_y))]
+    nodes, edges, _ = street_network.build(rows)
+    south = node_at(nodes, 100, -160)
+    middle = node_at(nodes, 100, -60)
+    assert distance(nodes, edges, south, middle) == pytest.approx(100, abs=0.5)
+    assert distance(nodes, edges, middle, 1) == pytest.approx(130, abs=0.5)
+    assert distance(nodes, edges, middle, 2) == pytest.approx(130, abs=0.5)
+
+
+def test_a_street_inside_a_curve_joins_the_curve_and_not_the_straight_line():
+    # From inside the block across the straight line to the curve: no shortcut at y = 0.
+    rows = [*curved(), drawn("new", (100.0, 100.0), (100.0, -60.0))]
+    nodes, edges, _ = street_network.build(rows)
+    inside = node_at(nodes, 100, 100)
+    assert distance(nodes, edges, inside, 1) == pytest.approx(160 + 130, abs=0.5)
+
+
+def test_a_street_on_the_axis_of_a_divided_road_joins_it():
+    # Two carriageways 24 m apart drawn as one street: its axis is 12 m from both.
+    road = rows(
+        {1: (0, -12), 2: (200, -12), 3: (0, 12), 4: (200, 12)}, [(1, 2), (3, 4)]
+    )
+    network = [json.loads(r[1]) for r in road]
+    both = {k: network[0][k] + network[1][k] for k in ("edges", "nodes")}
+    line = axis((4.0, 0.0), (196.0, 0.0))
+    dual = ("dual", json.dumps(both), line, False, line)
+    nodes, edges, _ = street_network.build(
+        [dual, drawn("new", (100.0, -1.0), (180.0, -5.0), (181.0, -6.0))]
+    )
+    end = node_at(nodes, 100, 0)
+    assert distance(nodes, edges, end, 1) == pytest.approx(100, abs=1)
+    assert distance(nodes, edges, end, 3) == pytest.approx(100, abs=1)
+
+
+def test_an_axis_that_is_not_the_edges_own_is_not_followed():
+    # The axis goes 60 m away but the edge is 200 m, straight: they do not match.
+    rows = [*curved(length=200.0), drawn("new", (100.0, 100.0), (100.0, 0.0))]
+    nodes, edges, _ = street_network.build(rows)
+    assert distance(nodes, edges, node_at(nodes, 100, 0), 1) == pytest.approx(
+        100, abs=0.5
+    )
+
+
+def test_a_gate_joins_an_edge_a_drawn_street_split_on_its_curve():
+    # The gate joins a street inside (y = 40) and the curve, already split by a street.
+    inside = rows({5: (100, 40), 6: (100, 100)}, [(5, 6)])
+    streets_in = [*curved(), *[(f"in{r[0]}", *r[1:]) for r in inside]]
+    streets_in.append(drawn("new", (100.0, -160.0), (100.0, -60.0)))
+    gate = ("g", *lonlat(100, 20), outline(0, 20, 200, 300))
+    nodes, edges, report = street_network.build(streets_in, [gate])
+    assert report["gates"] == 1
+    assert joined(nodes, edges, 5, 1)
+
+
 def test_a_street_further_than_the_tolerance_stays_apart():
     rows = [*stored(), ("new", None, axis((0.0, 0.0), (100.0, 190.0)), True, None)]
     nodes, edges, _ = street_network.build(rows)
