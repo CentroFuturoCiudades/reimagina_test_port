@@ -14,7 +14,7 @@ READERS = {
     "reimagina_scenario_blocks": {"blocks"},
     "reimagina_scenario_pois": {"pois"},
     "reimagina_scenario_rights_of_way": {"rights_of_way"},
-    "reimagina_road_network": {"network"},
+    "reimagina_road_network": {"network", "rights_of_way", "accesses"},
 }
 INGESTION = ("reimagina_baseline", "reimagina_street_network")
 
@@ -98,6 +98,10 @@ def test_revisions_change_only_with_their_group():
     }
     assert changed(catalog=(5, "2026-12-02", 4)) == {"pois_revision"}
     assert changed(network_uri="az://m.h5") == {"network_revision"}
+    # An access, or the neighborhood it belongs to, changes the road network.
+    for element_type in ("gate", "neighborhood"):
+        added = (element_type, "f", 1, "2026-12-02", 0, "2026-12-02")
+        assert changed(states=[*states, added]) == {"accesses_revision"}
 
 
 def test_revisions_table_round_trips():

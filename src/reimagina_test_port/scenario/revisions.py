@@ -47,6 +47,7 @@ GROUPS = (
     "blocks",  # block elements and their attributes
     "pois",  # amenities, establishments, transit stops and poi_catalog
     "rights_of_way",  # streets
+    "accesses",  # gates and the neighborhoods they belong to
     "network",  # the project's road network H5
 )
 # Element types -> the group their element_state and attribute rows belong to.
@@ -58,19 +59,24 @@ ELEMENT_GROUPS = {
     "bus_stop": ("pois", "pois"),
     "station": ("pois", "pois"),
     "right_of_way": ("rights_of_way", "rights_of_way"),
+    "gate": ("accesses", "accesses"),
+    "neighborhood": ("accesses", "accesses"),
 }
+
+# The road network is built from the streets and the gates, or read from the H5.
+_ROAD_NETWORK = {"network", "rights_of_way", "accesses"}
 
 _READERS = {
     "reimagina_scenario_lot_geometry": {"lots"},
     "reimagina_scenario_lot_attributes": {"lot_attributes"},
     "reimagina_scenario_blocks": {"blocks"},
     "reimagina_scenario_pois": {"pois"},
-    "reimagina_road_network": {"network"},
+    "reimagina_road_network": _ROAD_NETWORK,
     "reimagina_scenario_rights_of_way": {"rights_of_way"},
 }
 _LOTS = {"lots", "lot_attributes"}
 _BUILT_FORM = _LOTS | {"blocks"}
-_ENTRIES = {"lots", "network"}
+_ENTRIES = {"lots"} | _ROAD_NETWORK
 _DISTANCES = _ENTRIES | {"pois"}
 _ALL = set(GROUPS)
 # Each node of the scenario graph -> the groups it depends on, its own reads and
@@ -87,21 +93,21 @@ NODE_GROUPS: dict[str, frozenset[str]] = {
         "reimagina_land_use": _BUILT_FORM,
         "reimagina_lot_entries": _ENTRIES,
         "reimagina_nearest_poi_distance": _DISTANCES,
-        "reimagina_accessibility": _BUILT_FORM | {"pois", "network"},
+        "reimagina_accessibility": _BUILT_FORM | {"pois"} | _ROAD_NETWORK,
         "reimagina_poi_diversity": _BUILT_FORM | _DISTANCES,
         "reimagina_population_access": _BUILT_FORM | _DISTANCES,
         "reimagina_access_scores": _BUILT_FORM | _DISTANCES,
         "reimagina_walkability": _BUILT_FORM | _DISTANCES,
         "reimagina_public_space": _BUILT_FORM | _DISTANCES,
-        "reimagina_streets": {"blocks", "rights_of_way", "network"},
+        "reimagina_streets": {"blocks"} | _ROAD_NETWORK,
         "reimagina_scenario_indicators": _BUILT_FORM,
         "reimagina_scenario_land_use": _BUILT_FORM,
-        "reimagina_scenario_accessibility": _BUILT_FORM | {"pois", "network"},
+        "reimagina_scenario_accessibility": _BUILT_FORM | {"pois"} | _ROAD_NETWORK,
         "reimagina_scenario_poi_diversity": _BUILT_FORM | _DISTANCES,
         "reimagina_scenario_population_access": _BUILT_FORM | _DISTANCES,
         "reimagina_scenario_walkability": _BUILT_FORM | _DISTANCES,
         "reimagina_scenario_public_space": _BUILT_FORM | _DISTANCES,
-        "reimagina_scenario_streets": {"blocks", "rights_of_way", "network"},
+        "reimagina_scenario_streets": {"blocks"} | _ROAD_NETWORK,
         # Every composite, and so every group.
         "reimagina_scenario_composites": _ALL,
         "reimagina_scenario_write": _ALL,
@@ -338,7 +344,7 @@ def revisions_metric(parameters_type: type[MetricParameters]):
         origins=(DATABASE,),
         description=(
             "The revision of each group of a scenario's data (lots, lot "
-            "attributes, blocks, POIs, rights of way, road network): pass them, "
+            "attributes, blocks, POIs, rights of way, accesses, road network): pass them, "
             "with scenario_id, to reimagina_scenario_write, so Lyra computes "
             "again only what depends on a group that changed."
         ),

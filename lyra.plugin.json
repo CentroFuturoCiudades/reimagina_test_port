@@ -435,6 +435,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -465,6 +471,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -475,7 +487,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -1313,6 +1325,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -1343,6 +1361,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -1353,7 +1377,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -3028,6 +3052,18 @@
               "description": "The corridor it is part of (the streets of its name joined at junctions), as JSON: {\"id\": ..., \"name\": ...}, the id the same for all its streets; only with sources.streets.params.geometry: osm2streets_native.",
               "dtype": "string[pyarrow]",
               "name": "corridor",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "Its edges of the street network, as JSON: {\"edges\": [[from, to, length_m], ...], \"nodes\": [[id, lon, lat], ...]} (EPSG:4326). A scenario's road network is built from them.",
+              "dtype": "string[pyarrow]",
+              "name": "network",
               "nullable": true,
               "parameters": {
                 "storage": "pyarrow"
@@ -5914,6 +5950,18 @@
                     },
                     "unique": false,
                     "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "network",
+                    "dtype": "string[pyarrow]",
+                    "name": "network",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
                   }
                 ],
                 "geometry": "geometry",
@@ -6109,6 +6157,18 @@
                       "description": "corridor",
                       "dtype": "string[pyarrow]",
                       "name": "corridor",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "network",
+                      "dtype": "string[pyarrow]",
+                      "name": "network",
                       "nullable": true,
                       "parameters": {
                         "storage": "pyarrow"
@@ -6884,6 +6944,18 @@
               "description": "The corridor it is part of (the streets of its name joined at junctions), as JSON: {\"id\": ..., \"name\": ...}, the id the same for all its streets; only with sources.streets.params.geometry: osm2streets_native.",
               "dtype": "string[pyarrow]",
               "name": "corridor",
+              "nullable": true,
+              "parameters": {
+                "storage": "pyarrow"
+              },
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "Its edges of the street network, as JSON: {\"edges\": [[from, to, length_m], ...], \"nodes\": [[id, lon, lat], ...]} (EPSG:4326). A scenario's road network is built from them.",
+              "dtype": "string[pyarrow]",
+              "name": "network",
               "nullable": true,
               "parameters": {
                 "storage": "pyarrow"
@@ -10490,6 +10562,18 @@
                     },
                     "unique": false,
                     "unit": null
+                  },
+                  {
+                    "checks": [],
+                    "description": "network",
+                    "dtype": "string[pyarrow]",
+                    "name": "network",
+                    "nullable": true,
+                    "parameters": {
+                      "storage": "pyarrow"
+                    },
+                    "unique": false,
+                    "unit": null
                   }
                 ],
                 "geometry": "geometry",
@@ -10685,6 +10769,18 @@
                       "description": "corridor",
                       "dtype": "string[pyarrow]",
                       "name": "corridor",
+                      "nullable": true,
+                      "parameters": {
+                        "storage": "pyarrow"
+                      },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "network",
+                      "dtype": "string[pyarrow]",
+                      "name": "network",
                       "nullable": true,
                       "parameters": {
                         "storage": "pyarrow"
@@ -11265,6 +11361,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -11295,6 +11397,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -11305,7 +11413,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -11519,6 +11627,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -11565,7 +11679,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPoisRightsOfWay",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -11731,6 +11845,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -11761,6 +11881,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -11771,7 +11897,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -11957,6 +12083,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -11987,6 +12119,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -11997,7 +12135,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -12163,6 +12301,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -12193,6 +12337,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -12203,7 +12353,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -12369,6 +12519,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -12399,6 +12555,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -12409,7 +12571,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -12615,6 +12777,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -12645,6 +12813,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -12655,7 +12829,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -12944,6 +13118,12 @@
         "additionalProperties": false,
         "description": "The graph's parameters, plus the user's domain weights.",
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -13152,6 +13332,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -13182,6 +13368,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -13192,7 +13384,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -13406,6 +13598,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -13452,7 +13650,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPoisRightsOfWay",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -13602,6 +13800,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -13632,6 +13836,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -13642,7 +13852,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -13792,6 +14002,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -13820,7 +14036,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksNetworkRightsOfWay",
+        "title": "ScenarioParametersAccessesBlocksNetworkRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -13980,6 +14196,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -14010,6 +14232,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -14020,7 +14248,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -14170,6 +14398,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -14200,6 +14434,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -14210,7 +14450,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -14376,6 +14616,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -14422,7 +14668,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPoisRightsOfWay",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -14620,6 +14866,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -14650,6 +14902,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -14660,7 +14918,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -14810,6 +15068,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -14840,6 +15104,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -14850,7 +15120,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -15594,6 +15864,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "lots_revision": {
             "description": "Revision of the scenario's lots (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -15606,6 +15882,12 @@
             "title": "Network Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -15616,7 +15898,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersLotsNetwork",
+        "title": "ScenarioParametersAccessesLotsNetworkRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -15868,6 +16150,12 @@
         "additionalProperties": false,
         "description": "The source's parameter, plus the poi_catalog types to measure.",
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "lots_revision": {
             "description": "Revision of the scenario's lots (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -15919,6 +16207,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -15929,7 +16223,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersLotsNetworkPoisPoiTypes",
+        "title": "ScenarioParametersAccessesLotsNetworkPoisRightsOfWayPoiTypes",
         "type": "object"
       },
       "primary_input": null,
@@ -16269,6 +16563,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -16299,6 +16599,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -16309,7 +16615,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -17392,6 +17698,12 @@
         "additionalProperties": false,
         "description": "The source's parameter, plus the poi_catalog types to measure.",
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -17455,6 +17767,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -17465,7 +17783,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPoisPoiTypes",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWayPoiTypes",
         "type": "object"
       },
       "primary_input": null,
@@ -17625,6 +17943,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -17655,6 +17979,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -17665,7 +17995,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -17675,7 +18005,7 @@
     },
     {
       "code_revision": "1",
-      "description": "Acquire the road network H5 of the scenario's project (projects.road_network_uri) as node and edge tables.",
+      "description": "Build the scenario's road network, as node and edge tables, from its streets (right_of_way): the edges each stores (network), plus the streets a fork added or moved, sewn to them by their axis. A baseline whose streets store none (older) falls back to the H5 of its project (projects.road_network_uri).",
       "granularity": "full",
       "inputs": {},
       "kind": "metric",
@@ -17780,10 +18110,22 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "network_revision": {
             "description": "Revision of the scenario's network (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
             "title": "Network Revision",
+            "type": "string"
+          },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
             "type": "string"
           },
           "scenario_id": {
@@ -17796,7 +18138,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersNetwork",
+        "title": "ScenarioParametersAccessesNetworkRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -18093,6 +18435,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -18148,6 +18496,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -18158,7 +18512,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "WriteParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "WriteParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -18450,6 +18804,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -18521,7 +18881,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "WriteParametersBlocksLotAttributesLotsNetworkPoisRightsOfWay",
+        "title": "WriteParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -19147,6 +19507,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -19202,6 +19568,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -19212,7 +19584,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "WriteParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "WriteParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -19472,6 +19844,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -19560,6 +19938,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -19570,7 +19954,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "PopulationAccessWriteParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "PopulationAccessWriteParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -19657,6 +20041,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -19712,6 +20102,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -19722,7 +20118,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "WriteParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "WriteParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -19732,7 +20128,7 @@
     },
     {
       "code_revision": "1",
-      "description": "The revision of each group of a scenario's data (lots, lot attributes, blocks, POIs, rights of way, road network): pass them, with scenario_id, to reimagina_scenario_write, so Lyra computes again only what depends on a group that changed.",
+      "description": "The revision of each group of a scenario's data (lots, lot attributes, blocks, POIs, rights of way, accesses, road network): pass them, with scenario_id, to reimagina_scenario_write, so Lyra computes again only what depends on a group that changed.",
       "granularity": "full",
       "inputs": {},
       "kind": "metric",
@@ -19999,6 +20395,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -20052,7 +20454,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "WriteParametersBlocksNetworkRightsOfWay",
+        "title": "WriteParametersAccessesBlocksNetworkRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -20139,6 +20541,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -20194,6 +20602,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -20204,7 +20618,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "WriteParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "WriteParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -20339,6 +20753,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -20410,7 +20830,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "WriteParametersBlocksLotAttributesLotsNetworkPoisRightsOfWay",
+        "title": "WriteParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -21290,6 +21710,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -21318,7 +21744,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksNetworkRightsOfWay",
+        "title": "ScenarioParametersAccessesBlocksNetworkRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -21482,6 +21908,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "accesses_revision": {
+            "description": "Revision of the scenario's accesses (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Accesses Revision",
+            "type": "string"
+          },
           "blocks_revision": {
             "description": "Revision of the scenario's blocks (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
             "minLength": 1,
@@ -21512,6 +21944,12 @@
             "title": "Pois Revision",
             "type": "string"
           },
+          "rights_of_way_revision": {
+            "description": "Revision of the scenario's rights of way (reimagina_scenario_revisions): Lyra reuses results computed with the same revision. Left out, everything that depends on it is computed again.",
+            "minLength": 1,
+            "title": "Rights Of Way Revision",
+            "type": "string"
+          },
           "scenario_id": {
             "description": "Reimagina scenario UUID.",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
@@ -21522,7 +21960,7 @@
         "required": [
           "scenario_id"
         ],
-        "title": "ScenarioParametersBlocksLotAttributesLotsNetworkPois",
+        "title": "ScenarioParametersAccessesBlocksLotAttributesLotsNetworkPoisRightsOfWay",
         "type": "object"
       },
       "primary_input": null,
@@ -22693,6 +23131,18 @@
                 "description": "corridor",
                 "dtype": "string[pyarrow]",
                 "name": "corridor",
+                "nullable": true,
+                "parameters": {
+                  "storage": "pyarrow"
+                },
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "network",
+                "dtype": "string[pyarrow]",
+                "name": "network",
                 "nullable": true,
                 "parameters": {
                   "storage": "pyarrow"

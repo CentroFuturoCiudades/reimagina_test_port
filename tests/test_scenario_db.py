@@ -5,6 +5,7 @@ test creates and drops its own. See docs/verification.md for the container.
 """
 
 import importlib.util
+import json
 import logging
 import os
 import time
@@ -1639,7 +1640,10 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
                 ).fetchall()
             )
 
-    assert stored(street["id"].iloc[0]) == {
+    got = stored(street["id"].iloc[0])
+    # Its edges of the street network (ingestion.streets.network_attribute).
+    assert json.loads(got.pop("network"))["edges"] == [[1, 2, 100.0]]
+    assert got == {
         "bands.use": '["sidewalk", "protected_bike_lane", "lanes", "sidewalk"]',
         "bands.share": "[20, 10, 50, 20]",
         "streetlights": "50",
@@ -2695,6 +2699,126 @@ def test_the_plan_job_records_the_hash_of_a_package_registered_without_it(
     )
     # Any other worker finds the package by that hash.
     assert package_cache.registered_uri(base.content_hash) == str(folder)
+
+
+def add_json_element(conn, scenario_id, element_id, element_type, wkt, attrs):
+    """An element (if new) with a state in ``scenario_id`` and JSON attributes."""
+    conn.execute(
+        "INSERT INTO elements VALUES (%s, NULL, %s, NULL, NULL, NULL) "
+        "ON CONFLICT DO NOTHING",
+        (element_id, element_type),
+    )
+    add_state(conn, scenario_id, element_id, wkt=wkt)
+    for key, value in attrs.items():
+        conn.execute(
+            "INSERT INTO element_state_attribute_value "
+            "(scenario_id, element_id, attribute_id, value_json) "
+            "SELECT %s, %s, id, %s::jsonb FROM attribute_catalog "
+            "WHERE element_type = %s AND key = %s",
+            (scenario_id, element_id, json.dumps(value), element_type, key),
+        )
+
+
+STREET = [f"c0000000-0000-0000-0000-00000000000{i}" for i in range(5)]
+LINE = "LINESTRING(0 0, 0.001 0)"
+
+
+def network_value(i: int) -> dict:
+    return {"edges": [[i, i + 1, 100.0]], "nodes": [[i, 0.0, 0.0], [i + 1, 0.001, 0.0]]}
+
+
+def axis_value(shift: float) -> dict:
+    return {"type": "LineString", "coordinates": [[0.0, shift], [0.001, shift]]}
+
+
+def test_street_network_reads_stored_and_own_axes(dsn):
+    with psycopg.connect(dsn) as conn:
+        conn.execute("SET search_path = reimagina_urbano, public")
+        conn.execute(
+            "INSERT INTO attribute_catalog (element_type, key, value_type) VALUES "
+            "('right_of_way', 'network', 'json'), ('right_of_way', 'axis', 'json'), "
+            "('right_of_way', 'width_m', 'json')"
+        )
+        for i in range(4):
+            add_json_element(
+                conn,
+                BASELINE,
+                STREET[i],
+                "right_of_way",
+                LINE,
+                {"network": network_value(i), "axis": axis_value(0.0)},
+            )
+        # Fork: street 0 only changes its width (the API copies its state), street 1
+        # moves its axis, street 2 is deleted, street 4 is new; street 3 is untouched.
+        add_json_element(conn, FORK, STREET[0], "right_of_way", LINE, {"width_m": 12})
+        add_json_element(
+            conn, FORK, STREET[1], "right_of_way", LINE, {"axis": axis_value(0.0005)}
+        )
+        add_state(conn, FORK, STREET[2], wkt=LINE, deleted=True)
+        add_json_element(
+            conn, FORK, STREET[4], "right_of_way", LINE, {"axis": axis_value(0.001)}
+        )
+    rows = scenario.read_street_network(FORK)
+    # The baseline's axis, whether or not the fork has one of its own.
+    base_axis = {row[0]: row[4] and json.loads(row[4]) for row in rows}
+    assert base_axis[STREET[1]] == axis_value(0.0)
+    assert base_axis[STREET[4]] is None
+    got = {
+        row[0]: (json.loads(row[1]) if row[1] else None, json.loads(row[2]), row[3])
+        for row in rows
+    }
+    assert set(got) == {STREET[0], STREET[1], STREET[3], STREET[4]}
+    # Kept as stored: the baseline's axis, not the fork's own.
+    assert got[STREET[0]] == (network_value(0), axis_value(0.0), False)
+    assert got[STREET[3]] == (network_value(3), axis_value(0.0), False)
+    # Sewn: an axis of the fork's own (the stored edges are read but not used).
+    assert got[STREET[1]] == (network_value(1), axis_value(0.0005), True)
+    assert got[STREET[4]] == (None, axis_value(0.001), True)
+    # The baseline's streets: all stored, none its own.
+    base = scenario.read_street_network(BASELINE)
+    assert len(base) == 4 and not any(row[3] for row in base)
+
+
+GATE = [f"d0000000-0000-0000-0000-00000000000{i}" for i in range(6)]
+
+
+def test_own_gates_are_the_new_or_moved_ones(dsn):
+    here, moved = "POINT(0.0005 0.0005)", "POINT(0.0005 0.0006)"  # ~11 m apart
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        # The schema's enum predates gate (test_catalog_upsert_needs_the_element_types).
+        conn.execute("ALTER TYPE reimagina_urbano.element_type ADD VALUE 'gate'")
+    with psycopg.connect(dsn) as conn:
+        conn.execute("SET search_path = reimagina_urbano, public")
+        conn.execute(
+            "INSERT INTO attribute_catalog (element_type, key, value_type) VALUES "
+            "('gate', 'open', 'json'), ('gate', 'source_id', 'json')"
+        )
+        for gate in GATE[:3]:
+            add_json_element(conn, BASELINE, gate, "gate", here, {"source_id": 1})
+        # 0: edited, not moved (the API copied its state): not new.
+        add_json_element(conn, FORK, GATE[0], "gate", here, {"source_id": 2})
+        # 1: moved; 2: moved, with open false (open is not read: a gate is open).
+        add_json_element(conn, FORK, GATE[1], "gate", moved, {})
+        add_json_element(conn, FORK, GATE[2], "gate", moved, {"open": False})
+        # 3, 4, 5: new.
+        add_json_element(conn, FORK, GATE[3], "gate", here, {})
+        add_json_element(conn, FORK, GATE[4], "gate", here, {"open": False})
+        add_json_element(conn, FORK, GATE[5], "gate", here, {"open": True})
+        # 3 belongs to an element with an outline, which only the baseline has.
+        parent = "b0000000-0000-0000-0000-0000000000ff"
+        outline = "POLYGON((0 0, 0.001 0, 0.001 0.001, 0 0.001, 0 0))"
+        add_json_element(conn, BASELINE, parent, "block", outline, {})
+        conn.execute(
+            "UPDATE elements SET parent_element_id = %s WHERE id = %s",
+            (parent, GATE[3]),
+        )
+    got = {row[0]: row[1:] for row in scenario.read_own_gates(FORK)}
+    assert set(got) == set(GATE[1:])
+    lon, lat, without_parent = got[GATE[1]]
+    assert (lon, lat) == pytest.approx((0.0005, 0.0006))
+    assert without_parent is None
+    assert json.loads(got[GATE[3]][2])["type"] == "Polygon"
+    assert scenario.read_own_gates(BASELINE) == []
 
 
 # ------------------------------------------------------------ scenario updated_at

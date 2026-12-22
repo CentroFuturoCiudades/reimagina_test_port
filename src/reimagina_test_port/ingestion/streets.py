@@ -73,6 +73,7 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pyproj
 import shapely
 import shapely.ops
 
@@ -104,6 +105,9 @@ ATTRIBUTES = {
     "width_m": "number",
     # Only with ``geometry: osm2streets_native``.
     "corridor": "json",
+    # Its edges of the street network, so the scenario's network is built from the
+    # database (see ``network_attribute``).
+    "network": "json",
 }
 PROFILES = {
     None: (["sidewalk", "lanes", "sidewalk"], [20, 60, 20]),
@@ -146,6 +150,60 @@ def network_streets(
         lines[present] = own[present]
     keys = keep["lo"].astype(str) + "-" + keep["hi"].astype(str)
     return gpd.GeoSeries(lines, index=pd.Index(keys.to_numpy(), name="key"), crs=crs)
+
+
+def network_attribute(
+    keys: pd.Series, nodes: pd.DataFrame, edges: pd.DataFrame, crs: str
+) -> pd.Series:
+    """Each street's edges of the street network, as the ``network`` attribute: JSON
+    ``{"edges": [[from, to, length_m], ...], "nodes": [[id, lon, lat], ...]}``.
+
+    ``keys`` are the streets' ``source_record_ref``: ``<lower id>-<higher id>``, or
+    ``dual:<a>-<b>|<c>-<d>...`` for a merged divided road (one street, several edges).
+    ``length_m`` is the edge's length along the way, as the network measures it, and
+    the nodes' coordinates are EPSG:4326 to 1e-7 (a centimetre): the network is built
+    again from these (``reimagina_road_network``), whatever the city's CRS."""
+    a, b = edges["from"].astype("int64"), edges["to"].astype("int64")
+    pairs = pd.DataFrame(
+        {
+            "lo": np.minimum(a, b).to_numpy(),
+            "hi": np.maximum(a, b).to_numpy(),
+            "length": edges["distance"].astype("float64").to_numpy(),
+        }
+    )
+    length = pairs.groupby(["lo", "hi"])["length"].min().to_dict()
+    ids = nodes["id"].astype("int64").to_numpy()
+    lon, lat = pyproj.Transformer.from_crs(crs, 4326, always_xy=True).transform(
+        nodes["x"].to_numpy(), nodes["y"].to_numpy()
+    )
+    at = {
+        int(i): [round(float(x), 7), round(float(y), 7)]
+        for i, x, y in zip(ids, lon, lat, strict=True)
+    }
+    out = []
+    for key in keys:
+        parts = (
+            key.removeprefix("dual:").split("|") if key.startswith("dual:") else [key]
+        )
+        street_edges, street_nodes = [], {}
+        for part in parts:
+            lo, hi = (int(n) for n in part.split("-"))
+            if (lo, hi) not in length or lo not in at or hi not in at:
+                continue
+            street_edges.append([lo, hi, round(length[lo, hi], 2)])
+            street_nodes[lo], street_nodes[hi] = at[lo], at[hi]
+        out.append(
+            json.dumps(
+                {
+                    "edges": street_edges,
+                    "nodes": [[i, *xy] for i, xy in street_nodes.items()],
+                },
+                separators=(",", ":"),
+            )
+            if street_edges
+            else None
+        )
+    return pd.Series(out, index=keys.index, dtype=object)
 
 
 def streetlights(

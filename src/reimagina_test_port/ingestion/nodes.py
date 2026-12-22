@@ -149,6 +149,15 @@ RIGHT_OF_WAY_DECLARATION = table_schema(
             "osm2streets_native.",
             metadata={"unit": None},
         ),
+        pa.Column(
+            "str",
+            name="network",
+            nullable=True,
+            description='Its edges of the street network, as JSON: {"edges": [[from, to, '
+            'length_m], ...], "nodes": [[id, lon, lat], ...]} (EPSG:4326). A scenario\'s '
+            "road network is built from them.",
+            metadata={"unit": None},
+        ),
     ],
     geometry="geometry",
 )
@@ -378,6 +387,9 @@ def baseline_streets(
         crs=city.target_crs,
     )
     table = streets.build(city, nodes, edges, context.temp_dir)
+    table["network"] = streets.network_attribute(
+        table["source_record_ref"], nodes, edges, city.target_crs
+    )
     junctions = table.attrs.pop("junctions", None)
     if not isinstance(junctions, gpd.GeoDataFrame):
         junctions = streets.empty_junctions()
@@ -554,6 +566,8 @@ BASELINE_ATTRIBUTES = {
         "axis": "json",
         "width_m": "number",
         "corridor": "json",
+        # Its edges of the street network: a scenario's road network is built from them.
+        "network": "json",
     },
     "junction": {"arms": "json", "kind": "text"},
     # Public transport stops (ingestion/transit.py).

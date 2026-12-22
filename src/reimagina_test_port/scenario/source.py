@@ -167,6 +167,80 @@ _ROAD_NETWORK_QUERY = sql.SQL(
     "WHERE s.id = %s::uuid AND s.deleted_at IS NULL"
 ).format(**_TABLES)
 
+# read_street_network's query: the present streets' ``network`` and ``axis``, each the
+# scenario's own value or else the baseline's, whether the axis is the scenario's own
+# (a fork stores a value only where it differs from its baseline's; a baseline's
+# values are the network, none is its own) and the baseline's axis, to tell a moved
+# street from one whose axis only changed by a rounding.
+_STREET_NETWORK_QUERY = sql.SQL(
+    """
+    WITH value AS (
+        SELECT v.element_id, ac.key, v.value_json::text AS value,
+               (%(baseline)s::uuid IS NOT NULL
+                AND v.scenario_id = %(scenario)s::uuid) AS own
+        FROM {element_state_attribute_value} v
+        JOIN {attribute_catalog} ac ON ac.id = v.attribute_id
+        WHERE v.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
+          AND ac.element_type::text = 'right_of_way'
+          AND ac.key IN ('network', 'axis')
+    ),
+    state AS (
+        SELECT DISTINCT ON (es.element_id) es.element_id, es.deleted_at
+        FROM {element_state} es
+        WHERE es.scenario_id IN (%(scenario)s::uuid, %(baseline)s::uuid)
+          AND es.element_id IN (SELECT element_id FROM value)
+        ORDER BY es.element_id, (es.scenario_id = %(scenario)s::uuid) DESC
+    )
+    SELECT st.element_id::text,
+           coalesce(max(v.value) FILTER (WHERE v.key = 'network' AND v.own),
+                    max(v.value) FILTER (WHERE v.key = 'network' AND NOT v.own)),
+           coalesce(max(v.value) FILTER (WHERE v.key = 'axis' AND v.own),
+                    max(v.value) FILTER (WHERE v.key = 'axis' AND NOT v.own)),
+           bool_or(v.own) FILTER (WHERE v.key = 'axis'),
+           max(v.value) FILTER (WHERE v.key = 'axis' AND NOT v.own)
+    FROM state st
+    JOIN {elements} e ON e.id = st.element_id
+    JOIN value v ON v.element_id = st.element_id
+    WHERE st.deleted_at IS NULL AND e.deleted_at IS NULL
+    GROUP BY st.element_id
+    """
+).format(**_TABLES)
+
+# The accesses (``gate``) a fork added or moved. A fork holds a state row for any gate
+# it edited (the API copies the baseline's on any edit), so a gate counts only if the
+# baseline has none for it or the fork's is more than ``GATE_MOVED_M`` away. A gate
+# that exists is open. A baseline's own gates are not read: its streets already reach
+# them. Each comes with the outline of its fraccionamiento (the parent, as the fork sees
+# it, GeoJSON), or none if it has no parent: that gate joins nothing.
+GATE_MOVED_M = 0.5
+_OWN_GATES_QUERY = sql.SQL(
+    """
+    SELECT es.element_id::text,
+           ST_X(ST_PointOnSurface(es.geometry)), ST_Y(ST_PointOnSurface(es.geometry)),
+           ST_AsGeoJSON(coalesce(pst.geometry, pbase.geometry))
+    FROM {element_state} es
+    JOIN {elements} e ON e.id = es.element_id
+    LEFT JOIN {element_state} pst
+           ON pst.scenario_id = es.scenario_id
+          AND pst.element_id = coalesce(es.parent_element_id, e.parent_element_id)
+          AND pst.deleted_at IS NULL
+    LEFT JOIN {element_state} pbase
+           ON pbase.scenario_id = %(baseline)s::uuid
+          AND pbase.element_id = coalesce(es.parent_element_id, e.parent_element_id)
+          AND pbase.deleted_at IS NULL AND pst.element_id IS NULL
+    LEFT JOIN {element_state} base
+           ON base.scenario_id = %(baseline)s::uuid AND base.element_id = es.element_id
+    WHERE es.scenario_id = %(scenario)s::uuid
+      AND %(baseline)s::uuid IS NOT NULL
+      AND e.type::text = 'gate'
+      AND es.deleted_at IS NULL AND e.deleted_at IS NULL
+      AND es.geometry IS NOT NULL
+      AND (base.element_id IS NULL OR base.geometry IS NULL
+           OR NOT ST_DWithin(es.geometry::geography, base.geometry::geography,
+                             %(moved_m)s))
+    """
+).format(**_TABLES)
+
 _BASELINE_QUERY = sql.SQL(
     "SELECT parent_scenario_id::text FROM {scenarios} "
     "WHERE id = %s::uuid AND deleted_at IS NULL"
@@ -368,6 +442,36 @@ def read_road_network_uri(scenario_id: str) -> str | None:
         cur.execute(_ROAD_NETWORK_QUERY, (scenario_id,))
         row = cur.fetchone()
     return None if row is None else row[0]
+
+
+def read_street_network(
+    scenario_id: str,
+) -> list[tuple[str, str | None, str | None, bool | None, str | None]]:
+    """The scenario's present streets as ``(id, network, axis, axis_is_own,
+    baseline_axis)``: the JSON text of their ``network`` and ``axis`` values, whether
+    the axis is the scenario's own and the baseline's axis (see
+    ``scenario.street_network``). Empty when no street has either: an older
+    baseline."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        baseline = baseline_id(cur, scenario_id)
+        cur.execute(
+            _STREET_NETWORK_QUERY, {"scenario": scenario_id, "baseline": baseline}
+        )
+        return cur.fetchall()
+
+
+def read_own_gates(
+    scenario_id: str,
+) -> list[tuple[str, float, float, str | None]]:
+    """The accesses the scenario added or moved, as ``(id, lon, lat, outline)``: the
+    outline of the gate's fraccionamiento (GeoJSON), ``None`` without one."""
+    with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
+        baseline = baseline_id(cur, scenario_id)
+        cur.execute(
+            _OWN_GATES_QUERY,
+            {"scenario": scenario_id, "baseline": baseline, "moved_m": GATE_MOVED_M},
+        )
+        return cur.fetchall()
 
 
 def read_geometry(
