@@ -545,8 +545,16 @@ def sew(
 
 
 def _tags(edge: pd.Series) -> dict:
-    """``edge``'s OSM tags: what the pieces it is split into keep."""
-    return {tag: edge[tag] for tag in OSM_TAGS if tag in edge.index}
+    """``edge``'s OSM tags and ``detour``: what the pieces it is split into keep."""
+    return {tag: edge[tag] for tag in (*OSM_TAGS, "detour") if tag in edge.index}
+
+
+def _detour(edge: pd.Series) -> float:
+    """How much longer ``edge`` is than the straight line between its nodes, for an
+    edge that says so (``detour``): its pieces keep that proportion, so splitting a
+    curved street does not shorten it. 1 without it."""
+    detour = edge.get("detour", 1.0)
+    return float(detour) if pd.notna(detour) else 1.0
 
 
 def _split(
@@ -560,6 +568,7 @@ def _split(
     start, end = nodes.loc[edge["from"], ["x", "y"]], nodes.loc[edge["to"], ["x", "y"]]
     line = shapely.LineString([start.to_numpy(), end.to_numpy()])
     rows, previous, previous_at = [], edge["from"], 0.0
+    detour = _detour(edge)
     for position, node, distance in sorted(at):
         point = line.interpolate(position)
         nodes.loc[next_id] = [point.x, point.y]
@@ -567,7 +576,7 @@ def _split(
             {
                 "from": previous,
                 "to": next_id,
-                "length": position - previous_at,
+                "length": (position - previous_at) * detour,
                 **_tags(edge),
             }
         )
@@ -578,7 +587,7 @@ def _split(
         {
             "from": previous,
             "to": edge["to"],
-            "length": line.length - previous_at,
+            "length": (line.length - previous_at) * detour,
             **_tags(edge),
         }
     )
@@ -676,12 +685,18 @@ def bridge_pieces(
                 continue
             at = float(shapely.line_locate_point(segs[k], point))
             nodes.loc[next_id] = xy
+            detour = _detour(edge)
             rows += [
-                {"from": edge["from"], "to": next_id, "length": at, **_tags(edge)},
+                {
+                    "from": edge["from"],
+                    "to": next_id,
+                    "length": at * detour,
+                    **_tags(edge),
+                },
                 {
                     "from": next_id,
                     "to": edge["to"],
-                    "length": segs[k].length - at,
+                    "length": (segs[k].length - at) * detour,
                     **_tags(edge),
                 },
             ]

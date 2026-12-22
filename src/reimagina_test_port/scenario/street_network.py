@@ -9,9 +9,9 @@ coordinates (``ingestion.streets.network_attribute``). A scenario's network is:
   more than ``AXIS_MOVED_M`` from the baseline's),
   sewn to that network by geometry: an end within ``SNAP_M`` of a node is that node,
   else it hangs on the nearest edge within ``SPLIT_M`` (the edge is split there), and
-  the lines are noded where they cross. It is ``ingestion.network.merge_streets``
-  with nothing cut, so a street drawn in the app joins the network as a street of a
-  city loaded from OpenStreetMap does.
+  the lines are noded where they cross, each other and the network (``_join_drawn``).
+  Then ``ingestion.network.merge_streets`` with nothing cut. A split edge keeps its
+  length along the way, in proportion.
 
 A street without ``network`` and without an axis (an older baseline) has no edges. The
 street's polygon is never used: only its axis.
@@ -147,6 +147,11 @@ def build(
         metric_lines += connectors
         report["gates"] = len(connectors)
         report["gates_unmatched"] = len(gates) - len(connectors)
+    # The drawn streets only: an access's connector joins two streets, no other.
+    drawn = len(sewn)
+    if drawn and len(ids):
+        nodes, edges, joined = _join_drawn(nodes, edges, metric_lines[:drawn])
+        metric_lines = joined + metric_lines[drawn:]
     if metric_lines:
         lines = gpd.GeoSeries(metric_lines, crs=crs)
         before = len(edges)
@@ -163,6 +168,176 @@ def build(
         )
     node_table, edge_table = _tables(nodes, edges)
     return node_table, edge_table, report | {"pieces": pieces}
+
+
+def _join_drawn(
+    nodes: pd.DataFrame, edges: pd.DataFrame, lines: list[shapely.geometry.LineString]
+) -> tuple[pd.DataFrame, pd.DataFrame, list[shapely.geometry.LineString]]:
+    """Make the drawn ``lines`` (metric) share a point with what they meet, which
+    ``merge_streets`` alone does not: it nodes the lines only among themselves and
+    hangs only their loose ends on the network.
+
+    - An end within ``SPLIT_M`` of another drawn line, and no nearer to the network,
+      is moved onto it, and the line gets a vertex there: a point snapped onto a
+      segment by the editor is not exactly on it, so noding would miss it.
+    - The network's edges are split where a line crosses them, or has an end or a
+      vertex within ``SNAP_M``; a line passing within ``SNAP_M`` of a node goes
+      through it. The lines are cut at those points.
+
+    Returns the nodes, the edges (split ones keep their ``detour``) and the lines."""
+    nodes = nodes.copy()
+    start = nodes.loc[edges["from"], ["x", "y"]].to_numpy()
+    end = nodes.loc[edges["to"], ["x", "y"]].to_numpy()
+    segments = shapely.linestrings(np.stack([start, end], axis=1))
+    chord = shapely.length(segments)
+    detour = np.divide(
+        edges["length"].to_numpy(), chord, out=np.ones(len(edges)), where=chord > 0
+    )
+    edges = edges.assign(detour=detour)
+    tree = shapely.STRtree(segments)
+    lines = _join_ends(list(lines), tree, segments)
+
+    node_ids = nodes.index.to_numpy()
+    node_xy = nodes[["x", "y"]].to_numpy()
+    # Per line, the points it must go through: an existing node's id, or a cut
+    # ``(edge, position along it)`` that becomes a node below.
+    met: list[list] = [[] for _ in lines]
+    cuts: dict[int, list[float]] = {}
+    for k, line in enumerate(lines):
+        vertices = shapely.points(shapely.get_coordinates(line))
+        for i in tree.query(line, predicate="dwithin", distance=SNAP_M):
+            # Where they cross (or run along each other: the stretch's ends), and the
+            # line's vertices on the edge or within SNAP_M of it.
+            points = list(vertices[shapely.distance(vertices, segments[i]) <= SNAP_M])
+            for part in shapely.get_parts(line.intersection(segments[i])):
+                coords = shapely.get_coordinates(part)
+                if len(coords):
+                    points += list(shapely.points(coords[[0, -1]]))
+            for point in points:
+                at = float(segments[i].project(point))
+                if at < SNAP_M:
+                    met[k].append(int(edges["from"].iat[i]))
+                elif at > chord[i] - SNAP_M:
+                    met[k].append(int(edges["to"].iat[i]))
+                else:
+                    cuts.setdefault(int(i), []).append(at)
+                    met[k].append((int(i), at))
+        xmin, ymin, xmax, ymax = shapely.buffer(line, SNAP_M).bounds
+        near = np.flatnonzero(
+            (node_xy[:, 0] >= xmin)
+            & (node_xy[:, 0] <= xmax)
+            & (node_xy[:, 1] >= ymin)
+            & (node_xy[:, 1] <= ymax)
+        )
+        passed = shapely.distance(line, shapely.points(node_xy[near])) <= SNAP_M
+        met[k] += [int(n) for n in node_ids[near[passed]]]
+
+    # Split the crossed edges; cuts within SNAP_M of each other are one node.
+    next_id = max(sewing.NODE_ID_FLOOR, int(node_ids.max()) + 1)
+    cut_node: dict[tuple[int, float], int] = {}
+    rows = []
+    for i, positions in cuts.items():
+        edge = edges.iloc[i]
+        previous, previous_at, last = int(edge["from"]), 0.0, None
+        for at in sorted(set(positions)):
+            if last is None or at - previous_at >= SNAP_M:
+                point = segments[i].interpolate(at)
+                nodes.loc[next_id] = [point.x, point.y]
+                rows.append(
+                    {
+                        "from": previous,
+                        "to": next_id,
+                        "length": (at - previous_at) * detour[i],
+                        "detour": detour[i],
+                    }
+                )
+                previous, previous_at, last = next_id, at, next_id
+                next_id += 1
+            cut_node[(i, at)] = last
+        rows.append(
+            {
+                "from": previous,
+                "to": int(edge["to"]),
+                "length": (chord[i] - previous_at) * detour[i],
+                "detour": detour[i],
+            }
+        )
+    if rows:
+        edges = pd.concat(
+            [edges.drop(index=edges.index[list(cuts)]), pd.DataFrame(rows)],
+            ignore_index=True,
+        )
+    cut_lines = []
+    for line, points in zip(lines, met, strict=True):
+        ids = {p if isinstance(p, int) else cut_node[p] for p in points}
+        through = [tuple(nodes.loc[n, ["x", "y"]].to_numpy(float)) for n in ids]
+        cut_lines += _cut_line(line, through)
+    return nodes, edges, cut_lines
+
+
+def _join_ends(
+    lines: list[shapely.geometry.LineString],
+    tree: shapely.STRtree,
+    segments: np.ndarray,
+) -> list[shapely.geometry.LineString]:
+    """Move each line's end that reaches another drawn line onto it (see
+    ``_join_drawn``), inserting that point as a vertex of the other line."""
+    coords = [[tuple(c[:2]) for c in line.coords] for line in lines]
+    for k in range(len(coords)):
+        for end in (0, -1):
+            point = shapely.Point(coords[k][end])
+            others = [
+                (point.distance(shapely.LineString(c)), j)
+                for j, c in enumerate(coords)
+                if j != k
+            ]
+            if not others:
+                continue
+            distance, j = min(others)
+            network = tree.query_nearest(point, return_distance=True)[1]
+            if distance > SPLIT_M or (len(network) and network.min() < distance):
+                continue
+            other = shapely.LineString(coords[j])
+            at = other.project(point)
+            along = [other.project(shapely.Point(c)) for c in coords[j]]
+            vertex = int(np.argmin(np.abs(np.array(along) - at)))
+            if abs(along[vertex] - at) < SNAP_M:
+                coords[k][end] = coords[j][vertex]
+                continue
+            on = other.interpolate(at)
+            coords[j].insert(int(np.searchsorted(along, at)), (on.x, on.y))
+            coords[k][end] = (on.x, on.y)
+    return [shapely.LineString(c) for c in coords]
+
+
+def _cut_line(
+    line: shapely.geometry.LineString, through: list[tuple[float, float]]
+) -> list[shapely.geometry.LineString]:
+    """``line`` in pieces that end exactly on each of the ``through`` points it
+    passes; an end within ``SNAP_M`` of one moves onto it."""
+    coords = [tuple(c[:2]) for c in line.coords]
+    stops = sorted((line.project(shapely.Point(p)), p) for p in through)
+    first, last = coords[0], coords[-1]
+    middle = []
+    for at, point in stops:
+        if at <= SNAP_M:
+            first = point
+        elif at >= line.length - SNAP_M:
+            last = point
+        else:
+            middle.append((at, point))
+    along = [line.project(shapely.Point(c)) for c in coords]
+    pieces, current, done = [], [first], 0.0
+    for at, point in [*middle, (line.length, last)]:
+        current += [
+            c
+            for c, s in zip(coords[1:-1], along[1:-1], strict=True)
+            if done + SNAP_M < s < at - SNAP_M
+        ]
+        current.append(point)
+        pieces.append(shapely.LineString(current))
+        current, done = [point], at
+    return [p for p in pieces if p.length > 0]
 
 
 def _gate_connectors(

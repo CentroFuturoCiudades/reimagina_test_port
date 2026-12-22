@@ -69,13 +69,85 @@ def test_a_street_ending_at_nodes_joins_them():
 
 
 def test_a_street_ending_on_an_edge_splits_it():
-    rows = [*stored(), ("new", None, axis((0.0, 0.0), (100.0, 198.0)), True, None)]
+    rows = [*stored(), ("new", None, axis((0.0, 0.0), (100.0, 197.0)), True, None)]
     nodes, edges, _ = street_network.build(rows)
     assert len(nodes) == 6  # the street's end and the point it splits the edge at
-    # Down the new street (222 m), its 2 m to the edge and along it (100 m): not 600 m.
+    # Down the new street (221 m), its 3 m to the edge and along it (100 m): not 600 m.
     assert distance(nodes, edges, 1, 4) == pytest.approx(
-        np.hypot(100, 198) + 2 + 100, abs=3
+        np.hypot(100, 197) + 3 + 100, abs=3
     )
+
+
+def node_at(nodes: pd.DataFrame, x: float, y: float) -> int:
+    d = np.hypot(nodes["x"] - ORIGIN[0] - x, nodes["y"] - ORIGIN[1] - y)
+    assert d.min() < 0.5, f"no node at {(x, y)}"
+    return int(nodes["id"].iloc[int(d.argmin())])
+
+
+def drawn(name: str, *points: tuple[float, float]) -> tuple:
+    return (name, None, axis(*points), True, None)
+
+
+def test_a_street_crossing_another_mid_block_joins_it():
+    # Across street 1 (y = 0) at x = 100, both ends far from everything.
+    rows = [*stored(), drawn("new", (100.0, -50.0), (100.0, 100.0))]
+    nodes, edges, _ = street_network.build(rows)
+    south = node_at(nodes, 100, -50)
+    assert distance(nodes, edges, south, 1) == pytest.approx(150, abs=0.5)
+    assert distance(nodes, edges, south, 2) == pytest.approx(150, abs=0.5)
+
+
+def test_a_street_passing_through_a_node_joins_it():
+    rows = [*stored(), drawn("new", (-50.0, -50.0), (50.0, 50.0))]
+    nodes, edges, _ = street_network.build(rows)
+    south = node_at(nodes, -50, -50)
+    assert distance(nodes, edges, south, 1) == pytest.approx(np.hypot(50, 50), abs=0.5)
+
+
+@pytest.mark.parametrize("step", range(1, 20, 3))
+def test_an_end_on_the_middle_of_another_drawn_street_joins_it(step):
+    # The point is computed on the segment: not exactly on it, as the editor's snap.
+    a, b = np.array([3.0, 40.0]), np.array([197.0, 63.7])
+    q = a + step / 23 * (b - a)
+    rows = [
+        *stored(),
+        drawn("long", (0.0, 0.0), tuple(a), tuple(b), (200.0, 0.0)),
+        drawn("short", (100.0, 130.0), tuple(q)),
+    ]
+    nodes, edges, _ = street_network.build(rows)
+    top = node_at(nodes, 100, 130)
+    end = node_at(nodes, *q)
+    assert distance(nodes, edges, top, end) == pytest.approx(
+        np.hypot(*(q - (100, 130))), abs=0.5
+    )
+
+
+def test_two_streets_meeting_on_the_middle_of_an_edge_both_join_it():
+    rows = [
+        *stored(),
+        drawn("a", (50.0, 100.0), (100.0, 0.0)),
+        drawn("b", (100.0, 0.0), (150.0, 100.0)),
+    ]
+    nodes, edges, _ = street_network.build(rows)
+    top = node_at(nodes, 50, 100)
+    assert distance(nodes, edges, top, 1) == pytest.approx(
+        np.hypot(50, 100) + 100, abs=0.5
+    )
+
+
+@pytest.mark.parametrize("end_y", [-50.0, 3.0])
+def test_splitting_a_curved_street_keeps_its_length(end_y):
+    # Street 1 is 300 m along the way, 200 m in a straight line: crossed (-50) or
+    # hung on (3 m short) at its middle, each half is 150 m.
+    rows = stored()
+    network = json.loads(rows[0][1])
+    network["edges"] = [[1, 2, 300.0]]
+    rows[0] = ("s0", json.dumps(network), None, False, None)
+    rows.append(drawn("new", (100.0, 100.0), (100.0, end_y)))
+    nodes, edges, _ = street_network.build(rows)
+    middle = node_at(nodes, 100, 0)
+    assert distance(nodes, edges, middle, 1) == pytest.approx(150, abs=0.5)
+    assert distance(nodes, edges, middle, 2) == pytest.approx(150, abs=0.5)
 
 
 def test_a_street_further_than_the_tolerance_stays_apart():
