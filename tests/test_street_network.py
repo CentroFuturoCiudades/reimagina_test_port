@@ -315,6 +315,30 @@ def test_a_gate_prefers_the_dead_end_of_a_street_that_stops_at_the_wall():
     assert distance(out, edges, 5, 6) == pytest.approx(145, abs=2)
 
 
+def test_a_gate_between_two_near_streets_joins_them():
+    # The street inside (1-2) and the one outside (3-4) are 8 m apart, joined only
+    # by going round by x = 0 (300 m away).
+    nodes = {1: (0, 0), 2: (400, 0), 3: (0, 8), 4: (400, 8)}
+    network = rows(nodes, [(1, 2), (3, 4), (1, 3)])
+    lon, lat = lonlat(300, 4)
+    gate = ("g1", lon, lat, outline(-50, -50, 450, 4))
+    out, edges, report = street_network.build(network, [gate])
+    assert (report["gates"], report["gates_joined"]) == (1, 0)
+    assert distance(out, edges, 2, 4) == pytest.approx(208, abs=1)
+
+
+def test_a_gate_on_a_street_that_already_goes_through_joins_nothing():
+    # 1-2 goes out through the wall (y = 10) at the gate, to the street outside.
+    nodes = {1: (100, 0), 2: (100, 15), 3: (0, 15), 4: (200, 15)}
+    network = rows(nodes, [(1, 2), (3, 2), (2, 4)])
+    lon, lat = lonlat(100, 10)
+    gate = ("g1", lon, lat, outline(-50, -50, 250, 10))
+    _nodes, edges, report = street_network.build(network, [gate])
+    assert (report["gates"], report["gates_joined"]) == (0, 1)
+    assert report["gates_unmatched"] == 0
+    assert len(edges) == 3
+
+
 def test_a_gate_with_a_single_street_in_reach_joins_nothing():
     lon, lat = lonlat(100, 20)
     gate = ("g1", lon, lat, outline(-50, -50, 250, 120))
