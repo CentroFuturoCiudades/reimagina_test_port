@@ -227,7 +227,7 @@ never 0.
   `ext_major_road_length_300m` over 500 m): metres of street with `major_road` 1
   within 500 m of the block (the streets' length clipped to the neighbourhood, as
   the coverages); null where no street around has the attribute (a baseline from
-  before it). Lower is better; no composite reads it yet.
+  before it). Lower is better; the index's `major_roads` leaf reads it (0 - 4 km).
 - `reimagina_public_space`: the large public green space (LPUGS) land-area
   shares, the ULI sheet's sub-variables the ULI does not compute
   (`subvariables_20261208.xlsx`, rows 19, 21 and 22). `land_share_near_lpugs`:
@@ -372,12 +372,12 @@ one leaf each, with its share of each domain as the ULI's (recipe R12):
 | `job_diversity` | `diversity_jobs` | job_diversity | economic (1) |
 | `public_open_space` | `distance_m_public_space` (soft 300 m) | parks | ambient, built (½) |
 | `lpugs_500m` | `distance_m_lpugs` (≤ 500 m) | lpugs | ambient, built (½) |
+| `major_roads` | `major_road_length_500m` (0 - 4 km, lower is better) | major_roads | ambient, safety (½) |
 
 The ULI's other indicators are not in the index yet: heat exposure, heat
 sensitivity and adaptive capability (GUHVI) and blue space (no data in the
 scenarios); vegetation (tree canopy instead of NDVI, goalposts to decide);
-major roads within 300 m (the streets do not store their road class); low-stress
-cycling to fresh food.
+low-stress cycling to fresh food.
 
 These keys are computed and written, so the web shows them, but **do not count
 in the index**:
