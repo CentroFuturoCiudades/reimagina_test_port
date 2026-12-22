@@ -27,6 +27,7 @@ import logging
 import os
 
 import geopandas as gpd
+import networkx as nx
 import numpy as np
 import pandas as pd
 import shapely
@@ -47,8 +48,11 @@ SNAP_M = 2.0
 SPLIT_M = 5.0
 # An access joins the streets within this radius, one on each side of it.
 GATE_RADIUS_M = 50.0
-# The two streets an access joins are at least this far apart.
+# Two streets nearer than this at an access are often already joined through the wall:
+# the access joins them only if going from one to the other along the network is
+# longer than GATE_JOINED_M.
 GATE_MIN_SEPARATION_M = 10.0
+GATE_JOINED_M = 50.0
 # A street that stops at the wall is preferred to a nearer one inside, if it is within
 # this distance more than the nearest.
 GATE_DEAD_END_M = 15.0
@@ -106,8 +110,8 @@ def build(
     (``sewn``), without edges (``empty``) and the pieces sewn. ``gates``: the
     accesses the fork added or moved, ``(id, lon, lat, outline)``, the outline being
     its fraccionamiento's (GeoJSON); each joins a street inside it and one outside
-    (``gates``, ``gates_unmatched`` in the report). Without an outline, it joins
-    nothing. ``walls``: the scenario's fraccionamientos' outlines (GeoJSON) and its
+    (``gates``, ``gates_unmatched`` in the report; ``gates_joined``, those whose
+    streets were joined already). Without an outline, it joins nothing. ``walls``: the scenario's fraccionamientos' outlines (GeoJSON) and its
     accesses ``(lon, lat)``; without them no street is cut. ``walls_blocked`` in the
     report counts the crossings without an entrance."""
     stored_edges, stored_nodes, sewn = [], {}, []
@@ -162,10 +166,11 @@ def build(
     pieces = 0
     metric_lines = [shapely.ops.transform(to_metric.transform, g) for g in sewn]
     if gates and len(ids):
-        connectors = _gate_connectors(nodes, edges, gates, to_metric)
+        connectors, joined_already = _gate_connectors(nodes, edges, gates, to_metric)
         metric_lines += connectors
         report["gates"] = len(connectors)
-        report["gates_unmatched"] = len(gates) - len(connectors)
+        report["gates_joined"] = joined_already
+        report["gates_unmatched"] = len(gates) - len(connectors) - joined_already
     boundary, openings = None, []
     if walls is not None and walls[0] and any(own):
         boundary, openings = _walls(walls, baseline_lines, to_metric)
@@ -481,13 +486,15 @@ def _gate_connectors(
     edges: pd.DataFrame,
     gates: list[tuple[str, float, float, str | None]],
     to_metric: Transformer,
-) -> list[shapely.geometry.LineString]:
+) -> tuple[list[shapely.geometry.LineString], int]:
     """For each access, a line ``street A -> gate -> street B`` in metric coordinates:
     A inside the outline of the gate's fraccionamiento, B outside it, each the nearest
     within ``GATE_RADIUS_M``, except that a dead end inside (a street that stops at
     the wall) within ``GATE_DEAD_END_M`` of the nearest one is preferred. Sewn like a
     drawn street, it joins both through the gate. A gate without an outline, or with
-    no street within reach on either side, joins nothing."""
+    no street within reach on either side, joins nothing. Neither does one whose
+    streets are already joined there (``GATE_MIN_SEPARATION_M``): how many those are
+    is returned too."""
     xy = nodes[["x", "y"]]
     start = xy.loc[edges["from"]].to_numpy()
     end = xy.loc[edges["to"]].to_numpy()
@@ -499,7 +506,9 @@ def _gate_connectors(
     )
     midpoints = shapely.line_interpolate_point(segments, 0.5, normalized=True)
     tree = shapely.STRtree(segments)
-    connectors = []
+    lengths = edges["length"].to_numpy()
+    ends = edges[["from", "to"]].to_numpy()
+    connectors, joined = [], 0
     for _, lon, lat, outline in gates:
         if outline is None:
             continue
@@ -519,17 +528,48 @@ def _gate_connectors(
                     (dead_end[0][i] and point.distance(shapely.Point(start[i])) < 0.5)
                     or (dead_end[1][i] and point.distance(shapely.Point(end[i])) < 0.5)
                 ),
+                int(i),
             )
             (inner if inside.contains(midpoints[i]) else outer).append(candidate)
         if not inner or not outer:
             continue
         inner.sort(key=lambda t: t[0])
         near = [c for c in inner if c[0] <= inner[0][0] + GATE_DEAD_END_M]
-        a = next((c[1] for c in near if c[2]), inner[0][1])
-        b = min(outer, key=lambda t: t[0])[1]
-        if a.distance(b) >= GATE_MIN_SEPARATION_M:
-            connectors.append(shapely.geometry.LineString([a, gate, b]))
-    return connectors
+        _, a, _, edge_a = next((c for c in near if c[2]), inner[0])
+        _, b, _, edge_b = min(outer, key=lambda t: t[0])
+        if a.distance(b) < GATE_MIN_SEPARATION_M:
+            around = tree.query(a.buffer(GATE_JOINED_M))
+            if _joined_nearby(
+                segments, ends, lengths, around, (edge_a, a), (edge_b, b)
+            ):
+                joined += 1
+                continue
+        connector = shapely.geometry.LineString([a, gate, b])
+        if connector.length > 0:
+            connectors.append(connector)
+    return connectors, joined
+
+
+def _joined_nearby(
+    segments: np.ndarray,
+    ends: np.ndarray,
+    lengths: np.ndarray,
+    around: np.ndarray,
+    a: tuple[int, shapely.Point],
+    b: tuple[int, shapely.Point],
+) -> bool:
+    """Whether the point ``a`` (its edge's position, the point) reaches ``b`` within
+    ``GATE_JOINED_M`` along the edges ``around``."""
+    graph = nx.Graph()
+    for i in around:
+        graph.add_edge(int(ends[i][0]), int(ends[i][1]), weight=lengths[i])
+    for name, (i, point) in (("a", a), ("b", b)):
+        at = segments[i].project(point, normalized=True) * lengths[i]
+        graph.add_edge(name, int(ends[i][0]), weight=at)
+        graph.add_edge(name, int(ends[i][1]), weight=lengths[i] - at)
+    return "b" in nx.single_source_dijkstra_path_length(
+        graph, "a", cutoff=GATE_JOINED_M
+    )
 
 
 def _tables(
