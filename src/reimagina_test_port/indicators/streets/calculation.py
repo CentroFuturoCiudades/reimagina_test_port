@@ -25,9 +25,10 @@ it. All are 0-1, null without streets (with a value) around the block.
   representative point, per km² (GHSCI's walkable neighbourhood of 1 km). Null
   without block geometry.
 - ``block_perimeter_m`` (ULI "Block size", ``sp_ext_block_perimeter_m``): the
-  length of the block's outline in metres, without its holes' (land it surrounds,
-  not street around it); a block in parts adds them up. Null without block
-  geometry.
+  length of the block's geometry in metres, holes' outlines included
+  (``geometry.length``, as ``average_block_size.ipynb`` of
+  uli_mexicali_calculations_notebooks); a block in parts adds them up. Null without
+  block geometry.
 """
 
 from __future__ import annotations
@@ -182,10 +183,9 @@ def intersection_density(
 
 
 def block_perimeter(blocks: gpd.GeoDataFrame, crs: str) -> np.ndarray:
-    """Per block, in order: the length of its outline in metres (``crs``, metric)."""
+    """Per block, in order: its ``geometry.length`` in metres (``crs``, metric): the
+    outline of every part and of its holes. Null without geometry."""
     geometry = blocks.geometry.to_crs(crs).reset_index(drop=True)
     present = geometry.notna() & ~geometry.is_empty
-    parts = geometry[present].explode()
-    outline = shapely.length(shapely.get_exterior_ring(parts.to_numpy()))
-    length = pd.Series(outline, index=parts.index).groupby(level=0).sum()
-    return length.reindex(geometry.index).to_numpy(dtype="float64")
+    length = geometry.length.where(present)
+    return length.to_numpy(dtype="float64")

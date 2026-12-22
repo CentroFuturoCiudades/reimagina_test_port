@@ -192,8 +192,9 @@ never 0.
   (GHSCI divides by the buffered network and consolidates intersections within
   12 m).
   `block_perimeter_m` (ULI "Block size", `sp_ext_block_perimeter_m`): the
-  length of the block's outline in metres, without its holes; a block in parts
-  adds them up.
+  length of the block's geometry in metres, holes' outlines included
+  (`geometry.length`, as Juan's `average_block_size.ipynb`); a block in parts adds
+  them up.
 - `reimagina_public_space`: the large public green space (LPUGS) land-area
   shares, the ULI sheet's sub-variables the ULI does not compute
   (`subvariables_20261208.xlsx`, rows 19, 21 and 22). `land_share_near_lpugs`:
