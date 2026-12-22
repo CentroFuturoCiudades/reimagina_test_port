@@ -2804,9 +2804,20 @@ def test_own_gates_are_the_new_or_moved_ones(dsn):
         add_json_element(conn, FORK, GATE[3], "gate", here, {})
         add_json_element(conn, FORK, GATE[4], "gate", here, {"open": False})
         add_json_element(conn, FORK, GATE[5], "gate", here, {"open": True})
+        # 3 belongs to an element with an outline, which only the baseline has.
+        parent = "b0000000-0000-0000-0000-0000000000ff"
+        outline = "POLYGON((0 0, 0.001 0, 0.001 0.001, 0 0.001, 0 0))"
+        add_json_element(conn, BASELINE, parent, "block", outline, {})
+        conn.execute(
+            "UPDATE elements SET parent_element_id = %s WHERE id = %s",
+            (parent, GATE[3]),
+        )
     got = {row[0]: row[1:] for row in scenario.read_own_gates(FORK)}
     assert set(got) == set(GATE[1:])
-    assert got[GATE[1]] == pytest.approx((0.0005, 0.0006))
+    lon, lat, without_parent = got[GATE[1]]
+    assert (lon, lat) == pytest.approx((0.0005, 0.0006))
+    assert without_parent is None
+    assert json.loads(got[GATE[3]][2])["type"] == "Polygon"
     assert scenario.read_own_gates(BASELINE) == []
 
 
