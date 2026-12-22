@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 from pyproj import Transformer
 
+from reimagina_test_port.common.vocabulary import ADDED_NODE_ID_FLOOR
 from reimagina_test_port.ingestion import streets
 from reimagina_test_port.scenario import street_network
 
@@ -69,13 +70,106 @@ def test_a_street_ending_at_nodes_joins_them():
 
 
 def test_a_street_ending_on_an_edge_splits_it():
-    rows = [*stored(), ("new", None, axis((0.0, 0.0), (100.0, 198.0)), True, None)]
+    rows = [*stored(), ("new", None, axis((0.0, 0.0), (100.0, 197.0)), True, None)]
     nodes, edges, _ = street_network.build(rows)
     assert len(nodes) == 6  # the street's end and the point it splits the edge at
-    # Down the new street (222 m), its 2 m to the edge and along it (100 m): not 600 m.
+    # Down the new street (221 m), its 3 m to the edge and along it (100 m): not 600 m.
     assert distance(nodes, edges, 1, 4) == pytest.approx(
-        np.hypot(100, 198) + 2 + 100, abs=3
+        np.hypot(100, 197) + 3 + 100, abs=3
     )
+
+
+def node_at(nodes: pd.DataFrame, x: float, y: float) -> int:
+    d = np.hypot(nodes["x"] - ORIGIN[0] - x, nodes["y"] - ORIGIN[1] - y)
+    assert d.min() < 0.5, f"no node at {(x, y)}"
+    return int(nodes["id"].iloc[int(d.argmin())])
+
+
+def drawn(name: str, *points: tuple[float, float]) -> tuple:
+    return (name, None, axis(*points), True, None)
+
+
+def test_a_street_crossing_another_mid_block_joins_it():
+    # Across street 1 (y = 0) at x = 100, both ends far from everything.
+    rows = [*stored(), drawn("new", (100.0, -50.0), (100.0, 100.0))]
+    nodes, edges, _ = street_network.build(rows)
+    south = node_at(nodes, 100, -50)
+    assert distance(nodes, edges, south, 1) == pytest.approx(150, abs=0.5)
+    assert distance(nodes, edges, south, 2) == pytest.approx(150, abs=0.5)
+
+
+def test_a_street_joins_a_city_whose_ids_do_not_fit_a_float():
+    # Mexicali's node ids: past 2**53, a float rounds them to another id.
+    big = {i: 2**60 + i for i in (1, 2, 3, 4)}
+    rows = []
+    for name, network, *rest in stored():
+        value = json.loads(network)
+        value["edges"] = [[big[a], big[b], d] for a, b, d in value["edges"]]
+        value["nodes"] = [[big[i], *xy] for i, *xy in value["nodes"]]
+        rows.append((name, json.dumps(value), *rest))
+    rows.append(drawn("new", (100.0, -50.0), (100.0, 100.0)))
+    nodes, edges, _ = street_network.build(rows)
+    assert set(edges["from"]) | set(edges["to"]) == set(nodes["id"])
+    south = node_at(nodes, 100, -50)
+    assert distance(nodes, edges, south, big[1]) == pytest.approx(150, abs=0.5)
+    assert distance(nodes, edges, south, big[2]) == pytest.approx(150, abs=0.5)
+    # The city's keep their ids, below the added ones'.
+    added = nodes["id"] >= ADDED_NODE_ID_FLOOR
+    assert set(nodes.loc[~added, "id"]) == set(big.values())
+    assert added.sum() == 3
+
+
+def test_a_street_passing_through_a_node_joins_it():
+    rows = [*stored(), drawn("new", (-50.0, -50.0), (50.0, 50.0))]
+    nodes, edges, _ = street_network.build(rows)
+    south = node_at(nodes, -50, -50)
+    assert distance(nodes, edges, south, 1) == pytest.approx(np.hypot(50, 50), abs=0.5)
+
+
+@pytest.mark.parametrize("step", range(1, 20, 3))
+def test_an_end_on_the_middle_of_another_drawn_street_joins_it(step):
+    # The point is computed on the segment: not exactly on it, as the editor's snap.
+    a, b = np.array([3.0, 40.0]), np.array([197.0, 63.7])
+    q = a + step / 23 * (b - a)
+    rows = [
+        *stored(),
+        drawn("long", (0.0, 0.0), tuple(a), tuple(b), (200.0, 0.0)),
+        drawn("short", (100.0, 130.0), tuple(q)),
+    ]
+    nodes, edges, _ = street_network.build(rows)
+    top = node_at(nodes, 100, 130)
+    end = node_at(nodes, *q)
+    assert distance(nodes, edges, top, end) == pytest.approx(
+        np.hypot(*(q - (100, 130))), abs=0.5
+    )
+
+
+def test_two_streets_meeting_on_the_middle_of_an_edge_both_join_it():
+    rows = [
+        *stored(),
+        drawn("a", (50.0, 100.0), (100.0, 0.0)),
+        drawn("b", (100.0, 0.0), (150.0, 100.0)),
+    ]
+    nodes, edges, _ = street_network.build(rows)
+    top = node_at(nodes, 50, 100)
+    assert distance(nodes, edges, top, 1) == pytest.approx(
+        np.hypot(50, 100) + 100, abs=0.5
+    )
+
+
+@pytest.mark.parametrize("end_y", [-50.0, 3.0])
+def test_splitting_a_curved_street_keeps_its_length(end_y):
+    # Street 1 is 300 m along the way, 200 m in a straight line: crossed (-50) or
+    # hung on (3 m short) at its middle, each half is 150 m.
+    rows = stored()
+    network = json.loads(rows[0][1])
+    network["edges"] = [[1, 2, 300.0]]
+    rows[0] = ("s0", json.dumps(network), None, False, None)
+    rows.append(drawn("new", (100.0, 100.0), (100.0, end_y)))
+    nodes, edges, _ = street_network.build(rows)
+    middle = node_at(nodes, 100, 0)
+    assert distance(nodes, edges, middle, 1) == pytest.approx(150, abs=0.5)
+    assert distance(nodes, edges, middle, 2) == pytest.approx(150, abs=0.5)
 
 
 def test_a_street_further_than_the_tolerance_stays_apart():
@@ -228,3 +322,86 @@ def test_a_gate_with_a_single_street_in_reach_joins_nothing():
     assert report["gates"] == 0
     assert report["gates_unmatched"] == 1
     assert len(edges) == 3
+
+
+# A fraccionamiento north of street 1: its south wall is y = 50, and one of its
+# streets (5-6) runs inside, along y = 100.
+INSIDE = {5: (50.0, 100.0), 6: (150.0, 100.0)}
+WALL = outline(20.0, 50.0, 180.0, 150.0)
+
+
+def entrance_streets(*new: tuple) -> list[tuple]:
+    return [
+        *stored(),
+        *rows(INSIDE, [(5, 6)]),
+        *new,
+    ]
+
+
+def walled(gate_x: float | None = None) -> tuple:
+    gates = [] if gate_x is None else [lonlat(gate_x, 50.0)]
+    return ([WALL], gates)
+
+
+def joined(nodes: pd.DataFrame, edges: pd.DataFrame, a: int, b: int) -> bool:
+    graph = nx.Graph(zip(edges["from"], edges["to"]))
+    return a in graph and b in graph and nx.has_path(graph, a, b)
+
+
+def test_a_drawn_street_does_not_cross_a_wall_without_an_entrance():
+    streets_ = entrance_streets(drawn("new", (100.0, 0.0), (100.0, 100.0)))
+    nodes, edges, report = street_network.build(streets_, walls=walled())
+    assert report["walls_blocked"] == 1
+    assert not joined(nodes, edges, 1, 5)
+    # Each side keeps its part of the street.
+    assert joined(nodes, edges, 1, node_at(nodes, 100, 0))
+    assert joined(nodes, edges, 5, node_at(nodes, 100, 100))
+    # Without walls, it joins.
+    nodes, edges, _ = street_network.build(streets_)
+    assert joined(nodes, edges, 1, 5)
+
+
+@pytest.mark.parametrize(
+    "gate_x, through", [(100.0, True), (110.0, True), (140, False)]
+)
+def test_a_drawn_street_crosses_a_wall_at_an_access(gate_x, through):
+    streets_ = entrance_streets(drawn("new", (100.0, 0.0), (100.0, 100.0)))
+    nodes, edges, _ = street_network.build(streets_, walls=walled(gate_x))
+    assert joined(nodes, edges, 1, 5) is through
+
+
+def test_an_end_short_of_the_wall_is_not_joined_across_it():
+    # The inner street runs 2 m from the wall: the drawn one stops 1 m short of the
+    # wall, within reach of it.
+    streets_ = [
+        *stored(),
+        *rows({5: (50.0, 52.0), 6: (150.0, 52.0)}, [(5, 6)]),
+        drawn("new", (100.0, 0.0), (100.0, 49.0)),
+    ]
+    nodes, edges, _ = street_network.build(streets_, walls=walled())
+    assert not joined(nodes, edges, 1, 5)
+
+
+def test_a_street_of_the_city_through_a_wall_stays():
+    streets_ = [
+        *stored(),
+        *rows({5: (100.0, 30.0), 6: (100.0, 100.0)}, [(5, 6)]),
+        drawn("new", (0.0, 0.0), (100.0, 30.0)),
+    ]
+    nodes, edges, report = street_network.build(streets_, walls=walled())
+    assert report["walls_blocked"] == 0
+    assert joined(nodes, edges, 1, 6)
+
+
+def test_a_moved_street_keeps_the_entrance_its_baseline_had():
+    moved_street = (
+        "s9",
+        None,
+        axis((110.0, 0.0), (100.0, 100.0)),
+        True,
+        axis((100.0, 0.0), (100.0, 100.0)),
+    )
+    nodes, edges, _ = street_network.build(
+        entrance_streets(moved_street), walls=walled()
+    )
+    assert joined(nodes, edges, 1, 5)

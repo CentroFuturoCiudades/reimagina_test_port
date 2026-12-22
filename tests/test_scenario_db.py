@@ -2821,6 +2821,32 @@ def test_own_gates_are_the_new_or_moved_ones(dsn):
     assert scenario.read_own_gates(BASELINE) == []
 
 
+def test_walls_are_the_fraccionamientos_and_the_accesses(dsn):
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        for kind in ("gate", "neighborhood"):
+            conn.execute(
+                f"ALTER TYPE reimagina_urbano.element_type "
+                f"ADD VALUE IF NOT EXISTS '{kind}'"
+            )
+    square = "POLYGON((0 0, 0.001 0, 0.001 0.001, 0 0.001, 0 0))"
+    with psycopg.connect(dsn) as conn:
+        conn.execute("SET search_path = reimagina_urbano, public")
+        conn.execute(
+            "INSERT INTO attribute_catalog (element_type, key, value_type) "
+            "VALUES ('neighborhood', 'source_fid', 'json')"
+        )
+        fraccionamiento, macroblock, gate = GATE[:3]
+        add_json_element(
+            conn, BASELINE, fraccionamiento, "neighborhood", square, {"source_fid": 1}
+        )
+        add_json_element(conn, BASELINE, macroblock, "neighborhood", square, {})
+        add_json_element(conn, BASELINE, gate, "gate", "POINT(0.0005 0)", {})
+    for scenario_id in (BASELINE, FORK):
+        outlines, gates = scenario.read_walls(scenario_id)
+        assert [json.loads(o)["type"] for o in outlines] == ["Polygon"]
+        assert gates == [pytest.approx((0.0005, 0.0))]
+
+
 # ------------------------------------------------------------ scenario updated_at
 
 
