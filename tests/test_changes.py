@@ -88,7 +88,7 @@ def test_json_attributes_compare_by_value(tmp_path):
     )
     for key in ("bands.share", "bands.dir", "axis", "corridor", "network"):
         base["right_of_way"][key] = None
-    for key in ("streetlights", "tree_coverage", "width_m"):
+    for key in ("sidewalks", "streetlights", "tree_coverage", "width_m"):
         base["right_of_way"][key] = float("nan")
     same = copy(base)
     same["right_of_way"]["bands.use"] = ['[ "sidewalk",  "lanes" ]']  # spaces only

@@ -83,7 +83,8 @@ class Source:
 @dataclass(frozen=True)
 class StreetLighting:
     """Block faces with a lighting answer (``sources.street_lighting``), matched to
-    the streets within ``max_distance_m`` of their midpoint."""
+    the streets within ``max_distance_m`` of their midpoint. ``sources.sidewalks``
+    too: ``lit`` is then its ``present`` and ``unlit`` its ``absent``."""
 
     source: Source
     # The answer's column and its values meaning lit / not lit; others don't count.
@@ -197,8 +198,9 @@ class CityPreset:
     # city has no street network step.
     streets: NetworkParams | None = None
     # right_of_way elements over that network (ingestion/streets.py): their
-    # streetlights and bike lanes. None: not loaded.
+    # streetlights, sidewalks and bike lanes. None: not loaded.
     street_lighting: StreetLighting | None = None
+    sidewalks: StreetLighting | None = None
     bike_lanes: BikeLanes | None = None
     # tree_coverage of lots and rights of way. None: not loaded.
     tree_canopy: TreeCanopy | None = None
@@ -369,14 +371,15 @@ def from_yaml(path: Path) -> CityPreset:
             uri = str(PACKAGE / uri)
         return Source(uri, None if member is None else str(member)), options
 
-    lighting = bike_lanes = None
-    if (entry := file("street_lighting")) is not None:
-        lighting_source, options = entry
-        lighting = StreetLighting(
-            lighting_source,
+    def block_faces(name: str, yes: str, no: str) -> StreetLighting | None:
+        if (entry := file(name)) is None:
+            return None
+        faces_source, options = entry
+        faces = StreetLighting(
+            faces_source,
             column=str(options.required("column")),
-            lit=tuple(map(str, options.required("lit"))),
-            unlit=tuple(map(str, options.required("unlit"))),
+            lit=tuple(map(str, options.required(yes))),
+            unlit=tuple(map(str, options.required(no))),
             where={
                 str(k): str(v)
                 for k, v in _mapping(options.optional("where", None), "where").items()
@@ -385,6 +388,11 @@ def from_yaml(path: Path) -> CityPreset:
             front_tolerance_m=float(options.optional("front_tolerance_m", 5.0)),
         )
         options.done()
+        return faces
+
+    lighting = block_faces("street_lighting", "lit", "unlit")
+    sidewalks = block_faces("sidewalks", "present", "absent")
+    bike_lanes = None
     if (entry := file("bike_lanes")) is not None:
         lanes_source, options = entry
         bike_lanes = BikeLanes(
@@ -428,8 +436,11 @@ def from_yaml(path: Path) -> CityPreset:
     if "osm_transit_stops" in sources.values:
         osm_transit_uri, options = source("osm_transit_stops")
         options.done()
-    if (lighting or bike_lanes) and network is None:
-        msg = f"{path.name}: street_lighting and bike_lanes need sources.streets"
+    if (lighting or sidewalks or bike_lanes) and network is None:
+        msg = (
+            f"{path.name}: street_lighting, sidewalks and bike_lanes need "
+            "sources.streets"
+        )
         raise CityConfigError(msg)
     lots, amenities, points, space_allocation = (
         params.section("lots"),
@@ -498,6 +509,7 @@ def from_yaml(path: Path) -> CityPreset:
         floor_share_by_land_use=shares,
         streets=network,
         street_lighting=lighting,
+        sidewalks=sidewalks,
         bike_lanes=bike_lanes,
         tree_canopy=canopy,
         transit_stops=transit,

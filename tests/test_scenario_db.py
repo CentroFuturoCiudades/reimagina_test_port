@@ -1561,6 +1561,7 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
             "bands.use": ['["sidewalk", "protected_bike_lane", "lanes", "sidewalk"]'],
             "bands.share": ["[20, 10, 50, 20]"],
             "bands.dir": [None],
+            "sidewalks": [75.0],
             "streetlights": [50.0],
             "tree_coverage": [30.0],
             # Only osm2streets_native draws them; a polygon street has them empty.
@@ -1626,7 +1627,7 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
         ).fetchone()
     assert (parent, source) == (None, "IMIP")
 
-    # A street's bands are stored as JSON lists; its streetlights and
+    # A street's bands are stored as JSON lists; its sidewalks, streetlights and
     # tree_coverage as numbers. A lot's tree_coverage too.
     def stored(element_id: str) -> dict:
         with psycopg.connect(dsn) as conn:
@@ -1646,6 +1647,7 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
     assert got == {
         "bands.use": '["sidewalk", "protected_bike_lane", "lanes", "sidewalk"]',
         "bands.share": "[20, 10, 50, 20]",
+        "sidewalks": "75",
         "streetlights": "50",
         "tree_coverage": "30",
     }
