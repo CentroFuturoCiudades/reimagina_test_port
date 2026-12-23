@@ -68,6 +68,7 @@ import hashlib
 import json
 import logging
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import geopandas as gpd
@@ -153,7 +154,11 @@ def network_streets(
 
 
 def network_attribute(
-    keys: pd.Series, nodes: pd.DataFrame, edges: pd.DataFrame, crs: str
+    keys: pd.Series,
+    nodes: pd.DataFrame,
+    edges: pd.DataFrame,
+    crs: str,
+    road_keys: Mapping[str, Sequence[str]] | None = None,
 ) -> pd.Series:
     """Each street's edges of the street network, as the ``network`` attribute: JSON
     ``{"edges": [[from, to, length_m], ...], "nodes": [[id, lon, lat], ...]}``.
@@ -161,6 +166,8 @@ def network_attribute(
     ``keys`` are the streets' ``source_record_ref``: ``<lower id>-<higher id>``, or
     ``dual:<a>-<b>|<c>-<d>...`` for a merged divided road (one street, several edges);
     a key shared by several streets has ``#<n>`` after it, which is ignored.
+    A fitted street joins several edges and its key names only the first: ``road_keys``
+    (``build``'s ``table.attrs["road_keys"]``) has all of them, by the street's key.
     ``length_m`` is the edge's length along the way, as the network measures it, and
     the nodes' coordinates are EPSG:4326 to 1e-7 (a centimetre): the network is built
     again from these (``reimagina_road_network``), whatever the city's CRS."""
@@ -183,7 +190,7 @@ def network_attribute(
     }
     out = []
     for key in keys:
-        parts = (
+        parts = (road_keys or {}).get(key) or (
             key.removeprefix("dual:").split("|") if key.startswith("dual:") else [key]
         )
         street_edges, street_nodes = [], {}
@@ -649,6 +656,10 @@ def build(
     table = gpd.GeoDataFrame(frame, geometry=in_4326(polygons), crs=4326)
     table.attrs["footprints"] = report
     table.attrs["junctions"] = junctions
+    # The edges of each fitted street (``network_attribute``).
+    table.attrs["road_keys"] = (
+        {} if fitted is None else {k: list(v) for k, v in fitted["road_keys"].items()}
+    )
     table.attrs["fit"] = {
         "fitted": n,
         "both_sides": 0

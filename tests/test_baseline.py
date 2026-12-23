@@ -786,6 +786,19 @@ def test_refined_streets(refined_city, tmp_path):
     ]  # fmt: skip
 
 
+def test_network_attribute_has_every_edge_of_a_fitted_street(refined_city, tmp_path):
+    nodes, edges = refined_network()
+    table = streets.build(refined_city, nodes, edges, tmp_path)
+    got = streets.network_attribute(
+        table["source_record_ref"], nodes, edges, CRS, table.attrs["road_keys"]
+    )
+    by_key = dict(zip(table["source_record_ref"], got.map(json.loads), strict=True))
+    # "1-2" is also 2-3; the footway, not fitted, is read from its key.
+    assert [e[:2] for e in by_key["1-2"]["edges"]] == [[1, 2], [2, 3]]
+    assert [e[:2] for e in by_key["7-8"]["edges"]] == [[7, 8]]
+    assert sorted(n[0] for n in by_key["1-2"]["nodes"]) == [1, 2, 3]
+
+
 def test_streets_are_polygons_with_their_attributes(city, refined_city, tmp_path):
     for preset in (city, refined_city):
         table = streets.build(preset, *refined_network(), tmp_path / preset.key)
