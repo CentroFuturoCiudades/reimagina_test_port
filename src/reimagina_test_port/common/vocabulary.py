@@ -40,6 +40,11 @@ DESTINATION_TYPES = (
     "lpugs",
 )
 
+# Categorías de los lugares que cuentan en la diversidad de salud (`diversity_health`)
+# pero no son destino de ningún tipo de `poi_catalog` (la regla `health` no los
+# toma): `read_pois` los entrega sin `poi_type`.
+DIVERSITY_ONLY_CATEGORIES = ("hospital", "specialist_clinic")
+
 # Metros de cobertura de cada tipo para las corridas sin base (snapshot): los
 # `params.coverage_m` de `poi_catalog`. Con base se leen de ahí.
 DESTINATION_COVERAGE_M = {

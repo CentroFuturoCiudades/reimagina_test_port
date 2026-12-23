@@ -538,6 +538,15 @@ no separate subcategory. `poi_catalog` rules and the diversity sets
 (`population_access/nodes.py`) group categories, and a place counts in every
 group that lists its category, and in every diversity subcategory that lists it:
 a school of several levels counts as preschool, primary and secondary.
+The diversity of health has two subcategories no `poi_catalog` type takes, `hospital`
+and `specialist_clinic`: `read_pois` delivers them as a row without `poi_type`
+(`vocabulary.DIVERSITY_ONLY_CATEGORIES`), which the models that read `poi_type`
+leave out, so they count in the diversity and are not destinations of `health`.
+
+Distances to the nearest POI (`distance_m_<type>`) are the walk over the road
+network, except police and fire stations: the ULI measures them in a straight line
+(`accessibility.euclidean`, whose thresholds the work package revised to 2 and
+3 km), out to 45 km, from a point on the lot (`straight_distances`).
 
 Each name comes from a source: the workbook's functional categories where one is
 a single kind of place (`primary_education`, `secondary_education`,
