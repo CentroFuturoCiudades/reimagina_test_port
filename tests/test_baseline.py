@@ -111,19 +111,24 @@ CVEGEO = ["020020001001a007", "020020001001a008"]
 # IMIP layer -> its name column (None: esp_pub has none).
 IMIP_NAMES = {
     "edu_basica": "NOM_ESC", "edu_sup": "NOM_ESC", "med_sup": "NOM_ESC",
-    "deporte": "NOMBRE", "cult_rec": "NOMBRE", "esp_pub": None, "admon_pub": "NOMBRE",
+    "deporte": "NOMBRE", "cult_rec": "NOMBRE", "esp_pub": None,
+    "esp_pub_parques": None, "admon_pub": "NOMBRE",
 }  # fmt: skip
 
 
 def write_imip(folder: Path, **layers: tuple[list, list, list]) -> None:
-    """IMIP's seven layers, empty unless given as (OBJECTID, TIPO, points)."""
+    """IMIP's layers, empty unless given as (OBJECTID, TIPO, points); in
+    esp_pub_parques the second list is the Giro and the id is text."""
     folder.mkdir()
     for name, name_column in IMIP_NAMES.items():
         ids, tipos, geometry = layers.get(name, ([], [], []))
-        columns = {"OBJECTID": ids, "TIPO": tipos}
+        if name == "esp_pub_parques":
+            columns = {"OBJECTID": [str(i) for i in ids], "Giro": tipos}
+        else:
+            columns = {"OBJECTID": ids, "TIPO": tipos}
         if name_column:
             columns[name_column] = [f"{name} {i}" for i in ids]
-        if name == "esp_pub":
+        if name == "esp_pub_parques":
             columns["Sup_M2"] = [1500.0 + 100 * i for i in range(len(ids))]
         # With Z, as the lake's layers.
         points = [Point(p.x, p.y, 1) for p in geometry]
@@ -174,6 +179,8 @@ def test_imip_normalizer(tmp_path):
                     [Point(i, 0) for i in range(5)]),
         esp_pub=([1, 2, 3], ["PARQUE URBANO", "GLORIETAS", "ESPACIO DEPORTIVO"],
                  [Point(0, 0), Point(1, 0), Point(2, 0)]),
+        esp_pub_parques=([1, 2], ["PARQUE", "CASA_HABITACION"],
+                         [Point(0, 0), Point(1, 0)]),
         deporte=([9], ["UNIDAD DEPORTIVA"], [Point(0, 0)]),
         admon_pub=([4, 5, 6],
                    ["INSTALACIONES POLICIALES", "ESTACION DE BOMBEROS MUNICIPAL",
@@ -187,7 +194,8 @@ def test_imip_normalizer(tmp_path):
         "edu_basica:1": "primary_education",
         "edu_basica:3": "secondary_education",
         "edu_basica:2": "preschool",
-        "esp_pub:1": "park",
+        # Parks come from esp_pub_parques (Giro PARQUE), not from esp_pub's TIPO.
+        "esp_pub_parques:1": "park",
         "esp_pub:3": "sports",
         "deporte:9": "sports",
         # The ULI's police and fire stations; other offices are left out.
@@ -196,8 +204,8 @@ def test_imip_normalizer(tmp_path):
     }
     assert table.loc["edu_basica:1", "name"] == "edu_basica 1"
     assert table.loc["admon_pub:4", "name"] == "admon_pub 4"
-    assert table.loc["esp_pub:1", "area_m2"] == 1500
-    assert pd.isna(table.loc["esp_pub:1", "name"])
+    assert table.loc["esp_pub_parques:1", "area_m2"] == 1500
+    assert pd.isna(table.loc["esp_pub_parques:1", "name"])
     assert pd.isna(table.loc["deporte:9", "area_m2"])
     # area_m2 is for parks only.
     assert pd.isna(table.loc["esp_pub:3", "area_m2"])
@@ -309,7 +317,7 @@ def write_sources(root: Path) -> dict[str, str]:
     # median and a CENDI, which no rule keeps.
     write_imip(
         root / "imip",
-        esp_pub=([12, 13], ["JARDIN VECINAL", "CAMELLONES"], [Point(105, 10), Point(10, 10)]),
+        esp_pub_parques=([12, 13], ["PARQUE", "OTRO"], [Point(105, 10), Point(10, 10)]),
         edu_basica=([7, 8], ["PRIMARIA", "CENTRO DE DESARROLLO INFANTIL (CENDI)"],
                     [Point(500, 500), Point(10, 10)]),
     )  # fmt: skip
@@ -586,12 +594,16 @@ def test_build(city, tmp_path):
     # within 50 m, as a point at its center; farther ones are not loaded.
     centers = result["lots"].set_index("id").geometry.representative_point()
     amenities = result["amenities"].set_index("source_record_ref")
-    assert sorted(amenities.index) == ["IMIP:esp_pub:12", "denue:106", "denue:107"]
+    assert sorted(amenities.index) == [
+        "IMIP:esp_pub_parques:12",
+        "denue:106",
+        "denue:107",
+    ]
     assert amenities.crs == "EPSG:4326"
     assert not amenities.has_z.any()
-    park = amenities.loc["IMIP:esp_pub:12"]
+    park = amenities.loc["IMIP:esp_pub_parques:12"]
     assert park["id"] == cadastral.stable_element_uuid(
-        "mexicali", "amenity", "IMIP:esp_pub:12"
+        "mexicali", "amenity", "IMIP:esp_pub_parques:12"
     )
     # 5 m east of the last lot, box(80, 0, 100, 20) ("sin_clave").
     assert park["parent_id"] == lots.loc["sin_clave", "id"]
