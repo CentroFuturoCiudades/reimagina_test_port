@@ -9,6 +9,8 @@ over its street network (``reimagina_street_network``, ``ingestion/network.py``)
   answer (its ``column``). A street's ``streetlights`` (0-100) is the share of lit
   faces among the answered ones whose midpoint lies within ``max_distance_m`` of
   it; without one it has no value. Mexicali: INEGI's 2020 housing inventory.
+- ``sources.sidewalks`` (optional): the same for ``sidewalks`` (0-100), the share of
+  the faces with a sidewalk.
 - ``sources.bike_lanes`` (optional): the city's own bike lane lines, matched to a
   street whose midpoint lies within ``max_distance_m`` of one. A protected lane
   (its ``type_column`` in ``protected``) takes a band of its own,
@@ -29,7 +31,8 @@ intersection (a dual carriageway is one), its axis centred between the lot front
 its bands the measured width's (sidewalk, lanes, median...). The pedestrian ones stay
 as above. The fitted streets also change two matches, by their width (``width_m``):
 
-- streetlights: faces within ``max(max_distance_m, width_m / 2 + front_tolerance_m)``;
+- streetlights and sidewalks: faces within ``max(max_distance_m, width_m / 2 +
+  front_tolerance_m)``;
 - bike lanes: a street has one if at least ``min_share`` of its axis lies within
   ``max(max_distance_m, width_m / 2)`` of it (protected first), on the side the lane
   is. A shared lane makes that side's ``lanes`` band ``shared_lanes``; a protected
@@ -68,6 +71,7 @@ import hashlib
 import json
 import logging
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import geopandas as gpd
@@ -99,6 +103,7 @@ ATTRIBUTES = {
     "bands.use": "json",
     "bands.share": "json",
     "bands.dir": "json",
+    "sidewalks": "number",
     "streetlights": "number",
     "major_road": "number",
     "tree_coverage": "number",
@@ -155,7 +160,11 @@ def network_streets(
 
 
 def network_attribute(
-    keys: pd.Series, nodes: pd.DataFrame, edges: pd.DataFrame, crs: str
+    keys: pd.Series,
+    nodes: pd.DataFrame,
+    edges: pd.DataFrame,
+    crs: str,
+    road_keys: Mapping[str, Sequence[str]] | None = None,
 ) -> pd.Series:
     """Each street's edges of the street network, as the ``network`` attribute: JSON
     ``{"edges": [[from, to, length_m], ...], "nodes": [[id, lon, lat], ...]}``.
@@ -163,6 +172,8 @@ def network_attribute(
     ``keys`` are the streets' ``source_record_ref``: ``<lower id>-<higher id>``, or
     ``dual:<a>-<b>|<c>-<d>...`` for a merged divided road (one street, several edges);
     a key shared by several streets has ``#<n>`` after it, which is ignored.
+    A fitted street joins several edges and its key names only the first: ``road_keys``
+    (``build``'s ``table.attrs["road_keys"]``) has all of them, by the street's key.
     ``length_m`` is the edge's length along the way, as the network measures it, and
     the nodes' coordinates are EPSG:4326 to 1e-7 (a centimetre): the network is built
     again from these (``reimagina_road_network``), whatever the city's CRS."""
@@ -185,7 +196,7 @@ def network_attribute(
     }
     out = []
     for key in keys:
-        parts = (
+        parts = (road_keys or {}).get(key) or (
             key.removeprefix("dual:").split("|") if key.startswith("dual:") else [key]
         )
         street_edges, street_nodes = [], {}
@@ -245,6 +256,20 @@ def streetlights(
     )
     hit = gpd.sjoin(near, middles, predicate="contains")
     return hit.groupby(level=0)["lit"].mean().reindex(streets.index)
+
+
+def from_block_faces(
+    faces: StreetLighting | None,
+    streets: gpd.GeoSeries,
+    widths: np.ndarray,
+    workdir: Path,
+) -> pd.Series:
+    """``streetlights`` over a city's file of block faces (``sources.street_lighting``
+    or ``sources.sidewalks``); no values without one."""
+    if faces is None:
+        return pd.Series(np.nan, index=streets.index)
+    table = read(faces.source, workdir / "block_faces", [faces.column, *faces.where])
+    return streetlights(streets, table, faces, widths)
 
 
 def lane_bands(
@@ -623,13 +648,8 @@ def build(
     widths = np.full(len(streets), np.nan)
     if fitted is not None:
         widths[: len(fitted)] = fitted["width_m"].to_numpy(dtype=float)
-    lit = pd.Series(np.nan, index=streets.index)
-    if (lighting := city.street_lighting) is not None:
-        columns = [lighting.column, *lighting.where]
-        faces = read(lighting.source, workdir / "street_lighting", columns)
-        lit = streetlights(
-            streets, faces, lighting, widths if fitted is not None else None
-        )
+    lit = from_block_faces(city.street_lighting, streets, widths, workdir)
+    walks = from_block_faces(city.sidewalks, streets, widths, workdir)
     # A fitted street takes its highest class of the roads it joins.
     street_classes = classes
     if fitted is not None:
@@ -692,6 +712,7 @@ def build(
             "bands.use": [json.dumps(use) for use, _ in bands],
             "bands.share": [json.dumps(share) for _, share in bands],
             "bands.dir": None,
+            "sidewalks": walks.to_numpy(),
             "streetlights": lit.to_numpy(),
             "major_road": major.to_numpy(),
         }
@@ -722,6 +743,10 @@ def build(
     table = gpd.GeoDataFrame(frame, geometry=in_4326(polygons), crs=4326)
     table.attrs["footprints"] = report
     table.attrs["junctions"] = junctions
+    # The edges of each fitted street (``network_attribute``).
+    table.attrs["road_keys"] = (
+        {} if fitted is None else {k: list(v) for k, v in fitted["road_keys"].items()}
+    )
     table.attrs["fit"] = {
         "fitted": n,
         "both_sides": 0
@@ -1047,11 +1072,9 @@ def build_native(
     along = corridors(
         list(streets.index), road_names, streets_at_nodes(roads, streets.index)
     )
-    lit = pd.Series(np.nan, index=streets.index)
-    if (lighting := city.street_lighting) is not None:
-        columns = [lighting.column, *lighting.where]
-        faces = read(lighting.source, workdir / "street_lighting", columns)
-        lit = streetlights(streets, faces, lighting, np.where(measured, widths, np.nan))
+    drawn_widths = np.where(measured, widths, np.nan)
+    lit = from_block_faces(city.street_lighting, streets, drawn_widths, workdir)
+    walks = from_block_faces(city.sidewalks, streets, drawn_widths, workdir)
     if (bike := city.bike_lanes) is not None:
         lines = read(bike.source, workdir / "bike_lanes", [bike.type_column])
         found = refined_lane_bands(axes, widths, lines, bike)
@@ -1073,6 +1096,7 @@ def build_native(
             "bands.use": [json.dumps(use) for use, _, _ in bands],
             "bands.share": [json.dumps(share) for _, share, _ in bands],
             "bands.dir": [json.dumps(direction) for _, _, direction in bands],
+            "sidewalks": walks.to_numpy(),
             "streetlights": lit.to_numpy(),
             "major_road": major_roads_of(city, axes, classes, workdir).to_numpy(),
             "tree_coverage": canopy.tree_coverage(

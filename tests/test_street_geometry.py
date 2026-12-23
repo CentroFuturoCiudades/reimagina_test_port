@@ -260,6 +260,7 @@ def native_city():
         city,
         streets=replace(city.streets, refine=False, geometry="osm2streets_native"),
         street_lighting=None,
+        sidewalks=None,
         bike_lanes=None,
         road_hierarchy=None,
         tree_canopy=None,

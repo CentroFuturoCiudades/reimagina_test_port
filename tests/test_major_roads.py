@@ -102,6 +102,8 @@ def test_major_road_length_in_the_neighbourhood():
             "bike_lane": [False, False, False],
             "protected_bike_lane": [False, False, False],
             "streetlights": [np.nan] * 3,
+            "tree_coverage": [np.nan] * 3,
+            "sidewalks": [np.nan] * 3,
             # Within 500 m of the first block: a major street 100 m long and a minor
             # one; the third is far from both blocks and is not counted.
             "major_road": [1.0, 0.0, 1.0],
@@ -126,6 +128,8 @@ def test_older_baselines_without_the_attribute_give_no_value():
             "bike_lane": [False],
             "protected_bike_lane": [False],
             "streetlights": [np.nan],
+            "tree_coverage": [np.nan],
+            "sidewalks": [np.nan],
         },
         geometry=[LineString([(0, 100), (100, 100)])],
         crs=CRS,

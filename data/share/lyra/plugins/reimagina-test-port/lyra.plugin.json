@@ -3007,6 +3007,16 @@
             },
             {
               "checks": [],
+              "description": "Share of its block faces with a sidewalk.",
+              "dtype": "float64",
+              "name": "sidewalks",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "percent"
+            },
+            {
+              "checks": [],
               "description": "Share of its block faces with street lighting.",
               "dtype": "float64",
               "name": "streetlights",
@@ -5909,6 +5919,16 @@
                   },
                   {
                     "checks": [],
+                    "description": "sidewalks",
+                    "dtype": "float64",
+                    "name": "sidewalks",
+                    "nullable": true,
+                    "parameters": {},
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
                     "description": "streetlights",
                     "dtype": "float64",
                     "name": "streetlights",
@@ -6127,6 +6147,16 @@
                       "parameters": {
                         "storage": "pyarrow"
                       },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "sidewalks",
+                      "dtype": "float64",
+                      "name": "sidewalks",
+                      "nullable": true,
+                      "parameters": {},
                       "unique": false,
                       "unit": null
                     },
@@ -6731,7 +6761,7 @@
     },
     {
       "code_revision": "1",
-      "description": "A city's streets as right_of_way elements, one per street of its street network (reimagina_street_network), with streetlights from the block faces near each street and a bike lane band where the street's midpoint lies near one of the city's bike lanes (sources.street_lighting, sources.bike_lanes), and whether each is a major road (sources.road_hierarchy or, without it, OpenStreetMap's class). With sources.streets.params.refine, the vehicular streets are fitted to the cadastre's lots instead: one right of way per stretch from intersection to intersection, centred between the lot fronts, with bands of the measured width and the lighting and bike lane matches scaled to it; pedestrian streets stay as above. With sources.streets.params.geometry: osm2streets_native, osm2streets draws every street of the network, its section and the junctions between them (junction elements; empty otherwise), and each street has its axis, width and the direction of each band.",
+      "description": "A city's streets as right_of_way elements, one per street of its street network (reimagina_street_network), with streetlights and sidewalks from the block faces near each street and a bike lane band where the street's midpoint lies near one of the city's bike lanes (sources.street_lighting, sources.sidewalks, sources.bike_lanes), and whether each is a major road (sources.road_hierarchy or, without it, OpenStreetMap's class). With sources.streets.params.refine, the vehicular streets are fitted to the cadastre's lots instead: one right of way per stretch from intersection to intersection, centred between the lot fronts, with bands of the measured width and the lighting and bike lane matches scaled to it; pedestrian streets stay as above. With sources.streets.params.geometry: osm2streets_native, osm2streets draws every street of the network, its section and the junctions between them (junction elements; empty otherwise), and each street has its axis, width and the direction of each band.",
       "granularity": "full",
       "inputs": {
         "edges": {
@@ -6926,6 +6956,16 @@
               },
               "unique": false,
               "unit": null
+            },
+            {
+              "checks": [],
+              "description": "Share of its block faces with a sidewalk.",
+              "dtype": "float64",
+              "name": "sidewalks",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "percent"
             },
             {
               "checks": [],
@@ -10551,6 +10591,16 @@
                   },
                   {
                     "checks": [],
+                    "description": "sidewalks",
+                    "dtype": "float64",
+                    "name": "sidewalks",
+                    "nullable": true,
+                    "parameters": {},
+                    "unique": false,
+                    "unit": null
+                  },
+                  {
+                    "checks": [],
                     "description": "streetlights",
                     "dtype": "float64",
                     "name": "streetlights",
@@ -10769,6 +10819,16 @@
                       "parameters": {
                         "storage": "pyarrow"
                       },
+                      "unique": false,
+                      "unit": null
+                    },
+                    {
+                      "checks": [],
+                      "description": "sidewalks",
+                      "dtype": "float64",
+                      "name": "sidewalks",
+                      "nullable": true,
+                      "parameters": {},
                       "unique": false,
                       "unit": null
                     },
@@ -20485,7 +20545,7 @@
     },
     {
       "code_revision": "1",
-      "description": "Acquire a scenario's present streets (right_of_way): whether their bands.use has a bike lane and a protected one, their streetlights and whether they are major roads.",
+      "description": "Acquire a scenario's present streets (right_of_way): whether their bands.use has a bike lane and a protected one, and their streetlights, tree_coverage, sidewalks and whether they are major roads.",
       "granularity": "full",
       "inputs": {},
       "kind": "metric",
@@ -20533,6 +20593,26 @@
               "description": "Share (0-100) of the right_of_way's length with street lighting.",
               "dtype": "float64",
               "name": "streetlights",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "Share (0-100) of the right_of_way's area under tree canopy.",
+              "dtype": "float64",
+              "name": "tree_coverage",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": null
+            },
+            {
+              "checks": [],
+              "description": "Share (0-100) of the right_of_way's block faces with a sidewalk.",
+              "dtype": "float64",
+              "name": "sidewalks",
               "nullable": true,
               "parameters": {},
               "unique": false,
@@ -21844,7 +21924,7 @@
     },
     {
       "code_revision": "1",
-      "description": "What the streets around each block are like (ULI 'Bicycle lanes coverage', 'Protected bicycle lanes coverage' and 'Presence of street lighting'): of the length of the streets (right_of_way) within 500 m of the block, the share whose bands include a bike lane, of any kind and protected only, and the share that is lit; and how connected they are ('Street connectivity'): intersections per km\u00b2 within 1 km over the road network, from the node nearest the block; the block's size ('Block size'): its perimeter; and its proximity to major roads: the metres of major road within 500 m.",
+      "description": "What the streets around each block are like (ULI 'Bicycle lanes coverage', 'Protected bicycle lanes coverage' and 'Presence of street lighting'): of the length of the streets (right_of_way) within 500 m of the block, the share whose bands include a bike lane, of any kind and protected only, and the share that is lit, under tree canopy and with a sidewalk; and how connected they are ('Street connectivity'): intersections per km\u00b2 within 1 km over the road network, from the node nearest the block; the block's size ('Block size'): its perimeter; and its proximity to major roads: the metres of major road within 500 m.",
       "granularity": "full",
       "inputs": {
         "blocks": {
@@ -21941,6 +22021,26 @@
               "description": "Share (0-1) of the street length within 500 m of the block that is lit (streetlights weighted by length). Null without streets with a value.",
               "dtype": "float64",
               "name": "street_lighting_coverage",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Share (0-1) of the streets within 500 m of the block under tree canopy (tree_coverage weighted by length). Null without streets with a value.",
+              "dtype": "float64",
+              "name": "street_tree_coverage",
+              "nullable": true,
+              "parameters": {},
+              "unique": false,
+              "unit": "dimensionless"
+            },
+            {
+              "checks": [],
+              "description": "Share (0-1) of the street length within 500 m of the block with a sidewalk (sidewalks weighted by length). Null without streets with a value.",
+              "dtype": "float64",
+              "name": "sidewalk_coverage",
               "nullable": true,
               "parameters": {},
               "unique": false,
@@ -23383,6 +23483,16 @@
                 "parameters": {
                   "storage": "pyarrow"
                 },
+                "unique": false,
+                "unit": null
+              },
+              {
+                "checks": [],
+                "description": "sidewalks",
+                "dtype": "float64",
+                "name": "sidewalks",
+                "nullable": true,
+                "parameters": {},
                 "unique": false,
                 "unit": null
               },

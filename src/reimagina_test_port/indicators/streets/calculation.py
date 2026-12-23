@@ -1,7 +1,7 @@
 """What the streets around each block are like: bike lane coverage
 (uli_mexicali_calculations_notebooks, ``inidcadores_finales_export.ipynb``,
-``calculate_cycling_street_proportion``), street lighting coverage and street
-connectivity.
+``calculate_cycling_street_proportion``), street lighting, tree and sidewalk coverage
+and street connectivity.
 
 Streets are ``right_of_way`` elements (polygons, lot front to lot front; older
 baselines, lines), with their make-up as attributes (urban_fabric.md). A street's
@@ -14,6 +14,10 @@ clipped to it (a line's, its length):
 - ``street_lighting_coverage``: share of street length that is lit, each street's
   ``streetlights`` (0-100, share of its length lit) weighted by its length. Streets
   without the value are left out.
+- ``street_tree_coverage`` and ``sidewalk_coverage``: the same over each street's
+  ``tree_coverage`` (0-100, share of its area under canopy) and ``sidewalks`` (0-100,
+  share of its block faces with a sidewalk; not its ``sidewalk`` bands, which every
+  street has by default).
 
 The notebook measures the streets inside each polygon; a block has none inside
 (they run around it), so a block measures the streets within ``NEIGHBOURHOOD_M`` of
@@ -57,7 +61,13 @@ NEIGHBOURHOOD_M = 500.0
 # the pipeline's own.
 BIKE_BANDS = ("shared_lanes", "bike_lane", "protected_bike_lane")
 LANE_KEYS = ["bike_lane_coverage", "protected_bike_lane_coverage"]
-COVERAGE_KEYS = [*LANE_KEYS, "street_lighting_coverage"]
+# Coverage -> the street attribute (0-100) it averages.
+SHARE_KEYS = {
+    "street_lighting_coverage": "streetlights",
+    "street_tree_coverage": "tree_coverage",
+    "sidewalk_coverage": "sidewalks",
+}
+COVERAGE_KEYS = [*LANE_KEYS, *SHARE_KEYS]
 MAJOR_ROAD_KEY = "major_road_length_500m"
 KEYS = [
     *COVERAGE_KEYS,
@@ -126,7 +136,6 @@ def coverage_by_block(
         length[~inside] = strip_length(
             _intersection(shapes[street[~inside]], areas[block[~inside]], pool)
         )
-    lit = pd.to_numeric(streets["streetlights"]).to_numpy("float64")[street] / 100
 
     def per_block(weights: np.ndarray) -> np.ndarray:
         return np.bincount(block, weights, minlength=len(blocks))
@@ -141,10 +150,12 @@ def coverage_by_block(
             )
         }
     )
-    measured = per_block(np.where(np.isnan(lit), 0.0, length))
-    result["street_lighting_coverage"] = per_block(
-        np.where(np.isnan(lit), 0.0, length * lit)
-    ) / np.where(measured > 0, measured, np.nan)
+    for key, attribute in SHARE_KEYS.items():
+        share = pd.to_numeric(streets[attribute]).to_numpy("float64")[street] / 100
+        measured = per_block(np.where(np.isnan(share), 0.0, length))
+        result[key] = per_block(
+            np.where(np.isnan(share), 0.0, length * share)
+        ) / np.where(measured > 0, measured, np.nan)
     # Metres of major road: the streets' ``major_road`` (1 / 0); null where none of
     # the streets around has a value (a baseline from before the attribute).
     major = (
