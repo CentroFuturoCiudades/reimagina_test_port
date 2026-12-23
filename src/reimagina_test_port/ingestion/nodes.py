@@ -388,7 +388,11 @@ def baseline_streets(
     )
     table = streets.build(city, nodes, edges, context.temp_dir)
     table["network"] = streets.network_attribute(
-        table["source_record_ref"], nodes, edges, city.target_crs
+        table["source_record_ref"],
+        nodes,
+        edges,
+        city.target_crs,
+        table.attrs.pop("road_keys", None),
     )
     junctions = table.attrs.pop("junctions", None)
     if not isinstance(junctions, gpd.GeoDataFrame):

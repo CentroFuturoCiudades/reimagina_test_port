@@ -786,6 +786,19 @@ def test_refined_streets(refined_city, tmp_path):
     ]  # fmt: skip
 
 
+def test_network_attribute_has_every_edge_of_a_fitted_street(refined_city, tmp_path):
+    nodes, edges = refined_network()
+    table = streets.build(refined_city, nodes, edges, tmp_path)
+    got = streets.network_attribute(
+        table["source_record_ref"], nodes, edges, CRS, table.attrs["road_keys"]
+    )
+    by_key = dict(zip(table["source_record_ref"], got.map(json.loads), strict=True))
+    # "1-2" is also 2-3; the footway, not fitted, is read from its key.
+    assert [e[:2] for e in by_key["1-2"]["edges"]] == [[1, 2], [2, 3]]
+    assert [e[:2] for e in by_key["7-8"]["edges"]] == [[7, 8]]
+    assert sorted(n[0] for n in by_key["1-2"]["nodes"]) == [1, 2, 3]
+
+
 def test_streets_are_polygons_with_their_attributes(city, refined_city, tmp_path):
     for preset in (city, refined_city):
         table = streets.build(preset, *refined_network(), tmp_path / preset.key)
@@ -1228,6 +1241,17 @@ def test_parks_take_their_lots_tree_coverage():
     # A park takes its lot's; a lot without one, or another amenity, none.
     assert coverage.iloc[0] == 25.0
     assert coverage.iloc[1:].isna().all()
+
+
+def test_network_attribute_ignores_the_suffix_of_a_shared_key():
+    nodes = pd.DataFrame({"id": [1, 2], "x": [0.0, 100.0], "y": [0.0, 0.0]})
+    nodes[["x", "y"]] = nodes[["x", "y"]] + [500000.0, 3600000.0]
+    edges = pd.DataFrame({"from": [1], "to": [2], "distance": [130.5]})
+    got = streets.network_attribute(
+        pd.Series(["1-2", "1-2#2"]), nodes, edges, "EPSG:32611"
+    )
+    assert json.loads(got[1])["edges"] == [[1, 2, 130.5]]
+    assert json.loads(got[0])["edges"] == json.loads(got[1])["edges"]
 
 
 def test_network_attribute_has_each_streets_edges_with_their_lengths():
