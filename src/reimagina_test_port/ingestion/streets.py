@@ -159,7 +159,8 @@ def network_attribute(
     ``{"edges": [[from, to, length_m], ...], "nodes": [[id, lon, lat], ...]}``.
 
     ``keys`` are the streets' ``source_record_ref``: ``<lower id>-<higher id>``, or
-    ``dual:<a>-<b>|<c>-<d>...`` for a merged divided road (one street, several edges).
+    ``dual:<a>-<b>|<c>-<d>...`` for a merged divided road (one street, several edges);
+    a key shared by several streets has ``#<n>`` after it, which is ignored.
     ``length_m`` is the edge's length along the way, as the network measures it, and
     the nodes' coordinates are EPSG:4326 to 1e-7 (a centimetre): the network is built
     again from these (``reimagina_road_network``), whatever the city's CRS."""
@@ -187,7 +188,8 @@ def network_attribute(
         )
         street_edges, street_nodes = [], {}
         for part in parts:
-            lo, hi = (int(n) for n in part.split("-"))
+            # a key used by several streets carries "#<n>" (street_fit)
+            lo, hi = (int(n) for n in part.split("#")[0].split("-"))
             if (lo, hi) not in length or lo not in at or hi not in at:
                 continue
             street_edges.append([lo, hi, round(length[lo, hi], 2)])

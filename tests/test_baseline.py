@@ -1230,6 +1230,17 @@ def test_parks_take_their_lots_tree_coverage():
     assert coverage.iloc[1:].isna().all()
 
 
+def test_network_attribute_ignores_the_suffix_of_a_shared_key():
+    nodes = pd.DataFrame({"id": [1, 2], "x": [0.0, 100.0], "y": [0.0, 0.0]})
+    nodes[["x", "y"]] = nodes[["x", "y"]] + [500000.0, 3600000.0]
+    edges = pd.DataFrame({"from": [1], "to": [2], "distance": [130.5]})
+    got = streets.network_attribute(
+        pd.Series(["1-2", "1-2#2"]), nodes, edges, "EPSG:32611"
+    )
+    assert json.loads(got[1])["edges"] == [[1, 2, 130.5]]
+    assert json.loads(got[0])["edges"] == json.loads(got[1])["edges"]
+
+
 def test_network_attribute_has_each_streets_edges_with_their_lengths():
     nodes = pd.DataFrame(
         {"id": [1, 2, 3, 4], "x": [0.0, 100.0, 200.0, 300.0], "y": [0.0] * 4}
