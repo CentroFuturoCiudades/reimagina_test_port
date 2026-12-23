@@ -229,6 +229,11 @@ never 0.
   length of the block's geometry in metres, holes' outlines included
   (`geometry.length`, as Juan's `average_block_size.ipynb`); a block in parts adds
   them up.
+  `major_road_length_500m` (ULI "Proximity to major roads", Carl's
+  `ext_major_road_length_300m` over 500 m): metres of street with `major_road` 1
+  within 500 m of the block (the streets' length clipped to the neighbourhood, as
+  the coverages); null where no street around has the attribute (a baseline from
+  before it). Lower is better; the index's `major_roads` leaf reads it (0 - 8 km: Carl's 0 - 4 km is the 95th percentile at 300 m, about 8 km at 500 m).
 - `reimagina_public_space`: the large public green space (LPUGS) land-area
   shares, the ULI sheet's sub-variables the ULI does not compute
   (`subvariables_20261208.xlsx`, rows 19, 21 and 22). `land_share_near_lpugs`:
@@ -373,12 +378,12 @@ one leaf each, with its share of each domain as the ULI's (recipe R12):
 | `job_diversity` | `diversity_jobs` | job_diversity | economic (1) |
 | `public_open_space` | `distance_m_public_space` (soft 300 m) | parks | ambient, built (½) |
 | `lpugs_500m` | `distance_m_lpugs` (≤ 500 m) | lpugs | ambient, built (½) |
+| `major_roads` | `major_road_length_500m` (0 - 8 km, lower is better) | major_roads | ambient, safety (½) |
 
 The ULI's other indicators are not in the index yet: heat exposure, heat
 sensitivity and adaptive capability (GUHVI) and blue space (no data in the
 scenarios); vegetation (tree canopy instead of NDVI, goalposts to decide);
-major roads within 300 m (the streets do not store their road class); low-stress
-cycling to fresh food.
+low-stress cycling to fresh food.
 
 These keys are computed and written, so the web shows them, but **do not count
 in the index**:
@@ -743,6 +748,19 @@ the city YAML fill its attributes; another city changes the files and columns:
   within `max_distance_m` (15) of one has a bike lane: a `protected_bike_lane`
   band when the lane's `type_column` is in `protected`, else its lanes are
   `shared_lanes`. Mexicali: IMIP's existing lanes (`TIPO`).
+- `major_road` (1 or 0, right_of_way): one source alone decides. By default,
+  OpenStreetMap's class: major if in `sources.streets.params.major_osm` (default and
+  Mexicali's `motorway, trunk, primary, secondary, tertiary`, links included), as the
+  ULI work sheet's "Proximity to major roads" (data source: OSM Road Network).
+  `sources.road_hierarchy` (optional) makes the city's own hierarchy lines decide
+  instead: a street whose midpoint lies within `max_distance_m` (20) of one takes the
+  nearest line's `type_column` value and is major if it is in `major`; a street with
+  no line near is not. Mexicali's would be IMIP's `evial_mxli.shp` (the lake's
+  `raw/.../imip/`, the same layer as `data/evial/evial.geojson` of
+  uli_mexicali_calculations_notebooks), not configured.
+  Carl's values follow OpenStreetMap down to `tertiary` (r 0.82 over 600 blocks at
+  300 m; IMIP's `EJE RADIAL` and `PRIMARIA` alone, 0.40): the list is a parameter
+  to tune when validating. Rebuild the baselines to write the attribute.
 
 The traffic lanes are one band, `lanes`: their total space, not lane by lane.
 Only a protected bike lane takes a band of its own, next to the sidewalk.

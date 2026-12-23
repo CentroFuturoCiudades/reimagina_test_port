@@ -396,6 +396,14 @@ RIGHTS_OF_WAY_DECLARATION = table_schema(
             description="Share (0-100) of the right_of_way's block faces with a sidewalk.",
             metadata={"unit": None},
         ),
+        pa.Column(
+            "float64",
+            name="major_road",
+            nullable=True,
+            description="1 if the right_of_way is a major road, else 0; null in a baseline from "
+            "before the attribute.",
+            metadata={"unit": None},
+        ),
     ],
     geometry="geometry",
 )
@@ -417,7 +425,7 @@ def read_elements(
     description=(
         "Acquire a scenario's present streets (right_of_way): whether their "
         "bands.use has a bike lane and a protected one, and their streetlights, "
-        "tree_coverage and sidewalks."
+        "tree_coverage, sidewalks and whether they are major roads."
     ),
     outputs={"reimagina_scenario_rights_of_way": RIGHTS_OF_WAY_DECLARATION},
 )
@@ -431,11 +439,12 @@ def scenario_rights_of_way(
             "reimagina_scenario_rights_of_way",
             parameters.scenario_id,
             ["right_of_way"],
-            ["bands.use", *SHARE_KEYS.values()],
+            ["bands.use", *SHARE_KEYS.values(), "major_road"],
         )
     table = streets[["id"]].join(lane_flags(streets["bands.use"]))
     for key in SHARE_KEYS.values():
         table[key] = pd.to_numeric(streets[key]).astype("float64")
+    table["major_road"] = pd.to_numeric(streets["major_road"]).astype("float64")
     return as_declared(
         gpd.GeoDataFrame(table, geometry=streets.geometry), RIGHTS_OF_WAY_DECLARATION
     )

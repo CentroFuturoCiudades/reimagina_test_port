@@ -23,6 +23,11 @@ The notebook measures the streets inside each polygon; a block has none inside
 (they run around it), so a block measures the streets within ``NEIGHBOURHOOD_M`` of
 it. All are 0-1, null without streets (with a value) around the block.
 
+- ``major_road_length_500m`` (ULI "Proximity to major roads", Carl's
+  ``ext_major_road_length_300m``, here within ``NEIGHBOURHOOD_M``): metres of street
+  with ``major_road`` 1 (``ingestion/streets.py``: IMIP's hierarchy, or OpenStreetMap's class
+  where the city has none). Null where no street around has the
+  attribute.
 - ``intersection_density`` (ULI "Street connectivity", over the road network with
   pandana): intersections (nodes joining three or more streets) within
   ``CONNECTIVITY_M`` along the network of the node nearest the block's
@@ -63,7 +68,13 @@ SHARE_KEYS = {
     "sidewalk_coverage": "sidewalks",
 }
 COVERAGE_KEYS = [*LANE_KEYS, *SHARE_KEYS]
-KEYS = [*COVERAGE_KEYS, "intersection_density", "block_perimeter_m"]
+MAJOR_ROAD_KEY = "major_road_length_500m"
+KEYS = [
+    *COVERAGE_KEYS,
+    MAJOR_ROAD_KEY,
+    "intersection_density",
+    "block_perimeter_m",
+]
 CONNECTIVITY_M = 1_000
 # shortcut: divides by the 1 km circle, not GHSCI's buffered network area, and does
 # not consolidate intersections within 12 m; upgrade if it must match GHSCI's values.
@@ -107,7 +118,7 @@ def lane_flags(bands_use: pd.Series) -> pd.DataFrame:
 def coverage_by_block(
     blocks: gpd.GeoDataFrame, streets: gpd.GeoDataFrame, crs: str
 ) -> pd.DataFrame:
-    """``COVERAGE_KEYS`` per block, in order; lengths in ``crs``."""
+    """``COVERAGE_KEYS`` and ``MAJOR_ROAD_KEY`` per block, in order; lengths in ``crs``."""
     shapes = streets.geometry.to_crs(crs).to_numpy()
     # Reprojected polygons may come out slightly invalid.
     shapes = np.where(shapely.is_valid(shapes), shapes, shapely.make_valid(shapes))
@@ -145,6 +156,19 @@ def coverage_by_block(
         result[key] = per_block(
             np.where(np.isnan(share), 0.0, length * share)
         ) / np.where(measured > 0, measured, np.nan)
+    # Metres of major road: the streets' ``major_road`` (1 / 0); null where none of
+    # the streets around has a value (a baseline from before the attribute).
+    major = (
+        pd.to_numeric(streets["major_road"]).to_numpy("float64")
+        if "major_road" in streets
+        else np.full(len(streets), np.nan)
+    )[street]
+    known = per_block(np.where(np.isnan(major), 0.0, length))
+    result[MAJOR_ROAD_KEY] = np.where(
+        known > 0,
+        per_block(np.where(np.isnan(major), 0.0, length * major)),
+        np.nan,
+    )
     return result
 
 
