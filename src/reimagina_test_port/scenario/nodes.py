@@ -50,7 +50,7 @@ from reimagina_test_port.indicators.public_space.calculation import (
     KEYS as PUBLIC_SPACE_KEYS,
 )
 from reimagina_test_port.indicators.streets.calculation import KEYS as STREETS_KEYS
-from reimagina_test_port.indicators.streets.calculation import lane_flags
+from reimagina_test_port.indicators.streets.calculation import SHARE_KEYS, lane_flags
 from reimagina_test_port.indicators.walkability.calculation import (
     KEYS as WALKABILITY_KEYS,
 )
@@ -382,6 +382,20 @@ RIGHTS_OF_WAY_DECLARATION = table_schema(
             description="Share (0-100) of the right_of_way's length with street lighting.",
             metadata={"unit": None},
         ),
+        pa.Column(
+            "float64",
+            name="tree_coverage",
+            nullable=True,
+            description="Share (0-100) of the right_of_way's area under tree canopy.",
+            metadata={"unit": None},
+        ),
+        pa.Column(
+            "float64",
+            name="sidewalks",
+            nullable=True,
+            description="Share (0-100) of the right_of_way's block faces with a sidewalk.",
+            metadata={"unit": None},
+        ),
     ],
     geometry="geometry",
 )
@@ -402,7 +416,8 @@ def read_elements(
     name="reimagina_scenario_rights_of_way",
     description=(
         "Acquire a scenario's present streets (right_of_way): whether their "
-        "bands.use has a bike lane and a protected one, and their streetlights."
+        "bands.use has a bike lane and a protected one, and their streetlights, "
+        "tree_coverage and sidewalks."
     ),
     outputs={"reimagina_scenario_rights_of_way": RIGHTS_OF_WAY_DECLARATION},
 )
@@ -416,10 +431,11 @@ def scenario_rights_of_way(
             "reimagina_scenario_rights_of_way",
             parameters.scenario_id,
             ["right_of_way"],
-            ["bands.use", "streetlights"],
+            ["bands.use", *SHARE_KEYS.values()],
         )
     table = streets[["id"]].join(lane_flags(streets["bands.use"]))
-    table["streetlights"] = pd.to_numeric(streets["streetlights"]).astype("float64")
+    for key in SHARE_KEYS.values():
+        table[key] = pd.to_numeric(streets[key]).astype("float64")
     return as_declared(
         gpd.GeoDataFrame(table, geometry=streets.geometry), RIGHTS_OF_WAY_DECLARATION
     )

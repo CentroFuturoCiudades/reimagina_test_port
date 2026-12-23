@@ -64,7 +64,13 @@ def test_land_use_by_block():
 def test_streets_metric_on_the_synthetic_network():
     # One lit street with a protected lane between block-z and block-a.
     street = gpd.GeoDataFrame(
-        {"bike_lane": [True], "protected_bike_lane": [True], "streetlights": [100.0]},
+        {
+            "bike_lane": [True],
+            "protected_bike_lane": [True],
+            "streetlights": [100.0],
+            "tree_coverage": [20.0],
+            "sidewalks": [None],
+        },
         geometry=[LineString([(640_000, 3_610_095), (640_400, 3_610_095)])],
         crs=CRS,
     )
@@ -79,6 +85,9 @@ def test_streets_metric_on_the_synthetic_network():
     # The only street is within 500 m of every block, all of it with a lane and lit.
     assert blocks["protected_bike_lane_coverage"].tolist() == [1.0] * 3
     assert blocks["street_lighting_coverage"].tolist() == [1.0] * 3
+    assert blocks["street_tree_coverage"].tolist() == [0.2] * 3
+    # No street has the attribute (a baseline from before it): null, not 0.
+    assert blocks["sidewalk_coverage"].isna().all()
     # Every node of the 13 x 9 grid but its 4 corners is within 1 km.
     assert blocks.loc["block-z", "intersection_density"] == pytest.approx(113 / math.pi)
 
@@ -111,6 +120,8 @@ def test_street_coverage():
             "bike_lane": [True, True, False, None],
             "protected_bike_lane": [True, False, False, None],
             "streetlights": [100.0, 0.0, 50.0, None],
+            "tree_coverage": [10.0, 0.0, 30.0, 40.0],
+            "sidewalks": [None, 100.0, 0.0, None],
         },
         geometry=[
             LineString([(0, 0), (400, 0)]),
@@ -133,5 +144,10 @@ def test_street_coverage():
     assert result.loc[0, "street_lighting_coverage"] == pytest.approx(
         (400 + 150) / 1_000
     )
+    # Each attribute over the streets that have it: trees, all; sidewalks, two.
+    assert result.loc[0, "street_tree_coverage"] == pytest.approx(
+        (40 + 90 + 220) / total
+    )
+    assert result.loc[0, "sidewalk_coverage"] == pytest.approx(300 / 600)
     # No street within 500 m.
     assert result.loc[1].isna().all()

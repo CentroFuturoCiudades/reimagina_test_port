@@ -419,12 +419,14 @@ def network_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def write_streets(root: Path) -> dict:
-    """The block faces (lit, not lit, unanswered, another municipality's) and two
-    bike lanes along the network's streets, as local files."""
+    """The block faces (lit, not lit, unanswered, another municipality's; with and
+    without sidewalk) and two bike lanes along the network's streets, as local
+    files."""
     # Each face 5-7 m from its street and 40 m or more from the others.
     gpd.GeoDataFrame(
         {"CVE_MUN": ["002", "002", "002", "002", "003", "002"],
-         "ALUMPUB": ["1", "3", "1", "9", "3", "8"]},
+         "ALUMPUB": ["1", "3", "1", "9", "3", "8"],
+         "BANQUETA": ["1", "1", "3", "1", "3", "9"]},
         geometry=[LineString([(5, -12), (35, -12)]), LineString([(5, 0), (35, 0)]),
                   LineString([(65, -12), (95, -12)]), LineString([(65, 0), (95, 0)]),
                   LineString([(65, -8), (95, -8)]), LineString([(5, 45), (35, 45)])],
@@ -439,6 +441,14 @@ def write_streets(root: Path) -> dict:
         "street_lighting": StreetLighting(
             Source(str(root / "faces.geojson")),
             column="ALUMPUB",
+            lit=("1",),
+            unlit=("3",),
+            where={"CVE_MUN": "002"},
+            max_distance_m=25,
+        ),
+        "sidewalks": StreetLighting(
+            Source(str(root / "faces.geojson")),
+            column="BANQUETA",
             lit=("1",),
             unlit=("3",),
             where={"CVE_MUN": "002"},
@@ -629,6 +639,10 @@ def test_streets(city, tmp_path):
     assert table.loc[first, "streetlights"] == 50
     assert table.loc[second, "streetlights"] == 100
     assert pd.isna(table.loc[third, "streetlights"])
+    # sidewalks, from the same faces' other answer.
+    assert table.loc[first, "sidewalks"] == 100
+    assert table.loc[second, "sidewalks"] == 50
+    assert pd.isna(table.loc[third, "sidewalks"])
     # tree_coverage over each street's polygon (x 0-40 or 60-100, 10 m wide): trees
     # west of x = 10. The third's polygon is half off the raster: its on-raster half.
     assert table.loc[first, "tree_coverage"] == 25
@@ -657,7 +671,7 @@ def test_streets_take_the_network_shapes(city, tmp_path):
     shaped = gpd.GeoDataFrame(edges, geometry=[None, None, bend, None], crs=CRS).to_crs(
         4326
     )
-    bare = replace(city, street_lighting=None, bike_lanes=None)
+    bare = replace(city, street_lighting=None, sidewalks=None, bike_lanes=None)
     table = streets.build(bare, nodes, shaped, tmp_path).set_index("source_record_ref")
     shapes = table.geometry.to_crs(CRS)
     # A strip of the class's default width (residential: 10 m) around each line.
@@ -671,9 +685,9 @@ def test_streets_take_the_network_shapes(city, tmp_path):
 
 
 def test_streets_without_lighting_or_lanes(city, tmp_path):
-    bare = replace(city, street_lighting=None, bike_lanes=None)
+    bare = replace(city, street_lighting=None, sidewalks=None, bike_lanes=None)
     table = streets.build(bare, *network_tables(), tmp_path)
-    assert table["streetlights"].isna().all()
+    assert table[["streetlights", "sidewalks"]].isna().all(axis=None)
     assert set(table["bands.use"]) == {'["sidewalk", "lanes", "sidewalk"]'}
 
 
@@ -782,7 +796,7 @@ def test_refined_streets(refined_city, tmp_path):
     # Only the four attributes: nothing of width, lanes or name is written.
     assert list(table.columns) == [
         "id", "parent_id", "source_record_ref", "bands.use", "bands.share", "bands.dir",
-        "streetlights", "tree_coverage", "axis", "width_m", "corridor", "geometry",
+        "sidewalks", "streetlights", "tree_coverage", "axis", "width_m", "corridor", "geometry",
     ]  # fmt: skip
 
 
@@ -806,7 +820,7 @@ def test_streets_are_polygons_with_their_attributes(city, refined_city, tmp_path
         assert table.geometry.is_valid.all() and not table.geometry.is_empty.any()
         assert list(table.columns) == [
             "id", "parent_id", "source_record_ref", "bands.use", "bands.share", "bands.dir",
-            "streetlights", "tree_coverage", "axis", "width_m", "corridor", "geometry",
+            "sidewalks", "streetlights", "tree_coverage", "axis", "width_m", "corridor", "geometry",
         ]  # fmt: skip
         # Without osm2streets, neither axis nor width.
         assert table["axis"].isna().all() and table["width_m"].isna().all()
@@ -1019,6 +1033,7 @@ def test_baseline_attributes_drop_only_the_empty_native_ones():
         {
             "bands.use": ['["lanes"]'],
             "bands.dir": [None],
+            "sidewalks": [np.nan],
             "streetlights": [np.nan],
             "tree_coverage": [np.nan],
             "axis": [None],
@@ -1031,6 +1046,7 @@ def test_baseline_attributes_drop_only_the_empty_native_ones():
     assert set(got["right_of_way"]) == {
         "bands.use",
         "bands.share",
+        "sidewalks",
         "streetlights",
         "tree_coverage",
         "network",
@@ -1108,6 +1124,8 @@ def test_mexicali_yaml():
     assert city.street_lighting.source.member.endswith("INV2020_IND_EU_FTE_02.shp")
     # Both files are in the lake, beside the city's other sources.
     assert city.street_lighting.source.uri.startswith("az://raw/inegi/")
+    # The sidewalks come from the lighting's file, by another answer.
+    assert city.sidewalks == replace(city.street_lighting, column="BANQUETA")
     assert city.bike_lanes.source.uri.endswith(
         "imip/ciclovia_exist/ciclovia_exist.geojson"
     )
@@ -1120,12 +1138,13 @@ def test_mexicali_yaml():
 
 def test_streets_are_optional(tmp_path):
     def drop(config):
-        # Lighting and bike lanes are over the network: they go with it.
-        for name in ("streets", "street_lighting", "bike_lanes"):
+        # Lighting, sidewalks and bike lanes are over the network: they go with it.
+        for name in ("streets", "street_lighting", "sidewalks", "bike_lanes"):
             config["sources"].pop(name)
 
     preset = cities.from_yaml(write_city(tmp_path, "mexicali", drop))
     assert (preset.streets, preset.street_lighting, preset.bike_lanes) == (None,) * 3
+    assert preset.sidewalks is None
 
 
 def test_existing_land_use_is_optional(tmp_path):

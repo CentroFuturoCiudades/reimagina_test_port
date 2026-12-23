@@ -110,6 +110,13 @@ RIGHT_OF_WAY_DECLARATION = table_schema(
         ),
         pa.Column(
             "float64",
+            name="sidewalks",
+            nullable=True,
+            description="Share of its block faces with a sidewalk.",
+            metadata={"unit": "percent"},
+        ),
+        pa.Column(
+            "float64",
             name="streetlights",
             nullable=True,
             description="Share of its block faces with street lighting.",
@@ -342,10 +349,11 @@ def baseline_dataset(
     origins=(LAKE,),
     description=(
         "A city's streets as right_of_way elements, one per street of its street "
-        "network (reimagina_street_network), with streetlights from the block faces "
+        "network (reimagina_street_network), with streetlights and sidewalks from the "
+        "block faces "
         "near each street and a bike lane band where the street's midpoint lies "
         "near one of the city's bike lanes (sources.street_lighting, "
-        "sources.bike_lanes). With sources.streets.params.refine, the vehicular "
+        "sources.sidewalks, sources.bike_lanes). With sources.streets.params.refine, the vehicular "
         "streets are fitted to the cadastre's lots instead: one right of way per "
         "stretch from intersection to intersection, centred between the lot fronts, "
         "with bands of the measured width and the lighting and bike lane matches "
@@ -425,9 +433,10 @@ def baseline_streets(
             fit["unfitted"],
         )
     context.logger.info(
-        "Streets: %d, with streetlights %d, with a bike lane %d",
+        "Streets: %d, with streetlights %d, with sidewalks %d, with a bike lane %d",
         len(table),
         int(table["streetlights"].notna().sum()),
+        int(table["sidewalks"].notna().sum()),
         int(table["bands.use"].str.contains("shared_lanes|bike_lane").sum()),
     )
     return {
@@ -563,6 +572,7 @@ BASELINE_ATTRIBUTES = {
         "bands.use": "json",
         "bands.share": "json",
         "bands.dir": "json",
+        "sidewalks": "number",
         "streetlights": "number",
         "tree_coverage": "number",
         # Only with sources.streets.params.geometry: osm2streets_native (``baseline_write``
