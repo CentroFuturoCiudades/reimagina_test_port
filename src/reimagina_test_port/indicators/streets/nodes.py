@@ -1,6 +1,6 @@
-"""Lyra metric reimagina_streets: bike lane and street lighting coverage per block,
-from the scenario's right_of_way streets, and street connectivity, from its road
-network."""
+"""Lyra metric reimagina_streets: bike lane, street lighting, tree and sidewalk
+coverage per block, from the scenario's right_of_way streets, and street connectivity,
+from its road network."""
 
 import geopandas as gpd
 import pandas as pd
@@ -30,7 +30,8 @@ OUTPUT = "reimagina_streets_blocks"
         "coverage', 'Protected bicycle lanes coverage' and 'Presence of street "
         "lighting'): of the length of the streets (right_of_way) within 500 m "
         "of the block, the share whose bands include a bike lane, of any kind "
-        "and protected only, and the share that is lit; and how connected they "
+        "and protected only, and the share that is lit, under tree canopy and "
+        "with a sidewalk; and how connected they "
         "are ('Street connectivity'): intersections per km² within 1 km over the "
         "road network, from the node nearest the block; the block's size "
         "('Block size'): its perimeter; and its proximity to major roads: the "
@@ -75,6 +76,24 @@ OUTPUT = "reimagina_streets_blocks"
                     nullable=True,
                     description="Share (0-1) of the street length within 500 m of the block that "
                     "is lit (streetlights weighted by length). Null without streets "
+                    "with a value.",
+                    metadata={"unit": "dimensionless"},
+                ),
+                pa.Column(
+                    "float64",
+                    name="street_tree_coverage",
+                    nullable=True,
+                    description="Share (0-1) of the streets within 500 m of the block under tree "
+                    "canopy (tree_coverage weighted by length). Null without streets "
+                    "with a value.",
+                    metadata={"unit": "dimensionless"},
+                ),
+                pa.Column(
+                    "float64",
+                    name="sidewalk_coverage",
+                    nullable=True,
+                    description="Share (0-1) of the street length within 500 m of the block with "
+                    "a sidewalk (sidewalks weighted by length). Null without streets "
                     "with a value.",
                     metadata={"unit": "dimensionless"},
                 ),

@@ -137,6 +137,7 @@ def test_build_refined_on_the_area(area, monkeypatch, tmp_path):
         city,
         streets=replace(city.streets, refine=True),
         street_lighting=None,
+        sidewalks=None,
         bike_lanes=None,
     )
     table = streets.build(city, nodes, edges, tmp_path)
@@ -162,6 +163,7 @@ def test_refined_builds_the_same_twice(monkeypatch, tmp_path):
         city,
         streets=replace(city.streets, refine=True),
         street_lighting=None,
+        sidewalks=None,
         bike_lanes=None,
     )
     first = streets.build(city, nodes, edges, tmp_path)
@@ -327,7 +329,9 @@ def test_unrefined_coverage_is_as_with_lines(monkeypatch, tmp_path):
 
     roads, _lots = load("test_area")
     nodes, edges = network_of(roads)
-    city = replace(CITIES["mexicali"], street_lighting=None, bike_lanes=None)
+    city = replace(
+        CITIES["mexicali"], street_lighting=None, sidewalks=None, bike_lanes=None
+    )
     city = replace(city, streets=replace(city.streets, refine=False))
     table = streets.build(city, nodes, edges, tmp_path).set_index("source_record_ref")
     lines = streets.network_streets(nodes, edges, city.target_crs).reindex(table.index)
@@ -336,6 +340,8 @@ def test_unrefined_coverage_is_as_with_lines(monkeypatch, tmp_path):
         "bike_lane": rng.random(len(table)) < 0.4,
         "protected_bike_lane": rng.random(len(table)) < 0.2,
         "streetlights": rng.choice([0.0, 50.0, 100.0], len(table)),
+        "tree_coverage": rng.choice([0.0, 10.0, 30.0], len(table)),
+        "sidewalks": rng.choice([0.0, 50.0, 100.0], len(table)),
     }
     crs = roads.crs
     middle = shapely.union_all(lines.to_numpy()).centroid

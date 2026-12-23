@@ -97,6 +97,16 @@ sources:
       lit: ["1"]
       unlit: ["3"]
       max_distance_m: 25
+  # sidewalks, from the same block faces: BANQUETA 1 has one, 3 does not.
+  sidewalks:
+    uri: az://raw/inegi/inventario_vivienda/2020/02_baja_california/02_Frentes_INV2020_shp.zip
+    params:
+      member: 02_Frentes_INV2020_shp/INV2020_IND_EU_FTE_02.shp
+      where: {CVE_MUN: "002"}
+      column: BANQUETA
+      present: ["1"]
+      absent: ["3"]
+      max_distance_m: 25
   # bands.use: IMIP's existing bike lanes, Mexicali's own; a street within 15 m of
   # one has it.
   bike_lanes:

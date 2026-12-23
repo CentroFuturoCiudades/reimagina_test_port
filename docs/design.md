@@ -204,6 +204,11 @@ never 0.
   is not needed. `street_lighting_coverage` (ULI "Presence of street lighting"):
   each street's `streetlights` (share of its length lit, 0-100, from INEGI's
   block faces) weighted by its length, over the streets that have the value.
+  `street_tree_coverage` and `sidewalk_coverage`: the same over each street's
+  `tree_coverage` (share of its area under canopy, 0-100, from Meta's canopy
+  height) and `sidewalks` (share of its block faces with one, 0-100, from the same
+  INEGI file). Not from the `sidewalk` bands: a default profile gives every street
+  its own, so they would be 1 everywhere.
   The notebook measures streets inside its polygons; a block has none inside.
   Lengths are counted in pieces of at most 25 m, cut once per street: a piece
   counts in full for each block within 500 m of its midpoint. Only the pieces
@@ -212,8 +217,9 @@ never 0.
   5 of 16,342 blocks). Clipping each street to each block took about 70 s for
   Mexicali; the pieces take about 9 s.
   `reimagina_scenario_rights_of_way` returns each street's two lane flags (Lyra
-  has no list column) and `streetlights`. Until a baseline has `right_of_way`
-  streets (`reimagina_baseline_streets`), these three are null.
+  has no list column), `streetlights`, `tree_coverage` and `sidewalks`. Until a
+  baseline has `right_of_way` streets (`reimagina_baseline_streets`), the coverages
+  are null.
   `intersection_density` (ULI "Street connectivity") comes from the road network
   instead (pandana, from the node nearest the block's representative point):
   nodes joining three or more streets within 1 km, per km² of a 1 km circle
@@ -268,8 +274,8 @@ never 0.
   `read_pois`), where ingestion placed it. A lot scores its own places; a block
   without lots is null.
 
-Streets are read as POIs are: from their attribute values (`bands.use` or
-`streetlights`), so a street without either is not read. The keys are in
+Streets are read as POIs are: from their attribute values (`bands.use`,
+`streetlights`, `tree_coverage` or `sidewalks`), so a street without any is not read. The keys are in
 `indicator_catalog` (job codes `land_use`, `streets`, `public_space`,
 `walkability`) and are composite sources (`lpugs_land` and `walkability_uli`
 for the last two).
@@ -391,6 +397,8 @@ in the index**:
 | `reachable_jobs` | `diversity` | Workers of the establishments within 500 m | Not a ULI indicator |
 | `bike_lane_coverage`, `protected_bike_lane_coverage` | `streets` | Share of street length within 500 m with a bike lane, any or protected | The ULI scores low-stress cycling to fresh food instead |
 | `street_lighting_coverage` | `streets` | Share of street length within 500 m that is lit | Not a ULI indicator (its personal and road safety is police and fire) |
+| `street_tree_coverage` | `streets` | Share of the streets within 500 m under tree canopy | The ULI scores vegetation, still pending; this is the streets' canopy alone |
+| `sidewalk_coverage` | `streets` | Share of street length within 500 m with a sidewalk | Not in the ULI (OpenStreetMap's sidewalks are too sparse in Mexicali) |
 | `land_share_near_lpugs`, `green_land_share`, `lpugs_land_share` | `public_space` | The sheet's LPUGS land-area shares | The ULI does not compute them |
 | `diversity_<set>` within 500 m of sets other than those above, `distance_m_<type>` of other `poi_catalog` types | diversity, population access | Other destinations | Not ULI indicators |
 | Built form (`cos`, `cus`, `density`, `population`...) and accessibility (`accessibility_<type>`, `distance_to_<type>`) | `indicators`, `accessibility` | The model's own indicators | Not ULI indicators |
@@ -724,7 +732,7 @@ baseline's `right_of_way` elements (urban_fabric.md, *Right of way*): one per
 street, a pair of nodes whatever the direction of its edges, a polygon around
 the edge's shape (the network's `geometry`; see *Polygons* below), keyed `<lower id>-<higher id>` (`source_record_ref`), id
 `uuid5(NS, "<city>:right_of_way:<key>")`, no parent. The network is the ULI's
-pedestrian one, so footways and paths are streets too. Two optional sources of
+pedestrian one, so footways and paths are streets too. Three optional sources of
 the city YAML fill its attributes; another city changes the files and columns:
 
 - `sources.street_lighting`: block faces with a lighting answer (`column`), after
@@ -733,6 +741,9 @@ the city YAML fill its attributes; another city changes the files and columns:
   within `max_distance_m` (25) of the street; without one it has no value.
   Mexicali: INEGI's 2020 housing inventory (`ALUMPUB` 1 lit, 3 not, 7-9
   unanswered), national and one file per state.
+- `sources.sidewalks`: the same for `sidewalks` (0-100), the share of the answered
+  faces with a sidewalk (`present` or `absent`). Mexicali: the same file's
+  `BANQUETA`. A baseline from before it needs its streets built again.
 - `sources.bike_lanes`: the city's own lane lines. A street whose midpoint lies
   within `max_distance_m` (15) of one has a bike lane: a `protected_bike_lane`
   band when the lane's `type_column` is in `protected`, else its lanes are

@@ -1,8 +1,7 @@
 # Tlalpan (09012): exe_reimagina's sources (src/pipeline/cities/tlalpan.toml), laid
 # out as mexicali.yaml. Read from the CFC data lake (account cfcetlsadls).
 #
-# Not in the lake for Tlalpan, so not loaded: an existing land use, INEGI's block
-# faces for street lighting and bike lanes.
+# Not in the lake for Tlalpan, so not loaded: an existing land use and bike lanes.
 city: tlalpan
 name: Tlalpan
 ent_code: "09"
@@ -55,6 +54,26 @@ sources:
       boundary_uri: az://cleaned/inegi/marco_geostadistico/2024/areas_municipales.parquet/CVE_ENT=09/CVE_MUN=012
       output_prefix: az://sandbox/projects/EXE/cleaned/vialidades
       refine: true
+  # streetlights and sidewalks, as mexicali.yaml's: INEGI's 2020 housing inventory
+  # block faces, Mexico City's file.
+  street_lighting:
+    uri: az://raw/inegi/inventario_vivienda/2020/09_ciudad_de_mexico/09_Frentes_INV2020_shp.zip
+    params:
+      member: 09_Frentes_INV2020_shp/INV2020_IND_EU_FTE_09.shp
+      where: {CVE_MUN: "012"}
+      column: ALUMPUB
+      lit: ["1"]
+      unlit: ["3"]
+      max_distance_m: 25
+  sidewalks:
+    uri: az://raw/inegi/inventario_vivienda/2020/09_ciudad_de_mexico/09_Frentes_INV2020_shp.zip
+    params:
+      member: 09_Frentes_INV2020_shp/INV2020_IND_EU_FTE_09.shp
+      where: {CVE_MUN: "012"}
+      column: BANQUETA
+      present: ["1"]
+      absent: ["3"]
+      max_distance_m: 25
   # tree_coverage of lots and rights of way, as mexicali.yaml's: Meta & WRI's
   # canopy height map, cut to all of Mexico City (09) in canopy_raster.py's format.
   tree_canopy:
