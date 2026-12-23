@@ -36,6 +36,7 @@ from reimagina_test_port.indicators.population_access.access_calculation import 
     nearest_distances,
     owned_by,
     population_access,
+    straight_distances,
     street_network,
 )
 from reimagina_test_port.indicators.population_access.diversity_calculation import (
@@ -48,6 +49,10 @@ from reimagina_test_port.ingestion.crosswalk import ESTABLISHMENT_CATEGORIES
 
 POI_TYPE_COLUMN = "poi_type"
 MAX_DISTANCE_M = 10_000
+# Emergency services as the ULI's (accessibility.euclidean): the straight line to the
+# nearest station, out to its 45 km, not the walk.
+STRAIGHT_TYPES = ("police_station", "fire_station")
+STRAIGHT_MAX_DISTANCE_M = 45_000
 DISTANCE_OUTPUT = "reimagina_nearest_poi_distance_lots"
 # The lots' entries, shared by the distances and the diversity: ~5 s in Mexicali.
 ENTRIES_OUTPUT = "reimagina_lot_entries"
@@ -103,8 +108,9 @@ DISTANCE_COLUMNS = [
         "float64",
         name=key,
         nullable=True,
-        description="Walk over the road network to the nearest POI of the type; for a block, its "
-        "lots' average weighted by population. Null beyond 10 km or if not measured.",
+        description="Walk over the road network to the nearest POI of the type (straight line "
+        "for police and fire stations); for a block, its lots' average weighted by "
+        "population. Null beyond 10 km (45 km straight) or if not measured.",
         metadata={"unit": "m"},
     )
     for key in DISTANCE_KEYS
@@ -237,15 +243,20 @@ def population_access_metrics(
             poi_type: destinations(pois, lots, poi_type)
             for poi_type in requested(parameters)
         }
+        walked = {k: v for k, v in selected.items() if k not in STRAIGHT_TYPES}
         with timed("nearest POI distances", context.logger):
             distances = nearest_distances(
                 lots,
-                selected,
+                walked,
                 network,
                 crs,
                 MAX_DISTANCE_M,
                 owned_by(entries, lots),
             )
+            for poi_type in selected.keys() & set(STRAIGHT_TYPES):
+                distances[poi_type] = straight_distances(
+                    lots, selected[poi_type], crs, STRAIGHT_MAX_DISTANCE_M
+                )
         values = pd.DataFrame(
             {f"distance_m_{key}": value for key, value in distances.items()},
             index=lots.index,
@@ -324,7 +335,9 @@ def population_access_metrics(
                 "own entry and polygons are entered anywhere along their outline (a "
                 "point every 20 m within 30 m of a street); entries join the street "
                 "at their projection on the nearest segment, every street two-way. "
-                "A park (public_space, lpugs) is reached at the outline of its lot."
+                "A park (public_space, lpugs) is reached at the outline of its lot. "
+                "Police and fire stations, as the ULI's emergency services, in a "
+                "straight line, out to 45 km."
             ),
             inputs=distance_inputs,
             outputs={

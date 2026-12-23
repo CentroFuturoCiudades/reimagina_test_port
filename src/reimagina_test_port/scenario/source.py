@@ -18,7 +18,10 @@ import psycopg
 from psycopg import sql
 
 from reimagina_test_port.common import conditions
-from reimagina_test_port.common.vocabulary import DESTINATION_TYPES
+from reimagina_test_port.common.vocabulary import (
+    DESTINATION_TYPES,
+    DIVERSITY_ONLY_CATEGORIES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -364,6 +367,18 @@ def _matches(rules: dict[str, dict[str, Any]], element: dict[str, Any]) -> list[
     return matched
 
 
+def poi_types(
+    rules: dict[str, dict[str, Any]], values: dict[str, Any], element_type: str
+) -> list[str | None]:
+    """The poi_catalog types an element meets. A hospital or a specialist clinic,
+    which meets none, still counts in the diversity of health: one row without
+    poi_type (the models that read poi_type leave it out)."""
+    matched: list[str | None] = [*_matches(rules, {**values, "type": element_type})]
+    if not matched and values.get("category") in DIVERSITY_ONLY_CATEGORIES:
+        matched.append(None)
+    return matched
+
+
 def _elements(
     cur: psycopg.Cursor, params: dict[str, Any]
 ) -> tuple[list[tuple[str, str, str | None, Any]], dict[str, dict[str, Any]]]:
@@ -382,7 +397,9 @@ def _elements(
 
 def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
     """Present amenities, establishments and transit stops (bus_stop, station),
-    one row per poi_catalog type whose rule they meet: id, poi_type, capacity,
+    one row per poi_catalog type whose rule they meet (hospitals and specialist
+    clinics, which meet none, one row without poi_type, for the diversity of
+    health): id, poi_type, capacity,
     category, element_type, num_workers, area_m2, tree_coverage, parent_id (its
     lot), geometry."""
     with psycopg.connect(resolve_dsn()) as conn, conn.cursor() as cur:
@@ -419,7 +436,7 @@ def read_pois(scenario_id: str) -> gpd.GeoDataFrame:
         )
         for element_id, element_type, parent_id, geometry in elements
         for values in [attributes.get(element_id, {})]
-        for poi_type in _matches(rules, {**values, "type": element_type})
+        for poi_type in poi_types(rules, values, element_type)
     ]
     frame = pd.DataFrame(
         rows,

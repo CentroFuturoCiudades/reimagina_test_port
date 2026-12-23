@@ -13,6 +13,7 @@ from reimagina_test_port.indicators.population_access.access_calculation import 
     lot_entries,
     nearest_distances,
     owned_by,
+    straight_distances,
     street_network,
 )
 from reimagina_test_port.indicators.population_access.nodes import (
@@ -187,3 +188,29 @@ def test_network_in_another_crs_fails():
     far = gpd.GeoDataFrame(geometry=LOTS.translate(xoff=500_000), crs=CRS)
     with pytest.raises(ValueError, match="ACCESS_CRS"):
         nearest_distances(far, {"x": POINT}, street(), CRS, 10_000)
+
+
+def test_straight_distance_is_the_line_to_the_nearest_station():
+    # Not along the street: the lots at (50, 15) and (160, 15) to a station at
+    # (120, 8) in a straight line; the third, 300 m up the side street, beyond 100 m.
+    got = straight_distances(LOTS, POINT, CRS, 100)
+    centres = LOTS.geometry.representative_point()
+    expected = centres.distance(POINT.iloc[0]).to_numpy()
+    np.testing.assert_allclose(got[:2], expected[:2])
+    assert np.isnan(got[2])
+    # The line is shorter than the walk to it (60 and 30 m along the street, which
+    # joins the lots at their own way and does not count).
+    assert (got[:2] < straight_distances(LOTS, POINT, CRS, 10_000)[:2] + 1e-9).all()
+
+
+def test_straight_distance_without_stations_or_lot_is_null():
+    assert np.isnan(straight_distances(LOTS, POINT.iloc[:0], CRS, 100)).all()
+    holey = gpd.GeoDataFrame(geometry=[LOTS.geometry.iloc[0], None], crs=CRS)
+    got = straight_distances(holey, POINT, CRS, 10_000)
+    assert np.isfinite(got[0]) and np.isnan(got[1])
+
+
+def test_emergency_services_are_measured_in_a_straight_line():
+    from reimagina_test_port.indicators.population_access.nodes import STRAIGHT_TYPES
+
+    assert STRAIGHT_TYPES == ("police_station", "fire_station")
