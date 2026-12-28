@@ -633,11 +633,16 @@ the GeoJSONs of exe_reimagina's `0_2_sigcdmx_data_prep.ipynb` in UTF-8,
 `categoria` (parks, gardens and squares: `park`, with `superficie` as
 `area_m2`), `servicios` by `TIPO` (parks, `sports`, `cultural_center`, `museum`,
 health and upper secondary) and `escuelas` by `nivel` (`daycare`, `preschool`,
-primary, secondary). The same `Layer` and `Rule` serve both normalizers; a
-layer names the column its rules match and its id column, and polygons become a
-point on them. Tlalpan takes `park`, `sports` and `cultural_center` from it, as
+primary, secondary). A fourth layer, `denue_seguridad`, is not SIG CDMX's, which has
+no police: the DENUE's 34 records of 931412 in Tlalpan as published, whose name
+(`nom_estab`) gives the local police, headquarters and neighbourhood modules
+(`police_station`), and the firefighters (`fire_station`), as IMIP's `admon_pub`;
+the National Guard, prosecutors, prisons and offices are left out. The same
+`Layer` and `Rule` serve both normalizers; a layer names the column its rules
+match and its id column, and polygons become a point on them. Tlalpan takes `park`, `sports` and `cultural_center` from it, as
 Mexicali from IMIP: 142 parks (22 of `servicios`' 76 lie inside an
-`areas_verdes` one), 40 sports and 20 culture places; the DENUE has no parks.
+`areas_verdes` one), 40 sports and 20 culture places; the DENUE has no parks. And
+`police_station` (14) and `fire_station` (1) from `denue_seguridad`.
 
 DENUE records are keyed `denue:<id>`, with `category`, `scian_code`
 (`codigo_act`), `num_workers` (the `per_ocu` range's midpoint; the top range, its
@@ -739,7 +744,8 @@ the city YAML fill its attributes; another city changes the files and columns:
 - `sources.sidewalks`: the same for `sidewalks` (0-100), the share of the answered
   faces with a sidewalk (`present` or `absent`). Mexicali: the same file's
   `BANQUETA`. A baseline from before it needs its streets built again.
-- `sources.bike_lanes`: the city's own lane lines. A street whose midpoint lies
+- `sources.bike_lanes`: the city's own lane lines, after `where` (Tlalpan's, from
+  SEMOVI: `ESTADO` in operation). A street whose midpoint lies
   within `max_distance_m` (15) of one has a bike lane: a `protected_bike_lane`
   band when the lane's `type_column` is in `protected`, else its lanes are
   `shared_lanes`. Mexicali: IMIP's existing lanes (`TIPO`).

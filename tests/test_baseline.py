@@ -224,16 +224,28 @@ def test_sigcdmx_normalizer(tmp_path):
         geometry=gpd.GeoSeries.from_wkt(["MULTIPOINT (5 5)", "MULTIPOINT (6 6)"]),
         crs=CRS,
     ).to_parquet(folder / "escuelas.geoparquet")  # fmt: skip
+    # The DENUE's public safety records: local police and firefighters, by name.
+    names = ["SECTOR UPC PADIERNA", "MODULO DE SEGURIDAD PUBLICA",
+             "ESTACION BOMBEROS COMANDANTE", "MODULO DE GUARDIA NACIONAL",
+             "UNIDAD DEPARTAMENTAL DE SEGURIDAD"]  # fmt: skip
+    gpd.GeoDataFrame(
+        {"id": ["11", "12", "13", "14", "15"], "nom_estab": names},
+        geometry=[Point(i, 9) for i in range(5)],
+        crs=CRS,
+    ).to_parquet(folder / "denue_seguridad.geoparquet")
     raw = raw_amenities.sigcdmx(folder)
     raw_amenities.check(raw)  # points only: the park's polygon and the multipoints
     table = raw.set_index("source_id")
-    # Rows no rule matches (a road's verge, a water well) are left out.
+    # Rows no rule matches (a road's verge, a water well, an office) are left out.
     assert table["category"].to_dict() == {
         "areas_verdes:1": "park",
         "servicios:7": "sports",
         "servicios:8": "museum",
         "escuelas:3": "preschool",
         "escuelas:4": "daycare",
+        "denue_seguridad:11": "police_station",
+        "denue_seguridad:12": "police_station",
+        "denue_seguridad:13": "fire_station",
     }
     assert table.loc["areas_verdes:1", "area_m2"] == 400.5
     assert table.loc["servicios:8", "name"] == "Museo 8"
@@ -890,6 +902,18 @@ def test_band_of_an_axis_folding_back():
     assert street_fit.band(axis, 3, 9).area > 0
 
 
+def test_bike_lanes_where(tmp_path):
+    bike = bike_lanes_of(
+        [("SEGREGADO", [(0, 0), (9, 0)]), ("COMPARTIDO", [(0, 5), (9, 5)])],
+        tmp_path / "lanes.geojson",
+    )
+    assert len(streets.bike_lane_lines(bike, tmp_path / "w")) == 2
+    kept = streets.bike_lane_lines(
+        replace(bike, where={"TIPO": "COMPARTIDO"}), tmp_path / "w"
+    )
+    assert kept["TIPO"].tolist() == ["COMPARTIDO"]
+
+
 def test_refined_lane_bands(tmp_path):
     # An avenue 40 m wide, west to east: its lanes reach 20 m, past the 15 m.
     axes = gpd.GeoSeries(
@@ -1160,7 +1184,12 @@ def test_tlalpan_yaml():
     assert city.lots_uri.endswith("lots_09012.fgb")
     assert city.key_columns == ("fid",)
     assert city.amenities_normalizer == "sigcdmx"
-    assert city.amenity_file_categories == ("park", "sports", "cultural_center")
+    assert city.amenity_file_categories == (
+        "park", "sports", "cultural_center", "police_station", "fire_station",
+    )  # fmt: skip
+    # SEMOVI's .zip as published: only the lanes in operation.
+    assert city.bike_lanes.source.uri.endswith("infraestructura_vial_ciclista.zip")
+    assert city.bike_lanes.where == {"ESTADO": "En operacion"}
     assert city.tree_canopy.uri.endswith("meta_canopy_height_09.tif")
     # No stops of its own: OpenStreetMap's alone.
     assert city.transit_stops is None
