@@ -262,6 +262,7 @@ def native_city():
         street_lighting=None,
         sidewalks=None,
         bike_lanes=None,
+        road_hierarchy=None,
         tree_canopy=None,
     )
 

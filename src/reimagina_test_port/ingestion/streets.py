@@ -92,6 +92,7 @@ from reimagina_test_port.ingestion.cadastral import stable_element_uuid
 from reimagina_test_port.ingestion.cities import (
     BikeLanes,
     CityPreset,
+    RoadHierarchy,
     Source,
     StreetLighting,
 )
@@ -104,6 +105,7 @@ ATTRIBUTES = {
     "bands.dir": "json",
     "sidewalks": "number",
     "streetlights": "number",
+    "major_road": "number",
     "tree_coverage": "number",
     # Only with ``sources.streets.params.geometry: osm2streets_native``.
     "axis": "json",
@@ -125,9 +127,9 @@ PROFILES = {
 
 
 def read(source: Source, workdir: Path, columns: list[str]) -> gpd.GeoDataFrame:
-    """A file GDAL reads (``member``: the file inside a .zip), from the lake or a
-    local path."""
-    path = lake.download(source.uri, workdir)
+    """A file GDAL reads (``member``: the file inside a .zip; a ``.shp`` comes with its
+    sidecar files), from the lake or a local path."""
+    path = lake.download_shapefile(source.uri, workdir)
     if source.member:
         path = f"zip://{path}!{source.member}"
     return gpd.read_file(path, columns=columns)
@@ -291,6 +293,52 @@ def lane_bands(
         "shared_lanes",
     )
     return pd.Series(kind, index=near.index).where(near["index_right"].notna())
+
+
+def major_roads(
+    streets: gpd.GeoSeries,
+    classes: pd.Series,
+    major_osm: tuple[str, ...],
+    hierarchy: RoadHierarchy | None = None,
+    lines: gpd.GeoDataFrame | None = None,
+) -> pd.Series:
+    """Per street: 1.0 if it is a major road, else 0.0, by one source alone.
+
+    With the city's road hierarchy (``hierarchy`` and its ``lines``): a street is
+    major if the nearest line within ``hierarchy.max_distance_m`` of its midpoint
+    has a class in ``hierarchy.major``; a street with no line near is not. Without
+    it: a street is major if its OpenStreetMap ``classes`` (``street_fit``'s, by
+    street key) is in ``major_osm``."""
+    if hierarchy is None or lines is None:
+        by_osm = classes.reindex(streets.index).isin(major_osm).to_numpy()
+        return pd.Series(by_osm.astype("float64"), index=streets.index)
+    if streets.empty or lines.empty:
+        return pd.Series(0.0, index=streets.index)
+    middle = streets.interpolate(0.5, normalized=True)
+    near = gpd.sjoin_nearest(
+        gpd.GeoDataFrame(geometry=middle),
+        lines[[hierarchy.type_column, "geometry"]].to_crs(streets.crs),
+        how="left",
+        max_distance=hierarchy.max_distance_m,
+    )
+    near = near[~near.index.duplicated()].reindex(streets.index)
+    by_city = near[hierarchy.type_column].isin(hierarchy.major).to_numpy()
+    return pd.Series(by_city.astype("float64"), index=streets.index)
+
+
+def major_roads_of(
+    city: CityPreset, streets: gpd.GeoSeries, classes: pd.Series, workdir: Path
+) -> pd.Series:
+    """``major_roads`` by the city's ``sources.road_hierarchy`` if it has one, else by
+    OpenStreetMap's ``sources.streets.params.major_osm``."""
+    hierarchy = city.road_hierarchy
+    lines = (
+        None
+        if hierarchy is None
+        else read(hierarchy.source, workdir / "road_hierarchy", [hierarchy.type_column])
+    )
+    major_osm = city.streets.major_osm if city.streets is not None else ()  # ty: ignore
+    return major_roads(streets, classes, major_osm, hierarchy, lines)
 
 
 def roads_from_network(
@@ -602,6 +650,30 @@ def build(
         widths[: len(fitted)] = fitted["width_m"].to_numpy(dtype=float)
     lit = from_block_faces(city.street_lighting, streets, widths, workdir)
     walks = from_block_faces(city.sidewalks, streets, widths, workdir)
+    # A fitted street takes its highest class of the roads it joins.
+    street_classes = classes
+    if fitted is not None:
+        street_classes = pd.concat(
+            [
+                pd.Series(
+                    [
+                        max(
+                            classes.reindex(keys).dropna(),
+                            key=lambda k: (
+                                street_fit.RANK.index(k) if k in street_fit.RANK else 0
+                            ),
+                            default=None,
+                        )
+                        for keys in fitted["road_keys"]
+                    ],
+                    index=fitted.index,
+                    dtype=object,
+                ),
+                classes,
+            ]
+        )
+        street_classes = street_classes[~street_classes.index.duplicated()]
+    major = major_roads_of(city, streets, street_classes, workdir)
     lanes = pd.Series(None, index=streets.index, dtype=object)
     sides = pd.Series(None, index=streets.index, dtype=object)
     if (bike := city.bike_lanes) is not None:
@@ -642,6 +714,7 @@ def build(
             "bands.dir": None,
             "sidewalks": walks.to_numpy(),
             "streetlights": lit.to_numpy(),
+            "major_road": major.to_numpy(),
         }
     )
     polygons, report = footprints(
@@ -1025,6 +1098,7 @@ def build_native(
             "bands.dir": [json.dumps(direction) for _, _, direction in bands],
             "sidewalks": walks.to_numpy(),
             "streetlights": lit.to_numpy(),
+            "major_road": major_roads_of(city, axes, classes, workdir).to_numpy(),
             "tree_coverage": canopy.tree_coverage(
                 polygons, city.tree_canopy, workdir
             ).to_numpy()

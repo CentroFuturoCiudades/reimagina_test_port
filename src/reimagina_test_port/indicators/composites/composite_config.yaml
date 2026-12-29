@@ -339,6 +339,25 @@ trees:
                 transform: {steps: [[500, 1]], beyond: 0}
                 polarity: positive
                 goalposts: {min: 0, max: 1}
+          # Proximidad a altos niveles de tráfico: ambient environment, safety.
+          - name: traffic_proximity
+            label: Proximidad a altos niveles de tráfico
+            phenomenon: positive
+            weight: 0.5
+            children:
+              # ULI major_roads: metres of major road within 500 m of the block
+              # (the ULI work sheet's radius; the delivered column is named 300 m),
+              # fewer is better: 0 m scores 100 and 8 km or more 0. Carl's goalposts
+              # are 0 to 4 km at 300 m (uli_0_100_scale_and_weights_en.md: none to
+              # about the region's 95th percentile); at 500 m that percentile is
+              # about 8 km (OpenStreetMap down to tertiary, 1,500 manzanas, 22 Dec
+              # 2026: 4 km would score 0 on 39% of them). Major roads: OpenStreetMap's
+              # down to tertiary (right_of_way major_road, ingestion/streets.py).
+              - name: major_roads
+                source: streets
+                variable: major_road_length_500m
+                polarity: negative
+                goalposts: {min: 0, max: 8000}
 
       # -- Built environment ----------------------------------------------------
       - name: built_environment
@@ -359,6 +378,7 @@ trees:
         flatten: true
         children:
           - {ref: pedestrian_infrastructure, weight: 0.3333}
+          - {ref: traffic_proximity, weight: 0.5}
           # Seguridad personal y vial: safety, mobility and transport, built
           # environment, as the ULI's police_2km and fire_3km (1/3 each in the
           # three).

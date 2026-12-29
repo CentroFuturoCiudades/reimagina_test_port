@@ -12,6 +12,7 @@ from reimagina_test_port.common.schema import IDENTITY, identity_columns
 from reimagina_test_port.indicators.accessibility.model import resolve_access_crs
 from reimagina_test_port.indicators.streets.calculation import (
     COVERAGE_KEYS,
+    MAJOR_ROAD_KEY,
     block_perimeter,
     coverage_by_block,
     intersection_density,
@@ -32,8 +33,9 @@ OUTPUT = "reimagina_streets_blocks"
         "and protected only, and the share that is lit, under tree canopy and "
         "with a sidewalk; and how connected they "
         "are ('Street connectivity'): intersections per km² within 1 km over the "
-        "road network, from the node nearest the block; and the block's size "
-        "('Block size'): its perimeter."
+        "road network, from the node nearest the block; the block's size "
+        "('Block size'): its perimeter; and its proximity to major roads: the "
+        "metres of major road within 500 m."
     ),
     inputs={
         # Where blocks are: their geometry, not their built form.
@@ -97,6 +99,15 @@ OUTPUT = "reimagina_streets_blocks"
                 ),
                 pa.Column(
                     "float64",
+                    name=MAJOR_ROAD_KEY,
+                    nullable=True,
+                    description="Metres of major road (streets with major_road 1) within 500 m "
+                    "of the block, the streets' length clipped to that neighbourhood. Null "
+                    "where no street around has major_road.",
+                    metadata={"unit": "m"},
+                ),
+                pa.Column(
+                    "float64",
                     name="intersection_density",
                     nullable=True,
                     description="Intersections (nodes of three or more streets) within 1 km over "
@@ -131,7 +142,7 @@ def streets(
     with timed("street coverage", context.logger):
         values = coverage_by_block(blocks, streets, crs)
     result = blocks[IDENTITY + ["geometry"]].copy()
-    for key in COVERAGE_KEYS:
+    for key in [*COVERAGE_KEYS, MAJOR_ROAD_KEY]:
         result[key] = values[key].to_numpy()
     with timed("street connectivity", context.logger):
         network = build_network(nodes, edges)

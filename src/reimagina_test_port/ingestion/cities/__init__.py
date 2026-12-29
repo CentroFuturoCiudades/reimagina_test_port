@@ -26,6 +26,20 @@ class CityConfigError(ValueError):
 
 # The only street source: OpenStreetMap through Overpass (osmnx).
 OSM_STREETS_URI = "osm://overpass"
+# street_fit's road classes (ingestion/street_fit.py ``RANK``), the values of
+# ``sources.streets.params.major_osm``.
+OSM_ROAD_CLASSES = frozenset(
+    {
+        "pedestrian",
+        "service",
+        "residential",
+        "tertiary",
+        "secondary",
+        "primary",
+        "trunk",
+        "motorway",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -69,6 +83,15 @@ class NetworkParams:
     # (two one-way roads with a median, between two crossings) become one
     # right_of_way with a ``median`` band (ingestion/divided_roads.py).
     merge_divided: bool = False
+    # right_of_way ``major_road`` without ``sources.road_hierarchy``: OpenStreetMap's
+    # classes (``street_fit``'s, links included) of the major roads.
+    major_osm: tuple[str, ...] = (
+        "motorway",
+        "trunk",
+        "primary",
+        "secondary",
+        "tertiary",
+    )
 
 
 @dataclass(frozen=True)
@@ -114,6 +137,21 @@ class BikeLanes:
     min_share: float = 0.5
     # A refined street's protected lane takes this width (at most half its lanes').
     protected_width_m: float = 2.0
+
+
+@dataclass(frozen=True)
+class RoadHierarchy:
+    """The city's own road hierarchy lines (``sources.road_hierarchy``, IMIP's
+    ``evial``): a street takes the class of the nearest line within
+    ``max_distance_m`` of its midpoint, and is a major road if it is in ``major``; a
+    street with no line near is not. Without this source, OpenStreetMap's class
+    decides (``NetworkParams.major_osm``)."""
+
+    source: Source
+    type_column: str
+    # Hierarchy values that are major roads.
+    major: tuple[str, ...]
+    max_distance_m: float = 20.0
 
 
 @dataclass(frozen=True)
@@ -202,6 +240,9 @@ class CityPreset:
     street_lighting: StreetLighting | None = None
     sidewalks: StreetLighting | None = None
     bike_lanes: BikeLanes | None = None
+    # right_of_way ``major_road``, from the city's road hierarchy alone. None: from
+    # OpenStreetMap's classes alone.
+    road_hierarchy: RoadHierarchy | None = None
     # tree_coverage of lots and rights of way. None: not loaded.
     tree_canopy: TreeCanopy | None = None
     # bus_stop and station elements (ingestion/transit.py): the city's own stops
@@ -319,6 +360,20 @@ def from_yaml(path: Path) -> CityPreset:
     refine = bool(streets.optional("refine", False))
     geometry = _geometry_of(streets.optional("geometry", "polygon"), path.name)
     merge_divided = bool(streets.optional("merge_divided", False))
+    major_osm = tuple(
+        map(
+            str,
+            streets.optional(
+                "major_osm", NetworkParams.__dataclass_fields__["major_osm"].default
+            ),
+        )
+    )
+    if unknown_osm := sorted(set(major_osm) - OSM_ROAD_CLASSES):
+        msg = (
+            f"{path.name}: sources.streets.params.major_osm: unknown classes "
+            f"{unknown_osm} (one of {sorted(OSM_ROAD_CLASSES)})"
+        )
+        raise CityConfigError(msg)
     # Combinations that would be silently ignored.
     if refine and geometry == "osm2streets_native":
         msg = (
@@ -343,6 +398,7 @@ def from_yaml(path: Path) -> CityPreset:
             geometry=geometry,
             boundary_uri=streets.optional("boundary_uri", None),
             merge_divided=merge_divided,
+            major_osm=major_osm,
             **{
                 name: float(
                     streets.optional(
@@ -410,6 +466,22 @@ def from_yaml(path: Path) -> CityPreset:
             msg = f"{path.name}: sources.bike_lanes: protected_width_m must be > 0"
             raise CityConfigError(msg)
         options.done()
+    hierarchy = None
+    if (entry := file("road_hierarchy")) is not None:
+        hierarchy_source, options = entry
+        hierarchy = RoadHierarchy(
+            hierarchy_source,
+            type_column=str(options.required("type_column")),
+            major=tuple(map(str, options.required("major"))),
+            max_distance_m=float(options.optional("max_distance_m", 20.0)),
+        )
+        if not hierarchy.major:
+            msg = f"{path.name}: sources.road_hierarchy: major must not be empty"
+            raise CityConfigError(msg)
+        if hierarchy.max_distance_m <= 0:
+            msg = f"{path.name}: sources.road_hierarchy: max_distance_m must be > 0"
+            raise CityConfigError(msg)
+        options.done()
     canopy = None
     if (entry := file("tree_canopy")) is not None:
         canopy_source, options = entry
@@ -436,10 +508,10 @@ def from_yaml(path: Path) -> CityPreset:
     if "osm_transit_stops" in sources.values:
         osm_transit_uri, options = source("osm_transit_stops")
         options.done()
-    if (lighting or sidewalks or bike_lanes) and network is None:
+    if (lighting or sidewalks or bike_lanes or hierarchy) and network is None:
         msg = (
-            f"{path.name}: street_lighting, sidewalks and bike_lanes need "
-            "sources.streets"
+            f"{path.name}: street_lighting, sidewalks, bike_lanes and "
+            "road_hierarchy need sources.streets"
         )
         raise CityConfigError(msg)
     lots, amenities, points, space_allocation = (
@@ -511,6 +583,7 @@ def from_yaml(path: Path) -> CityPreset:
         street_lighting=lighting,
         sidewalks=sidewalks,
         bike_lanes=bike_lanes,
+        road_hierarchy=hierarchy,
         tree_canopy=canopy,
         transit_stops=transit,
         osm_transit_uri=osm_transit_uri,

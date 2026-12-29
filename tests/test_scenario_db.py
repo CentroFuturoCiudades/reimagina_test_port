@@ -220,7 +220,8 @@ INSERT INTO attribute_catalog (element_type, key, value_type) VALUES
     ('lot', 'commerce_type', 'text'), ('block', 'vivtot', 'number'),
     ('block', 'housing.people_per_household', 'number'),
     ('amenity', 'category', 'enum'), ('amenity', 'scian_code', 'text'),
-    ('establishment', 'category', 'enum'), ('establishment', 'scian_code', 'text');
+    ('establishment', 'category', 'enum'), ('establishment', 'scian_code', 'text'),
+    ('right_of_way', 'major_road', 'number');
 -- As dev's tr_update_element_state*: an update stamps updated_at.
 CREATE FUNCTION fn_update_at() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN NEW.updated_at = clock_timestamp(); RETURN NEW; END $$;
@@ -353,6 +354,19 @@ def add_point(conn, scenario_id, element_id, element_type, lot, attrs):
     set_attrs(conn, scenario_id, element_id, attrs)
 
 
+BASELINE_STREET = "c0000000-0000-0000-0000-0000000000f0"
+STREET_LINE = "LINESTRING(0 0.002, 0.001 0.002)"
+
+
+def add_street(conn, scenario_id, element_id, major_road):
+    conn.execute(
+        "INSERT INTO elements VALUES (%s, NULL, 'right_of_way', NULL, NULL, NULL)",
+        (element_id,),
+    )
+    add_state(conn, scenario_id, element_id, wkt=STREET_LINE)
+    set_attrs(conn, scenario_id, element_id, {"major_road": major_road})
+
+
 def seed(conn, network_uri: str) -> None:
     """Baseline with two blocks and four lots; a fork that edits it."""
     conn.execute("SET search_path = reimagina_urbano, public")
@@ -381,6 +395,10 @@ def seed(conn, network_uri: str) -> None:
         )
         add_state(conn, BASELINE, lot)
         set_attrs(conn, BASELINE, lot, attrs)
+    # A street by the first block, not a major road: the index needs the blocks'
+    # metres of major road (``major_road_length_500m``), which need a street with
+    # the attribute around.
+    add_street(conn, BASELINE, BASELINE_STREET, 0)
     # Contents: the flats hold a clinic (an amenity), GONE a pharmacy (an
     # establishment).
     clinic = {"category": "health_center", "scian_code": "621112"}
@@ -1563,6 +1581,7 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
             "bands.dir": [None],
             "sidewalks": [75.0],
             "streetlights": [50.0],
+            "major_road": [1.0],
             "tree_coverage": [30.0],
             # Only osm2streets_native draws them; a polygon street has them empty.
             "axis": [None],
@@ -1649,6 +1668,7 @@ def test_baseline_write_metric(new_baseline, dsn, monkeypatch, offline_network):
         "bands.share": "[20, 10, 50, 20]",
         "sidewalks": "75",
         "streetlights": "50",
+        "major_road": "1",
         "tree_coverage": "30",
     }
     assert stored(tables["lot"]["id"].iloc[0])["tree_coverage"] == "12.5"
