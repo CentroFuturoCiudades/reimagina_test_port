@@ -170,3 +170,13 @@ def test_snapshot_without_category_scores_zero():
     assert (lots.dropna() == 0).all()
     blocks = outputs["reimagina_poi_diversity_blocks"].set_index("id")
     assert np.isnan(blocks.loc["block-empty", "diversity_fresh_food"])
+
+
+def test_hospitals_and_specialist_clinics_count_without_being_destinations():
+    from reimagina_test_port.scenario import source
+
+    # No poi_catalog type takes them: one row each, without poi_type.
+    assert source.poi_types({}, {"category": "hospital"}, "amenity") == [None]
+    assert source.poi_types({}, {"category": "specialist_clinic"}, "amenity") == [None]
+    # Other categories that meet no type stay out.
+    assert source.poi_types({}, {"category": "museum"}, "amenity") == []

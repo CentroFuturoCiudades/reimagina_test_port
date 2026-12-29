@@ -538,6 +538,15 @@ no separate subcategory. `poi_catalog` rules and the diversity sets
 (`population_access/nodes.py`) group categories, and a place counts in every
 group that lists its category, and in every diversity subcategory that lists it:
 a school of several levels counts as preschool, primary and secondary.
+The diversity of health has two subcategories no `poi_catalog` type takes, `hospital`
+and `specialist_clinic`: `read_pois` delivers them as a row without `poi_type`
+(`vocabulary.DIVERSITY_ONLY_CATEGORIES`), which the models that read `poi_type`
+leave out, so they count in the diversity and are not destinations of `health`.
+
+Distances to the nearest POI (`distance_m_<type>`) are the walk over the road
+network, except police and fire stations: the ULI measures them in a straight line
+(`accessibility.euclidean`, whose thresholds the work package revised to 2 and
+3 km), out to 45 km, from a point on the lot (`straight_distances`).
 
 Each name comes from a source: the workbook's functional categories where one is
 a single kind of place (`primary_education`, `secondary_education`,
@@ -624,10 +633,15 @@ with exe_reimagina's `2_equip_for_exe.ipynb` rules: five of its 15 layers,
 general and technical secondary `secondary_education`; CENDI and telesecundaria
 left out), `med_sup` `upper_secondary_education` (`edu_sup`, universities, is left out),
 `deporte`
-`sports`, `cult_rec` `cultural_center`, and `esp_pub` filtered to
-neighbourhood gardens and parks (`park`) and sports spaces
-(`sports`; exe counted them as parks). Names come from `NOM_ESC` or `NOMBRE` (`esp_pub` has none); `area_m2`,
-of parks only, from `esp_pub`'s `Sup_M2`. It replaces the copy of that
+`sports`, `cult_rec` `cultural_center`, `esp_pub` filtered to its sports spaces
+(`sports`; exe counted them as parks), and `esp_pub_parques` filtered to
+`Giro == "PARQUE"` (`park`). That layer is Juan's `esp_pub_imip.geojson`
+(uli_mexicali_calculations_notebooks, `data/parks_pugs`, the one his
+`park_accessibility_v3` takes for the ULI's `avg_walk_dist_park_m`): 520 parks
+against the 254 that `esp_pub`'s `TIPO` (gardens, neighbourhood and urban parks)
+gave; its rows without id or geometry are left out of the geoparquet in the lake.
+Names come from `NOM_ESC` or `NOMBRE` (parks have none); `area_m2`,
+of parks only, from `esp_pub_parques`'s `Sup_M2`. It replaces the copy of that
 notebook's output exe_reimagina read (`pois_accesibilidad/pois_02002`), which
 also lost names and areas.
 

@@ -110,7 +110,6 @@ def read_layers(
 # ------------------------------------------------------------------------ IMIP
 
 
-PUBLIC_SPACES = ("JARDIN VECINAL", "PARQUE DE BARRIO", "PARQUE URBANO")
 # exe_reimagina ``cleaning/equipamientos/mexicali/2_equip_for_exe.ipynb``
 # (CATEGORY_CONFIG): its layers and TIPO filters, with the categories of
 # crosswalk.AMENITY_CATEGORIES, plus admon_pub's police and fire stations. Two changes: esp_pub's sports spaces are sports (exe
@@ -133,12 +132,17 @@ IMIP_LAYERS = {
     "deporte": Layer((Rule("sports"),), name_column="NOMBRE"),
     "cult_rec": Layer((Rule("cultural_center"),), name_column="NOMBRE"),
     # No name column; Sup_M2 is the space's area (SUP_HA and Shape_Area are the
-    # urban boundary's).
-    "esp_pub": Layer(
-        (
-            Rule("park", PUBLIC_SPACES),
-            Rule("sports", ("ESPACIO DEPORTIVO",)),
-        ),
+    # urban boundary's). Only the sports spaces: the parks come from esp_pub_parques.
+    "esp_pub": Layer((Rule("sports", ("ESPACIO DEPORTIVO",)),)),
+    # Juan Tacho's public spaces (esp_pub_imip.geojson of uli_mexicali_calculations_
+    # notebooks, ``data/parks_pugs``): the IMIP's esp_pub plus the cadastre's parks,
+    # which the ULI's avg_walk_dist_park_m takes (his park_accessibility_v3: Giro ==
+    # "PARQUE"; 520 against the 254 of esp_pub's TIPO). Its rows without id or
+    # geometry are left out of the geoparquet; the id is the park's id.
+    "esp_pub_parques": Layer(
+        (Rule("park", ("PARQUE",)),),
+        column="Giro",
+        id_column="OBJECTID",
         area_column="Sup_M2",
     ),
     # Public administration: police and fire stations, as the ULI's

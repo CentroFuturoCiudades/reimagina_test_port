@@ -46,7 +46,8 @@ sources:
   # normalizer: IMIP's equipment layers, one geoparquet each (edu_basica, esp_pub...).
   # One source per kind: these categories come only from the amenities file, the
   # rest (schools, health, care, sports, culture...) only from the DENUE, as the
-  # ULI's destinations (MX_Mexicali_2025_ULI.yml). Parks: IMIP's public spaces.
+  # ULI's destinations (MX_Mexicali_2025_ULI.yml). Parks: esp_pub_parques, Juan's
+  # public spaces (Giro PARQUE) as in his park_accessibility_v3.
   # Police and fire stations: admon_pub's (27 and 10), as the ULI's.
   amenities:
     uri: az://cleaned/por_estado/02_baja_california/002_mexicali/imip/equipamiento

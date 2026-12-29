@@ -16,6 +16,10 @@ coverage distance as having access. A block adds up its lots and averages their
 distances weighted by population.
 
 The POIs arrive already selected; what they are does not matter here.
+
+Emergency services are the exception, as the ULI's (``accessibility.euclidean``):
+a response does not follow the footpaths, so ``straight_distances`` measures the
+straight line from the lot to the nearest station.
 """
 
 from __future__ import annotations
@@ -267,6 +271,34 @@ def nearest_distances(
         )
         for poi_type, geometry in pois.items()
     }
+
+
+def straight_distances(
+    lots: gpd.GeoDataFrame,
+    pois: gpd.GeoSeries,
+    crs: str,
+    max_distance: float,
+) -> np.ndarray:
+    """Per lot, in order, the straight-line metres (in ``crs``) from a point on it
+    to the nearest of ``pois`` (a point on each); NaN without geometry or without
+    one within ``max_distance``. The ULI's police and fire station distances
+    (``accessibility.euclidean``)."""
+    origins = lots.geometry.to_crs(crs).representative_point()
+    out = np.full(len(lots), np.nan)
+    stations = pois.to_crs(crs)
+    stations = stations[~(stations.isna() | stations.is_empty)]
+    here = ~(origins.isna() | origins.is_empty).to_numpy()
+    if stations.empty or not here.any():
+        return out
+    tree = shapely.STRtree(stations.representative_point().to_numpy())
+    _, metres = tree.query_nearest(
+        origins.to_numpy()[here], return_distance=True, all_matches=False
+    )
+    # query_nearest drops the inputs it finds nothing for; with stations it finds one
+    # for every origin, and in the order of the inputs.
+    found = np.where(metres <= max_distance, metres, np.nan)
+    out[np.flatnonzero(here)] = found
+    return out
 
 
 def population_access(
