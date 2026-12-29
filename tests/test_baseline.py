@@ -21,6 +21,7 @@ from reimagina_test_port.ingestion import (
     baseline,
     cadastral,
     cities,
+    footprints,
     network,
     prep,
     raw_amenities,
@@ -666,6 +667,28 @@ def test_build(city, tmp_path):
     )
     assert again["lots"]["id"].tolist() == result["lots"]["id"].tolist()
     assert again["amenities"]["id"].tolist() == result["amenities"]["id"].tolist()
+
+
+def test_height_stats_of_other_code_are_not_reused(monkeypatch, tmp_path):
+    lots = gpd.GeoDataFrame(index=["a"], geometry=[box(0, 0, 1, 1)], crs=32611)
+    calls = []
+
+    def compute():
+        calls.append(1)
+        return pd.DataFrame({"p95": [float(len(calls))]}, index=lots.index)
+
+    def run():
+        params = footprints.FootprintParams()
+        return baseline.height_stats(lots, [], params, tmp_path, compute)
+
+    assert run()[1] == "computed"
+    assert run()[1] == "cached"
+    edited = tmp_path / "footprints.py"
+    edited.write_text("# other code")
+    monkeypatch.setattr(footprints, "__file__", str(edited))
+    stats, heights = run()
+    assert heights == "computed"
+    assert stats["p95"].tolist() == [2.0]
 
 
 def test_streets(city, tmp_path):

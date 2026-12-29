@@ -97,10 +97,12 @@ def height_stats(
 
     Reading the rasters for every lot is most of a build (~30 min for Mexicali).
     The file is named by a fingerprint of what the statistics depend on: each
-    lot's id and geometry, the tiles and the parameters that shape the raster
-    reading (not ``average_level_height``, applied afterwards).
+    lot's id and geometry, the tiles, the parameters that shape the raster
+    reading (not ``average_level_height``, applied afterwards) and the code that
+    reads it: a file of older code is not reused, it is computed again.
     """
     digest = hashlib.sha256()
+    digest.update(Path(footprints.__file__).read_bytes())
     digest.update(repr(sorted(t.name for t in tiles)).encode())
     digest.update(
         repr(

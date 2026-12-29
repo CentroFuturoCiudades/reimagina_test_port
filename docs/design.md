@@ -495,6 +495,21 @@ be compared.
 `num_levels` is an integer in `attribute_catalog`, so the baseline rounds the
 raster's average floors to whole floors, as the API's integer decoding does.
 
+What is kept in the job folder (`scripts/new_project.py`'s
+`.cache/baseline/<city>`) and reused by the next rebuild there:
+
+- `height_stats_<fingerprint>.parquet`, the raster's statistics per lot. The
+  fingerprint covers the lots, the tiles' names, the parameters and the code of
+  `footprints.py`, so a change to that file computes them again (~8 min for
+  Mexicali). It did not cover the code until 2026-12-29: files from before 4d368f6
+  (2026-12-07, how overlapping tiles are joined) were still reused. Rebuilding with
+  them that day gave other heights to 21,416 of Mexicali's 388,007 lots and 5,617
+  of Tlalpan's 84,176, and with them other land uses and population: 429 blocks of
+  Mexicali lost their index, with no error. A baseline rebuilt after 2026-12-07 with
+  an older folder should be rebuilt.
+- The downloads, by file name: a file replaced in the lake under the same name is
+  not downloaded again. Delete the local copy first.
+
 Each city is a YAML in `ingestion/cities/` (`<city>.yaml`, the city key), laid
 out as reimagina_pipelines_lab's `pipelines/ingestion/cities`: codes and CRS,
 `sources` (`blocks`, `census`, `parcels`, `zoning`, `existing_land_use`,
