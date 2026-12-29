@@ -1,7 +1,7 @@
 # Tlalpan (09012): exe_reimagina's sources (src/pipeline/cities/tlalpan.toml), laid
 # out as mexicali.yaml. Read from the CFC data lake (account cfcetlsadls).
 #
-# Not in the lake for Tlalpan, so not loaded: an existing land use and bike lanes.
+# Not in the lake for Tlalpan, so not loaded: an existing land use.
 city: tlalpan
 name: Tlalpan
 ent_code: "09"
@@ -34,12 +34,13 @@ sources:
       manifests_uri: az://sandbox/projects/EXE/raw/open_buildings_temporal_data_v1_mx
   # SIG CDMX's equipment layers (areas_verdes, servicios, escuelas), as Mexicali's
   # IMIP: these categories come only from them, the rest only from the DENUE, which
-  # has no parks.
+  # has no parks. Police and fire stations, as Mexicali's admon_pub: the DENUE's
+  # public safety records (931412) as a layer of their own, denue_seguridad.
   amenities:
     uri: az://cleaned/por_estado/09_ciudad_de_mexico/012_tlalpan/sigcdmx/equipamiento
     params:
       normalizer: sigcdmx
-      categories: [park, sports, cultural_center]
+      categories: [park, sports, cultural_center, police_station, fire_station]
   denue:   # INEGI DENUE 05_2025 as published: amenities and establishments by the SCIAN crosswalk
     uri: az://raw/inegi/denue/09_ciudad_de_mexico/denue_09_0525_csv/conjunto_de_datos/denue_inegi_09_.csv
     params: {municipio: Tlalpan, encoding: latin-1}
@@ -74,6 +75,16 @@ sources:
       present: ["1"]
       absent: ["3"]
       max_distance_m: 25
+  # bands.use, as mexicali.yaml's: SEMOVI's cycling infrastructure of Mexico City
+  # (11th version, March 2025), the .zip as published; only the lanes in operation.
+  bike_lanes:
+    uri: az://raw/por_estado/09_ciudad_de_mexico/012_tlalpan/semovi/infraestructura_vial_ciclista/2025_03/infraestructura_vial_ciclista.zip
+    params:
+      member: infraestructura_vial_ciclista/Infraestructura ciclista total.shp
+      where: {ESTADO: En operacion}
+      type_column: TIPO_IC
+      protected: [Ciclovia, Ciclovia bidireccional]
+      max_distance_m: 15
   # tree_coverage of lots and rights of way, as mexicali.yaml's: Meta & WRI's
   # canopy height map, cut to all of Mexico City (09) in canopy_raster.py's format.
   tree_canopy:

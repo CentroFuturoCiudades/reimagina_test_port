@@ -181,6 +181,10 @@ SPORTS_TIPOS = (
 CULTURE_TIPOS = (
     "Edificación Cultural", "Centro de Espectáculos", "Pirámide", "Plaza de Toros",
 )  # fmt: skip
+POLICE_NAMES = (
+    "UNIDAD DE PROTECCION CIUDADANA", "SECTOR UPC", "DE POLICIA", "DE VIGILANCIA",
+    "MODULO DE SEGURIDAD", "SERVICIO DE SEGURIDAD",
+)  # fmt: skip
 SIGCDMX_LAYERS = {
     "areas_verdes": Layer(
         (Rule("park", ("Parques, arboledas y alamedas", "Plazas y jardines")),),
@@ -212,6 +216,19 @@ SIGCDMX_LAYERS = {
         column="nivel",
         id_column="fid",
         name_column="nombre",
+    ),
+    # Not SIG CDMX's, which has no police: the DENUE's records of 931412 in Tlalpan as
+    # published, by name. As IMIP's admon_pub, the local police of every size (sector
+    # headquarters and neighbourhood modules); the National Guard, prosecutors,
+    # prisons and offices are left out.
+    "denue_seguridad": Layer(
+        (
+            Rule("police_station", POLICE_NAMES, "contains"),
+            Rule("fire_station", ("BOMBEROS",), "contains"),
+        ),
+        column="nom_estab",
+        id_column="id",
+        name_column="nom_estab",
     ),
 }
 

@@ -135,6 +135,19 @@ def read(source: Source, workdir: Path, columns: list[str]) -> gpd.GeoDataFrame:
     return gpd.read_file(path, columns=columns)
 
 
+def rows_where(table: gpd.GeoDataFrame, where: Mapping[str, str]) -> gpd.GeoDataFrame:
+    """The rows whose columns have the values of ``where``."""
+    for column, value in where.items():
+        table = table[table[column].astype(str).str.strip() == value]
+    return table
+
+
+def bike_lane_lines(bike: BikeLanes, workdir: Path) -> gpd.GeoDataFrame:
+    """The city's bike lane lines (``sources.bike_lanes``), after ``where``."""
+    columns = [bike.type_column, *bike.where]
+    return rows_where(read(bike.source, workdir / "bike_lanes", columns), bike.where)
+
+
 def network_streets(
     nodes: pd.DataFrame, edges: pd.DataFrame, crs: str
 ) -> gpd.GeoSeries:
@@ -231,8 +244,7 @@ def streetlights(
     ``lighting.max_distance_m`` whose ``column`` is in ``lit``. With ``widths`` (a
     fitted street's ``width_m``; NaN for the others), within ``width_m / 2 +
     front_tolerance_m`` if that is farther."""
-    for column, value in lighting.where.items():
-        faces = faces[faces[column].astype(str).str.strip() == value]
+    faces = rows_where(faces, lighting.where)
     answer = faces[lighting.column].astype(str).str.strip()
     value = answer.map(
         {**dict.fromkeys(lighting.unlit, 0.0), **dict.fromkeys(lighting.lit, 100.0)}
@@ -677,7 +689,7 @@ def build(
     lanes = pd.Series(None, index=streets.index, dtype=object)
     sides = pd.Series(None, index=streets.index, dtype=object)
     if (bike := city.bike_lanes) is not None:
-        lines = read(bike.source, workdir / "bike_lanes", [bike.type_column])
+        lines = bike_lane_lines(bike, workdir)
         n = 0 if fitted is None else len(fitted)
         if n:
             found = refined_lane_bands(streets.iloc[:n], widths[:n], lines, bike)
@@ -1076,7 +1088,7 @@ def build_native(
     lit = from_block_faces(city.street_lighting, streets, drawn_widths, workdir)
     walks = from_block_faces(city.sidewalks, streets, drawn_widths, workdir)
     if (bike := city.bike_lanes) is not None:
-        lines = read(bike.source, workdir / "bike_lanes", [bike.type_column])
+        lines = bike_lane_lines(bike, workdir)
         found = refined_lane_bands(axes, widths, lines, bike)
         bands = [
             native_bike_lane(

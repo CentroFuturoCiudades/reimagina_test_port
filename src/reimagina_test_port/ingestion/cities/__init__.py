@@ -130,6 +130,8 @@ class BikeLanes:
     type_column: str
     # Lane types that are protected (segregated).
     protected: tuple[str, ...]
+    # Rows kept: column -> value (the lanes in operation, say).
+    where: dict[str, str] = field(default_factory=dict)
     # A street whose midpoint is this close to a lane has it.
     max_distance_m: float = 15.0
     # A refined street has a lane if at least this share (0-1] of its axis lies
@@ -427,6 +429,10 @@ def from_yaml(path: Path) -> CityPreset:
             uri = str(PACKAGE / uri)
         return Source(uri, None if member is None else str(member)), options
 
+    def rows_kept(options: _Section) -> dict[str, str]:
+        where = _mapping(options.optional("where", None), "where")
+        return {str(k): str(v) for k, v in where.items()}
+
     def block_faces(name: str, yes: str, no: str) -> StreetLighting | None:
         if (entry := file(name)) is None:
             return None
@@ -436,10 +442,7 @@ def from_yaml(path: Path) -> CityPreset:
             column=str(options.required("column")),
             lit=tuple(map(str, options.required(yes))),
             unlit=tuple(map(str, options.required(no))),
-            where={
-                str(k): str(v)
-                for k, v in _mapping(options.optional("where", None), "where").items()
-            },
+            where=rows_kept(options),
             max_distance_m=float(options.optional("max_distance_m", 25.0)),
             front_tolerance_m=float(options.optional("front_tolerance_m", 5.0)),
         )
@@ -455,6 +458,7 @@ def from_yaml(path: Path) -> CityPreset:
             lanes_source,
             type_column=str(options.required("type_column")),
             protected=tuple(map(str, options.optional("protected", []))),
+            where=rows_kept(options),
             max_distance_m=float(options.optional("max_distance_m", 15.0)),
             min_share=float(options.optional("min_share", 0.5)),
             protected_width_m=float(options.optional("protected_width_m", 2.0)),
